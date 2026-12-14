@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import { useRunningGame } from '../game'
 import { AIRCRAFT, aircraft, airport, availableNew } from '../engine/data'
 import {
-  blockHours, commonalityDiscount, gateFee, maintPerHour, newPrice, refFare, standardTurnaround, typeBaseMaintPerDay, yearFrac, yearOf,
+  commonalityDiscount, gateFee, maintPerHour, newPrice, refFare, standardTurnaround, typeBaseMaintPerDay, yearFrac, yearOf,
 } from '../engine/economy'
 import { distanceKm } from '../engine/geo'
 import { baseProblem, routeRightsProblem } from '../engine/rules'
@@ -22,6 +22,14 @@ import { useUi } from './uiState'
 import { bellyKg, conversionInfo, flightCargoKg, isFreighter, refCargoRate, routeCargoRate } from '../engine/cargo'
 import { rate, tonnes } from './Cargo'
 import { DemandBox } from './Research'
+import { crossesItcz, routeBlockHours } from '../engine/winds'
+import { monthOf } from '../engine/weather'
+
+/** Hours as 7:05. */
+function hm(h: number): string {
+  const m = Math.round(h * 60)
+  return Math.floor(m / 60) + ':' + String(m % 60).padStart(2, '0')
+}
 import { fillableWeekly, studyOf } from '../engine/research'
 import { competitionFactor, rivalsOn } from '../engine/ai'
 
@@ -260,7 +268,7 @@ function PlaneCard({ p, open, onToggle }: { p: Plane; open: boolean; onToggle: (
             const max = maxExtraWeekly(s, p, r) + a.weekly
             return (
               <div key={a.routeId} className="row">
-                <span className="grow">{r.from} ⇄ {r.to} <span className="muted small">{blockHours(type, r.distance).toFixed(1)} u</span></span>
+                <span className="grow">{r.from} ⇄ {r.to} <span className="muted small">{(() => { const b = routeBlockHours(type, r, null); return hm(b.out) + ' / ' + hm(b.back) })()}</span></span>
                 <input type="number" className="num" min={0} max={max} value={a.weekly} onChange={(e) => act((g) => assign(g, p.id, r.id, Number(e.target.value)))} />
                 <span className="muted small">/{t('fleet.wk')} · {t('fleet.max', { n: max })}</span>
               </div>
@@ -581,6 +589,14 @@ function RouteCard({ r, open, onToggle }: { r: Route; open: boolean; onToggle: (
             {rivals.length > 0 && <span>{t('route.rivals')}: {rivals.map((x) => `${x.ai.name} ${x.weekly}/${t('fleet.wk')}`).join(', ')} ({t('comp.shareLoss', { pct: pct(1 - competitionFactor(s, r)) })})</span>}
             {(r.stats.cargoCap ?? 0) > 0 && <span>{t('route.cargo')}: {tonnes(r.stats.cargo ?? 0)} / {tonnes(r.stats.cargoCap ?? 0)} · {money(r.stats.cargoRevenue ?? 0)}</span>}
           </div>
+          {planes.length > 0 && (() => {
+            const b = routeBlockHours(aircraft(planes[0].typeId), r, monthOf(s.day))
+            return (
+              <p className="muted small">
+                🌬 {t('route.wind', { out: hm(b.out), back: hm(b.back) })}{crossesItcz(s, r) ? ' · ⛈ ' + t('route.itcz') : ''}
+              </p>
+            )
+          })()}
           <DemandBox from={r.from} to={r.to} />
           <h4>{t('route.planes')}</h4>
           {planes.length === 0 ? (

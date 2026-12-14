@@ -1,6 +1,6 @@
 import { AIRCRAFT, AIRPORTS, aircraft, airport, availableNew } from './data'
 import {
-  CATERING_OPTIONS, DAYS_PER_YEAR, IFE_FROM, IFE_OPTIONS, defaultClassProduct, WIFI_FROM, blockHours, cabinSpace, commonalityDiscount, defaultConfig, defaultPrices,
+  CATERING_OPTIONS, DAYS_PER_YEAR, IFE_FROM, IFE_OPTIONS, defaultClassProduct, WIFI_FROM, cabinSpace, commonalityDiscount, defaultConfig, defaultPrices,
   gateFee, ifeInstallCost, EUR_PER_USD, cpi, inRegion, maintPerHour, marketDemand, marketShare, money2020, newPrice, refFare, revenueMultiplier,
   runwayOf, classService, dutyFreePerPax, isHolidayAirport, standardTurnaround, startCash, typeBaseMaintPerDay, weeklySlots, wifiInstallCost,
   yearFrac, yearOf,
@@ -11,7 +11,11 @@ import { newStudy, stepResearch, studyProblem } from './research'
 import { ALLIANCE_MIN_PLANES, FOUND_MIN_PLANES, FOUND_MIN_REP, allianceDailyIncome, allianceFoundCost, foundProblem, homeRival, inviteProblem, membersOf, allianceDailyFee, allianceJoinCost, allianceProblem, codeshareCost, codeshareProblem, competitionFactor, createAI, partnerFeed, partnerIds, stepAI } from './ai'
 import { CARGO_DIVISION_PLANES, cargoDemand, cargoDivisionCost, cargoHandling, cargoShare, conversionInfo, flightCargoKg, isFreighter, refCargoRate, routeCargoRate, sizeOf } from './cargo'
 import { campaignBoost, campaignProblem, loungeBuildCost, loungeDailyCost, loungeLevel, loyaltyDay, loyaltyLaunchCost, loyaltyShareFactor, loyaltyStrength, newCampaign, reputationBoost } from './marketing'
-import { WEATHER_IMPACT, rollWeather, weatherOf } from './weather'
+import { WEATHER_IMPACT, monthOf, rollWeather, weatherOf } from './weather'
+import { crossesItcz, routeBlockHours } from './winds'
+
+/** Extra hours per flight to steer around the showers of the tropical rain belt. */
+export const ITCZ_DETOUR_H = 0.25
 import { baseProblem, historicActive, routeRightsProblem, runHistoric, skipPastHistoric } from './rules'
 import {
   CLASSES, type ActiveEvent, type AircraftType, type Airport, type Base, type Cabin, type Config, type EventKind, type GameState,
@@ -112,7 +116,10 @@ export function planeHoursPerWeek(s: GameState, p: Plane): number {
   let h = 0
   for (const a of p.schedule) {
     const r = s.routes.find((x) => x.id === a.routeId)
-    if (r) h += a.weekly * 2 * (blockHours(t, r.distance) + p.turnaround / 60)
+    if (r) {
+      const b = routeBlockHours(t, r, null)
+      h += a.weekly * (b.out + b.back + (2 * p.turnaround) / 60)
+    }
   }
   return h
 }
@@ -120,7 +127,8 @@ export function planeHoursPerWeek(s: GameState, p: Plane): number {
 export function maxExtraWeekly(s: GameState, p: Plane, r: Route): number {
   const t = aircraft(p.typeId)
   const free = 168 - planeHoursPerWeek(s, p)
-  return Math.max(0, Math.floor(free / (2 * (blockHours(t, r.distance) + p.turnaround / 60))))
+  const b = routeBlockHours(t, r, null)
+  return Math.max(0, Math.floor(free / (b.out + b.back + (2 * p.turnaround) / 60)))
 }
 
 /** Chance per flight of a delay, 0..1. */
@@ -921,7 +929,10 @@ export function simulateDay(s: GameState) {
       cancelledTotal += flightsToday * (1 - opShare)
       const flown = flightsToday * opShare
       agg.flights += flown
-      const bh = blockHours(t, r.distance)
+      // Today's winds make one direction faster than the other; the rain belt near the equator adds a detour.
+      const bhDir = routeBlockHours(t, r, monthOf(s.day))
+      const itcz = crossesItcz(s, r)
+      const bh = (bhDir.out + bhDir.back) / 2 + (itcz ? ITCZ_DETOUR_H : 0)
       agg.hours = bh
       for (const c of CLASSES) {
         const seatsC = (a.weekly / 7) * opShare * p.config.cabin[c]
@@ -942,7 +953,7 @@ export function simulateDay(s: GameState) {
       const q = (1 - Math.min(0.35, age * 0.012)) * (0.8 + (0.2 * p.condition) / 100)
       agg.quality += q * flown
       agg.qn += flown
-      const dp = Math.min(0.95, delayChance(s, p) + (storm ? WEATHER_IMPACT[weatherOf(storm)].delay : 0))
+      const dp = Math.min(0.95, delayChance(s, p) + (storm ? WEATHER_IMPACT[weatherOf(storm)].delay : 0) + (itcz ? 0.06 : 0))
       agg.delayP += dp * flown
       delayedTotal += dp * flown
 

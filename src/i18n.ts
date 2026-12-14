@@ -726,6 +726,10 @@ const nl: Dict = {
   'new.realAIHelp': 'KLM, Lufthansa, Pan Am, Ryanair en ruim 120 andere, elk vanaf het jaar dat ze echt begonnen. Maatschappijen die in het echt stopten (zoals Pan Am in 1991), stoppen ook in het spel. Uit: verzonnen namen.',
   'news.aiCeased': '{name} ({hub}) houdt op te bestaan.',
   'news.aiRenamed': '{name} gaat verder als {to}.',
+  'map.itcz': 'Buienband (ITCZ)',
+  'map.jet': 'Straalstroom →',
+  'route.wind': 'Vliegtijd heen {out}, terug {back} (wind)',
+  'route.itcz': 'Door de buienband rond de evenaar: omvliegen kost nu ongeveer 15 minuten extra per vlucht.',
 }
 
 const en: Dict = {
@@ -1449,6 +1453,10 @@ const en: Dict = {
   'new.realAIHelp': 'KLM, Lufthansa, Pan Am, Ryanair and over 120 more, each from the year they really started. Airlines that stopped in real life (like Pan Am in 1991) stop in the game too. Off: made-up names.',
   'news.aiCeased': '{name} ({hub}) has ceased operations.',
   'news.aiRenamed': '{name} carries on as {to}.',
+  'map.itcz': 'Rain belt (ITCZ)',
+  'map.jet': 'Jet stream →',
+  'route.wind': 'Flight time out {out}, back {back} (wind)',
+  'route.itcz': 'Crosses the tropical rain belt: flying around the showers now adds about 15 minutes per flight.',
 }
 
 const DICTS: Record<Lang, Dict> = { nl, en }

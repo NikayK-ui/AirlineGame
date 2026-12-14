@@ -15,6 +15,7 @@ import type { AircraftType, GameState } from '../engine/types'
 import type { RangeCircle } from './uiState'
 import { ICON_KINDS, iconKind, planeIcon } from './planeIcons'
 import { WEATHER_COLOR, nightGeo, weatherIcon } from './mapArt'
+import { ITCZ_HALF_WIDTH, itczLat, jetCores } from '../engine/winds'
 import type { WeatherKind } from '../engine/types'
 import { useGame } from '../game'
 
@@ -153,6 +154,31 @@ function ring(lat: number, lon: number, km: number): [number, number][] {
 
 const EVENT_COLOR: Record<string, string> = { storm: '#5f3dc4', boom: '#2f9e44', recession: '#e8590c', closure: '#c92a2a', fuelCrisis: '#e67700', strike: '#c2255c' }
 
+/** The tropical rain belt and the jet stream cores, for the current month. */
+function climateGeo(s: GameState, on: boolean, t: (k: string) => string) {
+  const features: GeoJSON.Feature[] = []
+  if (on) {
+    const c = itczLat(s.day % 365)
+    const top: [number, number][] = []
+    const bottom: [number, number][] = []
+    for (let lon = -180; lon <= 180; lon += 10) {
+      const wobble = 0
+      top.push([lon, c + ITCZ_HALF_WIDTH + wobble])
+      bottom.unshift([lon, c - ITCZ_HALF_WIDTH + wobble])
+    }
+    features.push({ type: 'Feature', geometry: { type: 'Polygon', coordinates: [[...top, ...bottom, top[0]]] }, properties: { kind: 'itcz' } })
+    features.push({ type: 'Feature', geometry: { type: 'Point', coordinates: [-30, c] }, properties: { kind: 'label', text: t('map.itcz') } })
+    const month = Math.min(11, Math.floor((s.day % 365) / 30.42))
+    for (const lat of jetCores(month)) {
+      const line: [number, number][] = []
+      for (let lon = -180; lon <= 180; lon += 5) line.push([lon, lat + 4 * Math.sin((lon * Math.PI) / 40)])
+      features.push({ type: 'Feature', geometry: { type: 'LineString', coordinates: line }, properties: { kind: 'jet' } })
+      features.push({ type: 'Feature', geometry: { type: 'Point', coordinates: [-40, lat + 4 * Math.sin((-40 * Math.PI) / 40)] }, properties: { kind: 'label', text: t('map.jet') } })
+    }
+  }
+  return { type: 'FeatureCollection' as const, features }
+}
+
 /** Day and night at the current moment of the game day. */
 function nightNow(s: GameState, on: boolean) {
   if (!on) return { type: 'FeatureCollection' as const, features: [] }
@@ -288,6 +314,9 @@ export function MapView({ s, tick, range, selectedRoute, onAirport, onRoute, foc
       m.addSource('rivals', { type: 'geojson', data: rivalsGeo(s, showRivals, showAllies, focusAirline) })
       m.addSource('events', { type: 'geojson', data: evText(eventsGeo(s, showEvents)) })
       m.addSource('night', { type: 'geojson', data: nightNow(s, showNight) })
+      m.addSource('climate', { type: 'geojson', data: climateGeo(s, showEvents, t) })
+      m.addLayer({ id: 'itcz', type: 'fill', source: 'climate', filter: ['==', ['get', 'kind'], 'itcz'], paint: { 'fill-color': '#5c7cfa', 'fill-opacity': 0.1 } })
+      m.addLayer({ id: 'jet', type: 'line', source: 'climate', filter: ['==', ['get', 'kind'], 'jet'], paint: { 'line-color': '#4dabf7', 'line-width': 2, 'line-opacity': 0.5, 'line-dasharray': [6, 3] } })
       for (const w of Object.keys(WEATHER_COLOR) as WeatherKind[]) m.addImage('wx-' + w, weatherIcon(w), { pixelRatio: 2 })
       m.addLayer({ id: 'night', type: 'fill', source: 'night', paint: { 'fill-color': '#0b1d3a', 'fill-opacity': 0.11, 'fill-antialias': false } })
       m.addLayer({ id: 'events-fill', type: 'fill', source: 'events', filter: ['==', ['geometry-type'], 'Polygon'], paint: { 'fill-color': ['get', 'color'], 'fill-opacity': 0.15 } })
@@ -330,6 +359,11 @@ export function MapView({ s, tick, range, selectedRoute, onAirport, onRoute, foc
       m.addLayer({
         id: 'events-icon', type: 'symbol', source: 'events', filter: ['all', ['==', ['geometry-type'], 'Point'], ['!=', ['get', 'icon'], '']],
         layout: { 'icon-image': ['get', 'icon'], 'icon-rotate': ['get', 'rot'], 'icon-allow-overlap': true, 'icon-size': ['interpolate', ['linear'], ['zoom'], 2, 0.8, 6, 1.3] },
+      })
+      m.addLayer({
+        id: 'climate-label', type: 'symbol', source: 'climate', filter: ['==', ['get', 'kind'], 'label'],
+        layout: { 'text-field': ['get', 'text'], 'text-size': 11, 'text-font': ['Noto Sans Regular'] },
+        paint: { 'text-color': '#4263eb', 'text-halo-color': '#fff', 'text-halo-width': 1.2, 'text-opacity': 0.8 },
       })
       m.on('click', 'airports', (e) => {
         const f = e.features?.[0]
@@ -378,6 +412,7 @@ export function MapView({ s, tick, range, selectedRoute, onAirport, onRoute, foc
     if (!m || !ready.current) return
     ;(m.getSource('rivals') as GeoJSONSource).setData(rivalsGeo(s, showRivals, showAllies, focusAirline))
     ;(m.getSource('events') as GeoJSONSource).setData(evText(eventsGeo(s, showEvents)))
+    ;(m.getSource('climate') as GeoJSONSource).setData(climateGeo(s, showEvents, t))
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [showRivals, showAllies, focusAirline, showEvents, s.day, s.events.length, s.ai.length])
 
