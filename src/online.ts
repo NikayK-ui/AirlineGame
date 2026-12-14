@@ -92,3 +92,11 @@ export const joinWorld = (invite: string, airlineName: string, homeIata: string)
 export function wsUrl(worldId: string): string {
   return SERVER_URL.replace(/^http/, 'ws') + `/api/worlds/${worldId}/ws?token=${encodeURIComponent(getToken())}`
 }
+
+export interface ChatMessage {
+  id: string
+  user: string
+  airline: string
+  text: string
+  at: number
+}

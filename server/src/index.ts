@@ -65,6 +65,15 @@ export interface WorldInfo {
   maxPlayers: number
 }
 
+interface ChatMessage {
+  id: string
+  user: string
+  airline: string
+  text: string
+  at: number
+}
+const CHAT_MAX = 500
+
 export class Accounts extends DurableObject<Env> {
   sql: SqlStorage
   constructor(ctx: DurableObjectState, env: Env) {
@@ -270,6 +279,40 @@ export class WorldRoom extends DurableObject<Env> {
     }))
   }
 
+  private chatLog: ChatMessage[] | null = null
+  private lastChat = new Map<string, number>()
+
+  private async loadChat(): Promise<ChatMessage[]> {
+    if (!this.chatLog) this.chatLog = (await this.ctx.storage.get<ChatMessage[]>('chat')) ?? []
+    return this.chatLog
+  }
+
+  /** A chat line from a player: kept (the last 200) and sent to everyone in the world. */
+  private async chat(ws: WebSocket, uid: string, w: M.World, raw: string) {
+    const text = raw.replace(/\s+/g, ' ').trim().slice(0, CHAT_MAX)
+    if (!text) return
+    const now = Date.now()
+    if (now - (this.lastChat.get(uid) ?? 0) < 1000) {
+      ws.send(JSON.stringify({ t: 'ack', err: { key: 'mp.chatTooFast' } }))
+      return
+    }
+    this.lastChat.set(uid, now)
+    const p = w.players[uid]
+    const line: ChatMessage = { id: now.toString(36) + uid.slice(-3), user: p.user, airline: p.state.settings.airlineName, text, at: now }
+    const log = await this.loadChat()
+    log.push(line)
+    if (log.length > 200) log.splice(0, log.length - 200)
+    await this.ctx.storage.put('chat', log)
+    const out = JSON.stringify({ t: 'chat', msg: line })
+    for (const x of this.ctx.getWebSockets()) {
+      try {
+        x.send(out)
+      } catch {
+        /* closed */
+      }
+    }
+  }
+
   /** Tells everyone who is online now (cheap: no game state). */
   private sendPlayers(leaving?: WebSocket) {
     const w = this.world
@@ -295,6 +338,7 @@ export class WorldRoom extends DurableObject<Env> {
     w.players[uid].lastSeen = Date.now()
     M.tickWorld(w)
     pair[1].send(JSON.stringify(this.stateMessage(w, uid)))
+    pair[1].send(JSON.stringify({ t: 'chatlog', msgs: (await this.loadChat()).slice(-100) }))
     this.sendPlayers()
     return new Response(null, { status: 101, webSocket: pair[0] })
   }
@@ -310,6 +354,10 @@ export class WorldRoom extends DurableObject<Env> {
       return
     }
     w.players[uid].lastSeen = Date.now()
+    if (msg.t === 'chat') {
+      await this.chat(ws, uid, w, String((msg as { text?: unknown }).text ?? ''))
+      return
+    }
     const ticked = M.tickWorld(w)
     let err: { key: string; params?: Record<string, string | number> } | null = null
     try {

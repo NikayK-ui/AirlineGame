@@ -830,6 +830,11 @@ const nl: Dict = {
   'stars.onTime': 'Op tijd',
   'stars.cancel': 'Geannuleerd',
   'stars.age': 'Gemiddelde leeftijd vloot',
+  'tab.chat': 'Chat',
+  'chat.empty': 'Nog geen berichten. Zeg hallo tegen je concurrenten!',
+  'chat.placeholder': 'Typ een bericht...',
+  'chat.send': 'Versturen',
+  'mp.chatTooFast': 'Rustig aan: één bericht per seconde.',
 }
 
 const en: Dict = {
@@ -1657,6 +1662,11 @@ const en: Dict = {
   'stars.onTime': 'On time',
   'stars.cancel': 'Cancelled',
   'stars.age': 'Average fleet age',
+  'tab.chat': 'Chat',
+  'chat.empty': 'No messages yet. Say hello to your competitors!',
+  'chat.placeholder': 'Type a message...',
+  'chat.send': 'Send',
+  'mp.chatTooFast': 'Slow down: one message per second.',
 }
 
 const DICTS: Record<Lang, Dict> = { nl, en }

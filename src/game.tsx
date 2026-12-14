@@ -3,7 +3,7 @@ import { DEFAULT_LANG, formatDate, formatMoney, translate, type Lang } from './i
 import { GameError, catchUp, migrate, newGame, simulateDay } from './engine/sim'
 import { record } from './engine/actions'
 import type { GameState, Settings } from './engine/types'
-import { getLastWorld, setLastWorld, wsUrl, type OnlineWorld } from './online'
+import { getLastWorld, setLastWorld, wsUrl, type ChatMessage, type OnlineWorld } from './online'
 
 const SAVE_KEY = 'airline-game-save'
 const LANG_KEY = 'airline-game-lang'
@@ -40,6 +40,12 @@ interface Ctx {
   sendPause: (on: boolean) => void
   sendSpeed: (minutes: number) => void
   showToast: (msg: string) => void
+  /** Chat of the online world, oldest first. */
+  chat: ChatMessage[]
+  sendChat: (text: string) => void
+  /** Messages that arrived since the chat was last looked at. */
+  unread: number
+  markRead: () => void
   /** The online screens (login, lobby) are open instead of a game. */
   lobby: boolean
   openLobby: () => void
@@ -64,6 +70,8 @@ export function GameProvider({ children }: { children: ReactNode }) {
   const wsRef = useRef<WebSocket | null>(null)
   const nextMsg = useRef(1)
   const [lobby, setLobby] = useState(false)
+  const [chat, setChat] = useState<ChatMessage[]>([])
+  const [unread, setUnread] = useState(0)
   const [theme, setThemeState] = useState<Theme>(() => (localStorage.getItem(THEME_KEY) as Theme) || 'auto')
   const [systemDark, setSystemDark] = useState(() => window.matchMedia?.('(prefers-color-scheme: dark)').matches ?? false)
   useEffect(() => {
@@ -132,6 +140,11 @@ export function GameProvider({ children }: { children: ReactNode }) {
           ref.current = migrate(m.s)
           setOnline(m.world)
           bump()
+        } else if (m.t === 'chatlog') {
+          setChat(m.msgs)
+        } else if (m.t === 'chat') {
+          setChat((c) => [...c.slice(-199), m.msg])
+          setUnread((n) => n + 1)
         } else if (m.t === 'players') {
           setOnline((o) => (o ? { ...o, players: m.players } : o))
         } else if (m.t === 'ack' && m.err) {
@@ -238,6 +251,8 @@ export function GameProvider({ children }: { children: ReactNode }) {
       online: worldId ? online : null,
       conn,
       enterWorld: (id) => {
+        setChat([])
+        setUnread(0)
         setLobby(false)
         setLastWorld(id)
         ref.current = null
@@ -245,6 +260,8 @@ export function GameProvider({ children }: { children: ReactNode }) {
         setWorldId(id)
       },
       leaveWorld: () => {
+        setChat([])
+        setUnread(0)
         setLastWorld('')
         setWorldId('')
         setOnline(null)
@@ -252,6 +269,10 @@ export function GameProvider({ children }: { children: ReactNode }) {
         setLobby(true)
       },
       lobby,
+      chat,
+      unread,
+      markRead: () => setUnread(0),
+      sendChat: (text) => void send({ t: 'chat', text }),
       theme,
       dark,
       setTheme: (th) => {
@@ -271,7 +292,7 @@ export function GameProvider({ children }: { children: ReactNode }) {
       showToast,
     }),
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [lang, t, act, toast, tick, online, conn, worldId, send, lobby, theme, dark],
+    [lang, t, act, toast, tick, online, conn, worldId, send, lobby, theme, dark, chat, unread],
   )
 
   return <GameContext.Provider value={value}>{children}</GameContext.Provider>

@@ -11,13 +11,14 @@ import { Competition } from './Competition'
 import { Rankings } from './Rankings'
 import { UiContext, type RangeCircle } from './uiState'
 import { Stars } from './Stars'
+import { Chat } from './Chat'
 
-type Tab = 'overview' | 'fleet' | 'templates' | 'routes' | 'market' | 'marketing' | 'cargo' | 'maintenance' | 'airports' | 'competition' | 'rankings' | 'agents' | 'news' | 'finance'
+type Tab = 'chat' | 'overview' | 'fleet' | 'templates' | 'routes' | 'market' | 'marketing' | 'cargo' | 'maintenance' | 'airports' | 'competition' | 'rankings' | 'agents' | 'news' | 'finance'
 const TABS: Tab[] = ['overview', 'fleet', 'templates', 'routes', 'market', 'marketing', 'cargo', 'maintenance', 'airports', 'competition', 'rankings', 'agents', 'news', 'finance']
 type Layout = 'map' | 'split' | 'panel'
 
 export function GameScreen() {
-  const { s, t, money, date, act, nextDay, tick, lang, setLang, reset, online, conn, sendPause, sendSpeed, leaveWorld, openLobby, theme, setTheme } = useRunningGame()
+  const { s, t, money, date, act, nextDay, tick, lang, setLang, reset, online, conn, sendPause, sendSpeed, leaveWorld, openLobby, theme, setTheme, unread } = useRunningGame()
   const [tab, setTab] = useState<Tab>('overview')
   const [airportSel, setAirportSel] = useState<string | null>(null)
   const [routeSel, setRouteSel] = useState<string | null>(null)
@@ -143,11 +144,12 @@ export function GameScreen() {
         />
         <aside className="panel">
           <nav className="tabs">
-            {TABS.map((k) => (
-              <button key={k} className={tab === k ? 'on' : ''} onClick={() => { setTab(k); if (k === 'templates') setTplFocus({}); if (k !== 'fleet' && k !== 'routes' && k !== 'market') setRange(null) }}>{t('tab.' + k)}</button>
+            {(online ? (['chat', ...TABS] as Tab[]) : TABS).map((k) => (
+              <button key={k} className={tab === k ? 'on' : ''} onClick={() => { setTab(k); if (k === 'templates') setTplFocus({}); if (k !== 'fleet' && k !== 'routes' && k !== 'market') setRange(null) }}>{t('tab.' + k)}{k === 'chat' && unread > 0 && tab !== 'chat' ? <span className="badge">{unread}</span> : null}</button>
             ))}
           </nav>
           <div className="panel-body">
+            {tab === 'chat' && online && <Chat />}
             {tab === 'overview' && <Overview />}
             {tab === 'fleet' && <Fleet focus={planeSel} onFocus={setPlaneSel} />}
             {tab === 'routes' && <Routes focus={routeSel} onFocus={setRouteSel} />}
