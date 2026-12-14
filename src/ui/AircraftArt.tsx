@@ -1,11 +1,11 @@
 import type { AircraftType } from '../engine/types'
 import { sizeOf } from '../engine/cargo'
 
-type Layout = 'prop' | 'rear' | 'wide' | 'jumbo' | 'superjumbo' | 'tri' | 'super' | 'narrow' | 'highwing'
+export type Layout = 'prop' | 'rear' | 'wide' | 'jumbo' | 'superjumbo' | 'tri' | 'super' | 'narrow' | 'highwing'
 
 const has = (t: AircraftType, ...names: string[]) => names.some((n) => t.name.includes(n))
 
-function layout(t: AircraftType): Layout {
+export function layout(t: AircraftType): Layout {
   if (t.speed > 1500) return 'super'
   if (has(t, 'A380')) return 'superjumbo'
   if (has(t, '747')) return 'jumbo'
@@ -18,7 +18,7 @@ function layout(t: AircraftType): Layout {
   return 'narrow'
 }
 
-function engines(t: AircraftType, l: Layout): number {
+export function engines(t: AircraftType, l: Layout): number {
   if (l === 'jumbo' || l === 'superjumbo' || l === 'highwing') return 4
   if (has(t, '707', '720', 'DC-8', 'A340', 'Il-86', 'Il-96', 'Convair 880', 'Convair 990', 'Comet', 'Il-62', 'VC10')) return 4
   if (l === 'prop') {

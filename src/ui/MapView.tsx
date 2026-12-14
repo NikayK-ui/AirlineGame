@@ -5,13 +5,15 @@ import 'maplibre-gl/dist/maplibre-gl.css'
 import workerUrl from 'maplibre-gl/dist/maplibre-gl-worker.mjs?worker&url'
 import { feature } from 'topojson-client'
 import type { Topology } from 'topojson-specification'
-import { AIRPORTS, airport } from '../engine/data'
+import { AIRPORTS, aircraft, airport } from '../engine/data'
+import { isFreighter, sizeOf } from '../engine/cargo'
 import { greatCircle } from '../engine/geo'
 import { dayFraction } from '../engine/sim'
 import { routeRightsProblem } from '../engine/rules'
 import { partnerIds } from '../engine/ai'
-import type { GameState } from '../engine/types'
+import type { AircraftType, GameState } from '../engine/types'
 import type { RangeCircle } from './uiState'
+import { ICON_KINDS, iconKind, planeIcon } from './planeIcons'
 import { useGame } from '../game'
 
 maplibregl.setWorkerUrl(workerUrl)
@@ -94,6 +96,12 @@ function routesGeo(s: GameState, selected: string | null) {
   }
 }
 
+/** Icon size on the map from the size of the aircraft: a 19-seater is small, a jumbo is big. */
+function planeScale(t: AircraftType): number {
+  const n = sizeOf(t)
+  return Math.max(0.35, Math.min(1.25, 0.25 + Math.sqrt(n) * 0.045))
+}
+
 function planesGeo(s: GameState) {
   const frac = dayFraction(s, Date.now())
   const features = []
@@ -105,6 +113,7 @@ function planesGeo(s: GameState) {
     const trips = Math.max(1, a.weekly / 7)
     const offset = (parseInt(p.id.slice(1), 10) * 0.37) % 1
     const phase = (frac * trips + offset) % 1
+    const t = aircraft(p.typeId)
     const pts = path(r.from, r.to)
     const along = phase < 0.5 ? phase * 2 : 2 - phase * 2
     const i = Math.min(pts.length - 2, Math.floor(along * (pts.length - 1)))
@@ -115,28 +124,10 @@ function planesGeo(s: GameState) {
     features.push({
       type: 'Feature' as const,
       geometry: { type: 'Point' as const, coordinates: pts[i] },
-      properties: { bearing },
+      properties: { bearing, scale: planeScale(t), icon: `${isFreighter(p) ? 'pc' : 'pp'}-${iconKind(t)}` },
     })
   }
   return { type: 'FeatureCollection' as const, features }
-}
-
-function planeIcon(): ImageData {
-  const size = 32
-  const c = document.createElement('canvas')
-  c.width = c.height = size
-  const g = c.getContext('2d')!
-  g.translate(size / 2, size / 2)
-  g.fillStyle = '#d6336c'
-  g.strokeStyle = '#ffffff'
-  g.lineWidth = 1.5
-  g.beginPath()
-  // simple plane silhouette pointing up
-  g.moveTo(0, -13); g.lineTo(2, -6); g.lineTo(12, 1); g.lineTo(12, 4); g.lineTo(2, 0); g.lineTo(2, 8)
-  g.lineTo(5, 11); g.lineTo(5, 13); g.lineTo(0, 11); g.lineTo(-5, 13); g.lineTo(-5, 11); g.lineTo(-2, 8)
-  g.lineTo(-2, 0); g.lineTo(-12, 4); g.lineTo(-12, 1); g.lineTo(-2, -6); g.closePath()
-  g.stroke(); g.fill()
-  return g.getImageData(0, 0, size, size)
 }
 
 function ring(lat: number, lon: number, km: number): [number, number][] {
@@ -272,7 +263,10 @@ export function MapView({ s, tick, range, selectedRoute, onAirport, onRoute, foc
     map.current = m
     m.addControl(new maplibregl.NavigationControl({ showCompass: false }), 'bottom-right')
     m.on('load', () => {
-      m.addImage('plane', planeIcon(), { pixelRatio: 2 })
+      for (const k of ICON_KINDS) {
+        m.addImage(`pp-${k}`, planeIcon(k, '#d6336c'), { pixelRatio: 4 })
+        m.addImage(`pc-${k}`, planeIcon(k, '#e8590c'), { pixelRatio: 4 })
+      }
       m.addSource('routes', { type: 'geojson', data: routesGeo(s, selectedRoute) })
       m.addSource('airports', { type: 'geojson', data: airportsGeo(s) })
       m.addSource('planes', { type: 'geojson', data: planesGeo(s) })
@@ -309,7 +303,7 @@ export function MapView({ s, tick, range, selectedRoute, onAirport, onRoute, foc
       })
       m.addLayer({
         id: 'planes', type: 'symbol', source: 'planes',
-        layout: { 'icon-image': 'plane', 'icon-rotate': ['get', 'bearing'], 'icon-rotation-alignment': 'map', 'icon-allow-overlap': true, 'icon-size': 0.9 },
+        layout: { 'icon-image': ['get', 'icon'], 'icon-rotate': ['get', 'bearing'], 'icon-rotation-alignment': 'map', 'icon-allow-overlap': true, 'icon-size': ['interpolate', ['linear'], ['zoom'], 2, ['*', 0.8, ['get', 'scale']], 6, ['*', 2, ['get', 'scale']]] },
       })
       m.addLayer({
         id: 'events-label', type: 'symbol', source: 'events', filter: ['==', ['geometry-type'], 'Point'],
