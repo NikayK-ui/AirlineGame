@@ -90,7 +90,7 @@ label.inline { flex-direction: row; align-items: center; gap: 8px; margin: 4px 0
 
 .body { flex: 1; display: flex; min-height: 0; }
 .map { flex: 1; min-width: 0; }
-.panel { width: 440px; display: flex; flex-direction: column; background: var(--bg); border-left: 1px solid var(--line); min-height: 0; }
+.panel { width: 50%; min-width: 420px; display: flex; flex-direction: column; background: var(--bg); border-left: 1px solid var(--line); min-height: 0; }
 .tabs { display: flex; flex-wrap: wrap; gap: 2px; padding: 6px; border-bottom: 1px solid var(--line); background: #fff; }
 .tabs button { border: none; background: none; padding: 6px 8px; border-radius: 6px; }
 .tabs button.on { background: var(--accent); color: #fff; }
@@ -117,7 +117,37 @@ table.fin tr.total td { font-weight: 700; border-top: 2px solid var(--ink); }
 
 .toast { position: fixed; left: 50%; bottom: 24px; transform: translateX(-50%); background: #212529; color: #fff; padding: 10px 16px; border-radius: 8px; z-index: 100; box-shadow: 0 6px 24px rgba(0, 0, 0, 0.3); max-width: 90vw; }
 
+.layout-map .panel { width: 34%; }
+.layout-panel .panel { width: 72%; }
+.layout-panel .map { min-width: 220px; }
+.panel-body { max-width: 100%; }
+.tile-sub { font-size: 11px; color: var(--muted); }
+.chip { display: inline-flex; align-items: center; gap: 2px; padding: 3px 8px; border: 1px solid var(--line); border-radius: 999px; background: #fff; font-size: 12px; }
+button.chip.on { background: var(--orange); color: #fff; border-color: var(--orange); }
+button.chip.bad { color: var(--bad); }
+.card.inset { background: #f8f9fa; }
+.plane-top { display: flex; gap: 12px; align-items: center; flex-wrap: wrap; }
+.art { display: block; max-width: 100%; height: auto; }
+.market-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 0 10px; }
+.card.type .art { margin: 0 auto 4px; }
+.card.type select { width: 100%; margin: 4px 0; }
+table.agenda { width: 100%; border-collapse: collapse; }
+table.agenda td { padding: 4px; border-bottom: 1px solid var(--line); }
+table.fin th { text-align: left; font-size: 12px; color: var(--muted); padding: 4px; }
+table.fin td + td { text-align: right; }
+.seg.wrap { flex-wrap: wrap; margin: 8px 0; }
+.seg.dark { border-color: rgba(255, 255, 255, 0.2); }
+.seg.dark button { border-radius: 0; padding: 6px 9px; }
+.seg.dark button.on { background: rgba(255, 255, 255, 0.35); }
+input.full { width: 100%; margin: 6px 0; }
+input.reg { width: 110px; text-transform: uppercase; }
+.menu .plain-btn { color: var(--ink); }
+.panel-body { font-size: 14.5px; }
+
 @media (max-width: 800px) {
+  .layout-map .panel, .layout-panel .panel { width: 100%; }
+  .layout-panel .map { height: 22vh; }
+  .layout-map .map { height: 60vh; }
   .body { flex-direction: column; }
   .map { flex: none; height: 42vh; }
   .panel { width: 100%; border-left: none; flex: 1; }

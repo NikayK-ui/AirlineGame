@@ -1,6 +1,6 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { DEFAULT_LANG, formatDate, formatMoney, translate, type Lang } from './i18n'
-import { GameError, SAVE_VERSION, catchUp, newGame, simulateDay } from './engine/sim'
+import { GameError, catchUp, migrate, newGame, simulateDay } from './engine/sim'
 import type { GameState, Settings } from './engine/types'
 
 const SAVE_KEY = 'airline-game-save'
@@ -10,8 +10,7 @@ function load(): GameState | null {
   try {
     const raw = localStorage.getItem(SAVE_KEY)
     if (!raw) return null
-    const s = JSON.parse(raw) as GameState
-    return s.version === SAVE_VERSION ? s : null
+    return migrate(JSON.parse(raw))
   } catch {
     return null
   }

@@ -9,6 +9,7 @@ import { AIRPORTS, airport } from '../engine/data'
 import { greatCircle } from '../engine/geo'
 import { dayFraction } from '../engine/sim'
 import type { GameState } from '../engine/types'
+import type { RangeCircle } from './uiState'
 
 maplibregl.setWorkerUrl(workerUrl)
 
@@ -128,15 +129,48 @@ function planeIcon(): ImageData {
   return g.getImageData(0, 0, size, size)
 }
 
+function circleGeo(r: RangeCircle | null) {
+  if (!r) return { type: 'FeatureCollection' as const, features: [] as GeoJSON.Feature[] }
+  const a = airport(r.iata)
+  const R = 6371
+  const lat1 = (a.lat * Math.PI) / 180
+  const lon1 = (a.lon * Math.PI) / 180
+  const d = Math.min(r.km, 19900) / R
+  const pts: [number, number][] = []
+  let prev = a.lon
+  for (let i = 0; i <= 180; i++) {
+    const brg = (i / 180) * 2 * Math.PI
+    const lat2 = Math.asin(Math.sin(lat1) * Math.cos(d) + Math.cos(lat1) * Math.sin(d) * Math.cos(brg))
+    const lon2 = lon1 + Math.atan2(Math.sin(brg) * Math.sin(d) * Math.cos(lat1), Math.cos(d) - Math.sin(lat1) * Math.sin(lat2))
+    let lon = (lon2 * 180) / Math.PI
+    while (lon - prev > 180) lon -= 360
+    while (lon - prev < -180) lon += 360
+    prev = lon
+    pts.push([lon, Math.max(-85, Math.min(85, (lat2 * 180) / Math.PI))])
+  }
+  const kmToPole = (90 - a.lat) * 111.2
+  const kmToSouth = (a.lat + 90) * 111.2
+  const ring = [...pts]
+  const north = r.km > kmToPole
+  const south = r.km > kmToSouth
+  // A circle around a pole cannot close on a flat map: close it along the top or bottom edge instead.
+  if (north && !south) ring.push([pts[pts.length - 1][0], 85], [pts[0][0], 85])
+  if (south && !north) ring.push([pts[pts.length - 1][0], -85], [pts[0][0], -85])
+  const features: GeoJSON.Feature[] = [{ type: 'Feature', geometry: { type: 'LineString', coordinates: pts }, properties: {} }]
+  if (!(north && south)) features.push({ type: 'Feature', geometry: { type: 'Polygon', coordinates: [ring] }, properties: {} })
+  return { type: 'FeatureCollection' as const, features }
+}
+
 interface Props {
   s: GameState
   tick: number
+  range: RangeCircle | null
   selectedRoute: string | null
   onAirport: (iata: string) => void
   onRoute: (id: string) => void
 }
 
-export function MapView({ s, tick, selectedRoute, onAirport, onRoute }: Props) {
+export function MapView({ s, tick, range, selectedRoute, onAirport, onRoute }: Props) {
   const el = useRef<HTMLDivElement>(null)
   const map = useRef<maplibregl.Map | null>(null)
   const ready = useRef(false)
@@ -154,6 +188,9 @@ export function MapView({ s, tick, selectedRoute, onAirport, onRoute }: Props) {
       m.addSource('routes', { type: 'geojson', data: routesGeo(s, selectedRoute) })
       m.addSource('airports', { type: 'geojson', data: airportsGeo(s) })
       m.addSource('planes', { type: 'geojson', data: planesGeo(s) })
+      m.addSource('range', { type: 'geojson', data: circleGeo(range) })
+      m.addLayer({ id: 'range-fill', type: 'fill', source: 'range', filter: ['==', ['geometry-type'], 'Polygon'], paint: { 'fill-color': '#f08c00', 'fill-opacity': 0.08 } })
+      m.addLayer({ id: 'range-line', type: 'line', source: 'range', filter: ['==', ['geometry-type'], 'LineString'], paint: { 'line-color': '#f08c00', 'line-width': 2, 'line-dasharray': [2, 2] } })
       m.addLayer({
         id: 'routes', type: 'line', source: 'routes',
         paint: {
@@ -216,6 +253,24 @@ export function MapView({ s, tick, selectedRoute, onAirport, onRoute }: Props) {
     if (!m || !ready.current) return
     ;(m.getSource('planes') as GeoJSONSource).setData(planesGeo(s))
   }, [s, tick])
+
+  useEffect(() => {
+    const m = map.current
+    if (!m || !ready.current) return
+    ;(m.getSource('range') as GeoJSONSource).setData(circleGeo(range))
+    if (range) {
+      const a = airport(range.iata)
+      const zoom = Math.max(1, Math.min(5, 8.5 - Math.log2(range.km / 50)))
+      m.easeTo({ center: [a.lon, a.lat], zoom, duration: 600 })
+    }
+  }, [range])
+
+  // Resize the map when the layout changes.
+  useEffect(() => {
+    const ro = new ResizeObserver(() => map.current?.resize())
+    if (el.current) ro.observe(el.current)
+    return () => ro.disconnect()
+  }, [])
 
   return <div ref={el} className="map" />
 }

@@ -37,6 +37,24 @@ export interface Assignment {
   weekly: number // round trips per week
 }
 
+export type Ife = 'none' | 'overhead' | 'seatback' | 'streaming'
+export type Catering = 'none' | 'snack' | 'meal' | 'premium'
+
+/** Cabin layout plus on-board product. Used by planes and by templates. */
+export interface Config {
+  cabin: Cabin
+  ife: Ife
+  catering: Catering
+  newspapers: boolean
+  wifi: boolean
+}
+
+export interface Template extends Config {
+  id: string
+  name: string
+  typeId: string
+}
+
 export type PlaneStatus = 'active' | 'delivery' | 'reserve' | 'check' | 'broken'
 
 export interface Plane {
@@ -47,7 +65,7 @@ export interface Plane {
   owned: boolean
   leaseMonthly: number // USD, fixed at signing
   value: number // USD book value
-  cabin: Cabin
+  config: Config
   condition: number // 0..100
   turnaround: number // minutes
   status: PlaneStatus
@@ -73,6 +91,7 @@ export interface RouteStats {
   cost: number
   onTime: number // 0..1
   cancelled: number
+  service?: number // on-board product score
 }
 
 export interface Base {
@@ -80,8 +99,11 @@ export interface Base {
   openedDay: number
   runwayBonus: number // meters added by upgrades
   extraRunways: number
-  upgrade: null | { kind: 'runway' | 'extraRunway'; readyDay: number }
+  terminal: boolean
+  upgrade: null | { kind: UpgradeKind; readyDay: number }
 }
+
+export type UpgradeKind = 'runway' | 'extraRunway' | 'terminal'
 
 export interface UsedOffer {
   id: string
@@ -104,6 +126,7 @@ export type EventKind = 'fuelCrisis' | 'recession' | 'storm' | 'boom' | 'strike'
 
 export interface NewsItem {
   day: number
+  scope: 'world' | 'own'
   key: string
   params?: Record<string, string | number>
 }
@@ -115,6 +138,8 @@ export interface LedgerDay {
   maintenance: number
   crew: number
   fees: number
+  gates: number
+  service: number
   leases: number
   overhead: number
   interest: number
@@ -149,6 +174,9 @@ export interface GameState {
   news: NewsItem[]
   ledger: LedgerDay[]
   firstPlaneDeal: boolean
+  regPrefix: string
+  regCounter: number
+  templates: Template[]
   nextId: number
   lastTickAt: number // real ms timestamp of last simulated day
   paused: boolean

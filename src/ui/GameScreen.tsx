@@ -1,10 +1,13 @@
-import { useState } from 'react'
+import { useMemo, useState } from 'react'
 import { useRunningGame } from '../game'
+import { setRegPrefix } from '../engine/sim'
 import { MapView } from './MapView'
-import { Airports, Finance, Fleet, Market, News, Overview, Routes } from './Panels'
+import { Airports, Finance, Fleet, Maintenance, Market, News, Overview, Routes } from './Panels'
+import { UiContext, type RangeCircle } from './uiState'
 
-type Tab = 'overview' | 'fleet' | 'routes' | 'market' | 'airports' | 'news' | 'finance'
-const TABS: Tab[] = ['overview', 'fleet', 'routes', 'market', 'airports', 'news', 'finance']
+type Tab = 'overview' | 'fleet' | 'routes' | 'market' | 'maintenance' | 'airports' | 'news' | 'finance'
+const TABS: Tab[] = ['overview', 'fleet', 'routes', 'market', 'maintenance', 'airports', 'news', 'finance']
+type Layout = 'map' | 'split' | 'panel'
 
 export function GameScreen() {
   const { s, t, money, date, act, nextDay, tick, lang, setLang, reset } = useRunningGame()
@@ -13,9 +16,18 @@ export function GameScreen() {
   const [routeSel, setRouteSel] = useState<string | null>(null)
   const [planeSel, setPlaneSel] = useState<string | null>(null)
   const [menu, setMenu] = useState(false)
+  const [range, setRange] = useState<RangeCircle | null>(null)
+  const [layout, setLayout] = useState<Layout>(() => (localStorage.getItem('airline-game-layout') as Layout) || 'split')
+  const [prefix, setPrefix] = useState(s.regPrefix)
+  const ui = useMemo(() => ({ range, setRange }), [range])
+  const changeLayout = (l: Layout) => {
+    localStorage.setItem('airline-game-layout', l)
+    setLayout(l)
+  }
 
   return (
-    <div className="game">
+    <UiContext.Provider value={ui}>
+    <div className={'game layout-' + layout}>
       <header className="top">
         <div className="brand">✈ {s.settings.airlineName}</div>
         <div className="stat">{date(s.day)}</div>
@@ -24,6 +36,13 @@ export function GameScreen() {
         <div className="spacer" />
         <button onClick={() => act((g) => { g.paused = !g.paused; g.lastTickAt = Date.now() })}>{s.paused ? '▶ ' + t('top.play') : '⏸ ' + t('top.pause')}</button>
         <button onClick={nextDay} title="Test">{t('top.nextDay')}</button>
+        <div className="seg dark">
+          {(['map', 'split', 'panel'] as Layout[]).map((l) => (
+            <button key={l} className={layout === l ? 'on' : ''} onClick={() => changeLayout(l)} title={t('layout.' + l)}>
+              {l === 'map' ? '◧' : l === 'split' ? '◫' : '◨'}
+            </button>
+          ))}
+        </div>
         <button onClick={() => setMenu(!menu)}>☰ {t('top.menu')}</button>
         {menu && (
           <div className="menu card">
@@ -38,6 +57,13 @@ export function GameScreen() {
               {t('menu.speed')}: <b>{s.settings.minutesPerDay}</b>
               <input type="range" min={5} max={30} value={s.settings.minutesPerDay} onChange={(e) => act((g) => { g.settings.minutesPerDay = Number(e.target.value) })} />
             </label>
+            <label>
+              {t('menu.regPrefix')}
+              <span className="row">
+                <input value={prefix} maxLength={3} onChange={(e) => setPrefix(e.target.value.toUpperCase())} className="grow" />
+                <button className="plain-btn" onClick={() => act((g) => setRegPrefix(g, prefix))}>{t('menu.savePrefix')}</button>
+              </span>
+            </label>
             <button className="danger" onClick={() => { if ((prompt(t('menu.confirm')) ?? '').trim().toUpperCase() === (lang === 'nl' ? 'JA' : 'YES')) reset() }}>
               {t('menu.newGame')}
             </button>
@@ -49,13 +75,14 @@ export function GameScreen() {
           s={s}
           tick={tick}
           selectedRoute={routeSel}
+          range={range}
           onAirport={(iata) => { setAirportSel(iata); setTab('airports') }}
           onRoute={(id) => { setRouteSel(id); setTab('routes') }}
         />
         <aside className="panel">
           <nav className="tabs">
             {TABS.map((k) => (
-              <button key={k} className={tab === k ? 'on' : ''} onClick={() => setTab(k)}>{t('tab.' + k)}</button>
+              <button key={k} className={tab === k ? 'on' : ''} onClick={() => { setTab(k); if (k !== 'fleet' && k !== 'routes' && k !== 'market') setRange(null) }}>{t('tab.' + k)}</button>
             ))}
           </nav>
           <div className="panel-body">
@@ -63,6 +90,7 @@ export function GameScreen() {
             {tab === 'fleet' && <Fleet focus={planeSel} onFocus={setPlaneSel} />}
             {tab === 'routes' && <Routes focus={routeSel} onFocus={setRouteSel} />}
             {tab === 'market' && <Market />}
+            {tab === 'maintenance' && <Maintenance />}
             {tab === 'airports' && <Airports selected={airportSel} onSelect={setAirportSel} />}
             {tab === 'news' && <News />}
             {tab === 'finance' && <Finance />}
@@ -70,5 +98,6 @@ export function GameScreen() {
         </aside>
       </main>
     </div>
+    </UiContext.Provider>
   )
 }
