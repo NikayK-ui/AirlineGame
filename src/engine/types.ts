@@ -1,0 +1,156 @@
+export type ClassKey = 'Y' | 'W' | 'J' | 'F'
+export const CLASSES: ClassKey[] = ['Y', 'W', 'J', 'F']
+export type Cabin = Record<ClassKey, number>
+
+export interface AircraftType {
+  id: string
+  name: string
+  maker: string
+  group: string
+  from: number
+  until: number | null
+  seats: number
+  range: number
+  speed: number
+  fuel: number
+  runway: number
+  price: number // mln USD, price level of `from` year
+  maint: number // USD per flight hour, price level of `from` year
+  note: string
+}
+
+export type AirportSize = 'L' | 'M'
+
+export interface Airport {
+  iata: string
+  name: string
+  city: string
+  country: string
+  continent: string
+  lat: number
+  lon: number
+  size: AirportSize
+}
+
+export interface Assignment {
+  routeId: string
+  weekly: number // round trips per week
+}
+
+export type PlaneStatus = 'active' | 'delivery' | 'reserve' | 'check' | 'broken'
+
+export interface Plane {
+  id: string
+  typeId: string
+  reg: string
+  builtDay: number // game day the airframe was built (can be negative for used planes)
+  owned: boolean
+  leaseMonthly: number // USD, fixed at signing
+  value: number // USD book value
+  cabin: Cabin
+  condition: number // 0..100
+  turnaround: number // minutes
+  status: PlaneStatus
+  statusUntil: number // game day the status ends (delivery, check, broken)
+  base: string // IATA of base airport
+  schedule: Assignment[]
+}
+
+export interface Route {
+  id: string
+  from: string
+  to: string
+  distance: number // km
+  prices: Cabin // USD one way
+  openedDay: number
+  stats: RouteStats
+}
+
+export interface RouteStats {
+  pax: number // last day, both directions
+  seats: number
+  revenue: number
+  cost: number
+  onTime: number // 0..1
+  cancelled: number
+}
+
+export interface Base {
+  iata: string
+  openedDay: number
+  runwayBonus: number // meters added by upgrades
+  extraRunways: number
+  upgrade: null | { kind: 'runway' | 'extraRunway'; readyDay: number }
+}
+
+export interface UsedOffer {
+  id: string
+  typeId: string
+  builtDay: number
+  price: number
+  condition: number
+}
+
+export interface ActiveEvent {
+  id: string
+  kind: EventKind
+  startDay: number
+  endDay: number
+  region?: { lat: number; lon: number; radius: number; name: string }
+  factor: number
+}
+
+export type EventKind = 'fuelCrisis' | 'recession' | 'storm' | 'boom' | 'strike'
+
+export interface NewsItem {
+  day: number
+  key: string
+  params?: Record<string, string | number>
+}
+
+export interface LedgerDay {
+  day: number
+  revenue: number
+  fuel: number
+  maintenance: number
+  crew: number
+  fees: number
+  leases: number
+  overhead: number
+  interest: number
+  pax: number
+}
+
+export type FinanceState = 'ok' | 'warning' | 'administration' | 'bankrupt'
+
+export interface Settings {
+  airlineName: string
+  homeIata: string
+  startYear: number
+  endYear: number
+  difficulty: number // 0..10
+  minutesPerDay: number // 5..30
+}
+
+export interface GameState {
+  version: number
+  settings: Settings
+  day: number // days since 1 Jan of start year
+  cash: number
+  loan: number
+  financeState: FinanceState
+  financeDeadline: number
+  reputation: number // 0..100
+  planes: Plane[]
+  routes: Route[]
+  bases: Base[]
+  usedMarket: UsedOffer[]
+  events: ActiveEvent[]
+  news: NewsItem[]
+  ledger: LedgerDay[]
+  firstPlaneDeal: boolean
+  nextId: number
+  lastTickAt: number // real ms timestamp of last simulated day
+  paused: boolean
+  seed: number
+}

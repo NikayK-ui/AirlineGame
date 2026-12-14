@@ -1,0 +1,221 @@
+import { useEffect, useRef } from 'react'
+import * as maplibregl from 'maplibre-gl'
+import type { GeoJSONSource } from 'maplibre-gl'
+import 'maplibre-gl/dist/maplibre-gl.css'
+import workerUrl from 'maplibre-gl/dist/maplibre-gl-worker.mjs?worker&url'
+import { feature } from 'topojson-client'
+import type { Topology } from 'topojson-specification'
+import { AIRPORTS, airport } from '../engine/data'
+import { greatCircle } from '../engine/geo'
+import { dayFraction } from '../engine/sim'
+import type { GameState } from '../engine/types'
+
+maplibregl.setWorkerUrl(workerUrl)
+
+/** Self-contained base map: countries from Natural Earth (world-atlas), no tile server needed. */
+const STYLE: maplibregl.StyleSpecification = {
+  version: 8,
+  glyphs: 'https://tiles.openfreemap.org/fonts/{fontstack}/{range}.pbf',
+  sources: {},
+  layers: [{ id: 'sea', type: 'background', paint: { 'background-color': '#cfe3f3' } }],
+}
+
+async function addCountries(m: maplibregl.Map) {
+  const topo = (await import('world-atlas/countries-50m.json')).default as unknown as Topology
+  const geo = feature(topo, topo.objects.countries) as unknown as GeoJSON.FeatureCollection
+  // Unwrap rings that cross the date line and keep away from the poles, so polygons draw cleanly.
+  const fixRing = (ring: number[][]) => {
+    let prev = ring[0][0]
+    return ring.map(([lon, lat]) => {
+      while (lon - prev > 180) lon -= 360
+      while (lon - prev < -180) lon += 360
+      prev = lon
+      return [lon, Math.max(-85, Math.min(85, lat))]
+    })
+  }
+  for (const f of geo.features) {
+    const g = f.geometry
+    if (g.type === 'Polygon') g.coordinates = g.coordinates.map(fixRing)
+    else if (g.type === 'MultiPolygon') g.coordinates = g.coordinates.map((poly) => poly.map(fixRing))
+  }
+  m.addSource('countries', { type: 'geojson', data: geo })
+  m.addLayer({ id: 'land', type: 'fill', source: 'countries', paint: { 'fill-color': '#f8f9fa' } }, 'routes')
+  m.addLayer({ id: 'borders', type: 'line', source: 'countries', paint: { 'line-color': '#ced4da', 'line-width': 0.6 } }, 'routes')
+}
+
+function airportsGeo(s: GameState) {
+  const bases = new Set(s.bases.map((b) => b.iata))
+  const served = new Set(s.routes.flatMap((r) => [r.from, r.to]))
+  return {
+    type: 'FeatureCollection' as const,
+    features: AIRPORTS.map((a) => ({
+      type: 'Feature' as const,
+      geometry: { type: 'Point' as const, coordinates: [a.lon, a.lat] },
+      properties: { iata: a.iata, size: a.size, kind: bases.has(a.iata) ? 2 : served.has(a.iata) ? 1 : 0 },
+    })),
+  }
+}
+
+const pathCache = new Map<string, [number, number][]>()
+function path(from: string, to: string) {
+  const k = from + to
+  let p = pathCache.get(k)
+  if (!p) {
+    const a = airport(from)
+    const b = airport(to)
+    p = greatCircle(a.lat, a.lon, b.lat, b.lon, 80)
+    pathCache.set(k, p)
+  }
+  return p
+}
+
+function routesGeo(s: GameState, selected: string | null) {
+  return {
+    type: 'FeatureCollection' as const,
+    features: s.routes.map((r) => {
+      const used = s.planes.some((p) => p.schedule.some((a) => a.routeId === r.id))
+      return {
+        type: 'Feature' as const,
+        geometry: { type: 'LineString' as const, coordinates: path(r.from, r.to) },
+        properties: { id: r.id, used: used ? 1 : 0, sel: r.id === selected ? 1 : 0 },
+      }
+    }),
+  }
+}
+
+function planesGeo(s: GameState) {
+  const frac = dayFraction(s, Date.now())
+  const features = []
+  for (const p of s.planes) {
+    if (p.status !== 'active' || p.schedule.length === 0) continue
+    const a = p.schedule[(s.day + p.id.length) % p.schedule.length]
+    const r = s.routes.find((x) => x.id === a.routeId)
+    if (!r) continue
+    const trips = Math.max(1, a.weekly / 7)
+    const offset = (parseInt(p.id.slice(1), 10) * 0.37) % 1
+    const phase = (frac * trips + offset) % 1
+    const pts = path(r.from, r.to)
+    const along = phase < 0.5 ? phase * 2 : 2 - phase * 2
+    const i = Math.min(pts.length - 2, Math.floor(along * (pts.length - 1)))
+    const [x1, y1] = pts[i]
+    const [x2, y2] = pts[i + 1]
+    let bearing = (Math.atan2(x2 - x1, y2 - y1) * 180) / Math.PI
+    if (phase >= 0.5) bearing += 180
+    features.push({
+      type: 'Feature' as const,
+      geometry: { type: 'Point' as const, coordinates: pts[i] },
+      properties: { bearing },
+    })
+  }
+  return { type: 'FeatureCollection' as const, features }
+}
+
+function planeIcon(): ImageData {
+  const size = 32
+  const c = document.createElement('canvas')
+  c.width = c.height = size
+  const g = c.getContext('2d')!
+  g.translate(size / 2, size / 2)
+  g.fillStyle = '#d6336c'
+  g.strokeStyle = '#ffffff'
+  g.lineWidth = 1.5
+  g.beginPath()
+  // simple plane silhouette pointing up
+  g.moveTo(0, -13); g.lineTo(2, -6); g.lineTo(12, 1); g.lineTo(12, 4); g.lineTo(2, 0); g.lineTo(2, 8)
+  g.lineTo(5, 11); g.lineTo(5, 13); g.lineTo(0, 11); g.lineTo(-5, 13); g.lineTo(-5, 11); g.lineTo(-2, 8)
+  g.lineTo(-2, 0); g.lineTo(-12, 4); g.lineTo(-12, 1); g.lineTo(-2, -6); g.closePath()
+  g.stroke(); g.fill()
+  return g.getImageData(0, 0, size, size)
+}
+
+interface Props {
+  s: GameState
+  tick: number
+  selectedRoute: string | null
+  onAirport: (iata: string) => void
+  onRoute: (id: string) => void
+}
+
+export function MapView({ s, tick, selectedRoute, onAirport, onRoute }: Props) {
+  const el = useRef<HTMLDivElement>(null)
+  const map = useRef<maplibregl.Map | null>(null)
+  const ready = useRef(false)
+  const cb = useRef({ onAirport, onRoute })
+  cb.current = { onAirport, onRoute }
+
+  useEffect(() => {
+    if (!el.current) return
+    const home = airport(s.settings.homeIata)
+    const m = new maplibregl.Map({ container: el.current, style: STYLE, center: [home.lon, home.lat], zoom: 3.2, minZoom: 1, renderWorldCopies: true, attributionControl: { compact: true, customAttribution: 'Natural Earth · OurAirports' } })
+    map.current = m
+    m.addControl(new maplibregl.NavigationControl({ showCompass: false }), 'bottom-right')
+    m.on('load', () => {
+      m.addImage('plane', planeIcon(), { pixelRatio: 2 })
+      m.addSource('routes', { type: 'geojson', data: routesGeo(s, selectedRoute) })
+      m.addSource('airports', { type: 'geojson', data: airportsGeo(s) })
+      m.addSource('planes', { type: 'geojson', data: planesGeo(s) })
+      m.addLayer({
+        id: 'routes', type: 'line', source: 'routes',
+        paint: {
+          'line-color': ['case', ['==', ['get', 'sel'], 1], '#f08c00', ['==', ['get', 'used'], 1], '#1c7ed6', '#adb5bd'],
+          'line-width': ['case', ['==', ['get', 'sel'], 1], 4, 2],
+          'line-opacity': 0.85,
+        },
+      })
+      m.addLayer({
+        id: 'airports', type: 'circle', source: 'airports',
+        paint: {
+          'circle-radius': ['interpolate', ['linear'], ['zoom'], 2, ['case', ['==', ['get', 'kind'], 2], 6, ['==', ['get', 'size'], 'L'], 3, 1.5], 7, ['case', ['==', ['get', 'kind'], 2], 10, ['==', ['get', 'size'], 'L'], 7, 4]],
+          'circle-color': ['case', ['==', ['get', 'kind'], 2], '#f08c00', ['==', ['get', 'kind'], 1], '#1c7ed6', ['==', ['get', 'size'], 'L'], '#495057', '#868e96'],
+          'circle-stroke-color': '#fff',
+          'circle-stroke-width': 1,
+        },
+      })
+      m.addLayer({
+        id: 'airport-labels', type: 'symbol', source: 'airports', minzoom: 4,
+        filter: ['any', ['==', ['get', 'size'], 'L'], ['>', ['get', 'kind'], 0]],
+        layout: { 'text-field': ['get', 'iata'], 'text-size': 11, 'text-offset': [0, 1.1], 'text-font': ['Noto Sans Regular'] },
+        paint: { 'text-color': '#343a40', 'text-halo-color': '#fff', 'text-halo-width': 1.2 },
+      })
+      m.addLayer({
+        id: 'planes', type: 'symbol', source: 'planes',
+        layout: { 'icon-image': 'plane', 'icon-rotate': ['get', 'bearing'], 'icon-rotation-alignment': 'map', 'icon-allow-overlap': true, 'icon-size': 0.9 },
+      })
+      m.on('click', 'airports', (e) => {
+        const f = e.features?.[0]
+        if (f) cb.current.onAirport(f.properties.iata as string)
+      })
+      m.on('click', 'routes', (e) => {
+        const f = e.features?.[0]
+        if (f) cb.current.onRoute(f.properties.id as string)
+      })
+      for (const l of ['airports', 'routes']) {
+        m.on('mouseenter', l, () => (m.getCanvas().style.cursor = 'pointer'))
+        m.on('mouseleave', l, () => (m.getCanvas().style.cursor = ''))
+      }
+      ready.current = true
+      void addCountries(m)
+    })
+    return () => {
+      ready.current = false
+      m.remove()
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [])
+
+  useEffect(() => {
+    const m = map.current
+    if (!m || !ready.current) return
+    ;(m.getSource('routes') as GeoJSONSource).setData(routesGeo(s, selectedRoute))
+    ;(m.getSource('airports') as GeoJSONSource).setData(airportsGeo(s))
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [s.routes.length, s.bases.length, selectedRoute, s.planes.length, tick % 10 === 0])
+
+  useEffect(() => {
+    const m = map.current
+    if (!m || !ready.current) return
+    ;(m.getSource('planes') as GeoJSONSource).setData(planesGeo(s))
+  }, [s, tick])
+
+  return <div ref={el} className="map" />
+}
