@@ -16,7 +16,7 @@ interface Photo {
   license: string
 }
 
-const CACHE_KEY = 'airline-game-photos-v1'
+const CACHE_KEY = 'airline-game-photos-v2'
 const cache: Record<string, Photo | null> = (() => {
   try {
     return JSON.parse(localStorage.getItem(CACHE_KEY) ?? '{}')
@@ -34,8 +34,17 @@ function saveCache() {
   }
 }
 
+/** Wikipedia names for types whose game name finds the wrong article (it then shows a logo or a drawing). */
+const SEARCH: [RegExp, string][] = [
+  [/BAe-146/i, 'British Aerospace 146'],
+  [/J-31/i, 'British Aerospace Jetstream 31'],
+  [/J-41/i, 'British Aerospace Jetstream 41'],
+  [/BAE Systems ATP/i, 'British Aerospace ATP'],
+]
+
 /** Search terms per type; most names work as they are. */
 function searchTerm(t: AircraftType): string {
+  for (const [re, term] of SEARCH) if (re.test(t.name)) return term
   const name = t.name.replace(/\s*\(.*\)\s*/g, ' ').trim()
   return name.toLowerCase().includes(t.maker.toLowerCase()) ? name : t.maker + ' ' + name
 }
@@ -74,7 +83,8 @@ async function lookup(t: AircraftType): Promise<Photo | null> {
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   const pages: any[] = Object.values(wiki?.query?.pages ?? {}).sort((a: any, b: any) => a.index - b.index)
   for (const p of pages) {
-    if (!p.pageimage || /\.svg$/i.test(p.pageimage)) continue
+    // Only real photos: drawings, logos and diagrams are usually SVG, PNG or GIF.
+    if (!p.pageimage || !/\.jpe?g$/i.test(p.pageimage)) continue
     const file = encodeURIComponent('File:' + p.pageimage)
     const info = await fetchJson(
       `https://commons.wikimedia.org/w/api.php?action=query&format=json&origin=*&titles=${file}&prop=imageinfo&iiprop=url|extmetadata&iiurlwidth=640`,
