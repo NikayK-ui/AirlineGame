@@ -66,8 +66,10 @@ async function addCountries(m: maplibregl.Map, dark: boolean) {
     else if (g.type === 'MultiPolygon') g.coordinates = g.coordinates.map((poly) => poly.map(fixRing))
   }
   m.addSource('countries', { type: 'geojson', data: geo })
-  m.addLayer({ id: 'land', type: 'fill', source: 'countries', paint: { 'fill-color': '#f8f9fa' } }, 'routes')
-  m.addLayer({ id: 'borders', type: 'line', source: 'countries', paint: { 'line-color': '#ced4da', 'line-width': 0.6 } }, 'routes')
+  // Land and borders go right above the sea, under everything else (weather circles, night, routes).
+  const above = m.getStyle().layers.find((l) => l.id !== 'sea')?.id
+  m.addLayer({ id: 'land', type: 'fill', source: 'countries', paint: { 'fill-color': '#f8f9fa' } }, above)
+  m.addLayer({ id: 'borders', type: 'line', source: 'countries', paint: { 'line-color': '#ced4da', 'line-width': 0.6 } }, above)
   applyMapTheme(m, dark)
 }
 

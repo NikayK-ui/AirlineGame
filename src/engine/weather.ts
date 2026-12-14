@@ -157,10 +157,32 @@ export function rollWeather(s: GameState, rnd: () => number, newId: () => string
     const c = pool[Math.floor(rnd() * pool.length)]
     if (s.events.some((e) => e.region && Math.abs(e.region.lat - c.lat) < 5 && Math.abs(e.region.lon - c.lon) < 5)) continue
     const days = z.days[0] + Math.floor(rnd() * (z.days[1] - z.days[0] + 1))
-    out.push({
+    const e: ActiveEvent = {
       id: newId(), kind: 'storm', weather: z.kind, startDay: s.day, endDay: s.day + days, factor: 1,
       region: { lat: c.lat, lon: c.lon, radius: z.radius, name: c.city },
-    })
+    }
+    if (TRAVELS.has(z.kind)) {
+      // Tropical storms travel west with the trade winds at roughly 300 km a day, drifting poleward.
+      const north = c.lat >= 0
+      e.drift = { lat: (north ? 1 : -1) * (0.6 + rnd() * 0.6), lon: -(1.8 + rnd() * 1.4) }
+    }
+    out.push(e)
   }
   return out
+}
+
+const TRAVELS = new Set<WeatherKind>(['hurricane', 'typhoon', 'cyclone'])
+
+/**
+ * Moves travelling storms one day along their track. Beyond about 25 degrees from the equator they meet the westerlies
+ * and recurve east, speeding up; the affected airports follow the storm.
+ */
+export function moveStorms(s: GameState) {
+  for (const e of s.events) {
+    if (!e.drift || !e.region) continue
+    const r = e.region
+    if (Math.abs(r.lat) > 25 && e.drift.lon < 0) e.drift = { lat: e.drift.lat * 1.3, lon: 2 + Math.abs(e.drift.lon) * 0.5 }
+    r.lat = Math.max(-45, Math.min(45, r.lat + e.drift.lat))
+    r.lon = ((r.lon + e.drift.lon + 540) % 360) - 180
+  }
 }

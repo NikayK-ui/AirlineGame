@@ -11,7 +11,7 @@ import { newStudy, stepResearch, studyProblem } from './research'
 import { ME, ALLIANCE_MIN_PLANES, FOUND_MIN_PLANES, FOUND_MIN_REP, allianceDailyIncome, allianceFoundCost, foundProblem, homeRival, inviteProblem, membersOf, allianceDailyFee, allianceJoinCost, allianceProblem, codeshareCost, codeshareProblem, competitionFactor, createAI, partnerFeed, partnerIds, stepAI } from './ai'
 import { CARGO_DIVISION_PLANES, cargoDemand, cargoDivisionCost, cargoHandling, cargoShare, conversionInfo, flightCargoKg, isFreighter, refCargoRate, routeCargoRate, sizeOf } from './cargo'
 import { campaignBoost, campaignProblem, loungeBuildCost, loungeDailyCost, loungeLevel, loyaltyDay, loyaltyLaunchCost, loyaltyShareFactor, loyaltyStrength, newCampaign, reputationBoost } from './marketing'
-import { WEATHER_IMPACT, monthOf, rollWeather, weatherOf } from './weather'
+import { WEATHER_IMPACT, monthOf, moveStorms, rollWeather, weatherOf } from './weather'
 import { crossesItcz, routeBlockHours } from './winds'
 
 /** Extra hours per flight to steer around the showers of the tropical rain belt. */
@@ -751,6 +751,7 @@ function maybeEvents(s: GameState) {
     return true
   })
   runHistoric(s, (prefix) => nid(s, prefix), (key, params) => news(s, key, params, 'world'))
+  moveStorms(s)
   for (const e of rollWeather(s, () => rng(s), () => nid(s, 'e'))) {
     s.events.push(e)
     news(s, 'event.start.' + weatherOf(e), { region: e.region!.name, until: e.endDay }, 'world')

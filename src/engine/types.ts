@@ -159,6 +159,7 @@ export interface ActiveEvent {
   region?: { lat: number; lon: number; radius: number; name: string }
   factor: number
   weather?: WeatherKind // for storms: what kind of weather
+  drift?: { lat: number; lon: number } // degrees per day for tropical storms that travel
 }
 
 export type WeatherKind = 'storm' | 'hurricane' | 'typhoon' | 'cyclone' | 'sandstorm' | 'snow' | 'fog' | 'wind' | 'thunder' | 'monsoon' | 'ice' | 'heat' | 'smoke' | 'volcano'
