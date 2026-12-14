@@ -16,7 +16,7 @@ interface Photo {
   license: string
 }
 
-const CACHE_KEY = 'airline-game-photos-v2'
+const CACHE_KEY = 'airline-game-photos-v3'
 const cache: Record<string, Photo | null> = (() => {
   try {
     return JSON.parse(localStorage.getItem(CACHE_KEY) ?? '{}')
@@ -75,7 +75,48 @@ async function fetchJson(url: string) {
   return r.json()
 }
 
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+function toPhoto(ii: any): Photo {
+  const meta = ii.extmetadata ?? {}
+  return {
+    url: ii.thumburl ?? ii.url,
+    page: ii.descriptionurl,
+    author: stripHtml(meta.Artist?.value ?? '') || 'Wikimedia Commons',
+    license: meta.LicenseShortName?.value ?? '',
+  }
+}
+
+/** The variant in the name (A310-300, 737-800, DC-8-61), so sister types get their own photo. */
+function variant(t: AircraftType): string | null {
+  const last = t.name.replace(/\s*\(.*\)\s*/g, ' ').trim().split(/\s+/).pop() ?? ''
+  if (!/\d/.test(last)) return null
+  return last.replace(/^BAe-/i, '')
+}
+
+const NOT_A_PLANE_PHOTO = /cockpit|cabin|interior|seat|galley|\bmodel|\btoy|diagram|drawing|logo|3-view|wreck|crash|\bengine/i
+
+/** Photos on Commons whose file name has the exact variant, e.g. "KLM Airbus A310-300 PH-AGA.jpg". */
+async function lookupVariant(t: AircraftType): Promise<Photo | null> {
+  const v = variant(t)
+  if (!v) return null
+  const q = encodeURIComponent(`${searchTerm(t)} intitle:"${v}" filetype:bitmap`)
+  const res = await fetchJson(
+    `https://commons.wikimedia.org/w/api.php?action=query&format=json&origin=*&generator=search&gsrnamespace=6&gsrlimit=10&gsrsearch=${q}&prop=imageinfo&iiprop=url|extmetadata&iiurlwidth=640`,
+  )
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  const pages: any[] = Object.values(res?.query?.pages ?? {}).sort((a: any, b: any) => a.index - b.index)
+  for (const p of pages) {
+    const title = String(p.title ?? '')
+    if (!/\.jpe?g$/i.test(title) || NOT_A_PLANE_PHOTO.test(title)) continue
+    const ii = p.imageinfo?.[0]
+    if (ii) return toPhoto(ii)
+  }
+  return null
+}
+
 async function lookup(t: AircraftType): Promise<Photo | null> {
+  const exact = await lookupVariant(t).catch(() => null)
+  if (exact) return exact
   const q = encodeURIComponent(searchTerm(t))
   const wiki = await fetchJson(
     `https://en.wikipedia.org/w/api.php?action=query&format=json&origin=*&generator=search&gsrnamespace=0&gsrlimit=3&gsrsearch=${q}&prop=pageimages&piprop=name`,
@@ -93,13 +134,7 @@ async function lookup(t: AircraftType): Promise<Photo | null> {
     const page: any = Object.values(info?.query?.pages ?? {})[0]
     const ii = page?.imageinfo?.[0]
     if (!ii || page.missing !== undefined) continue // not on Commons, so not freely licensed
-    const meta = ii.extmetadata ?? {}
-    return {
-      url: ii.thumburl ?? ii.url,
-      page: ii.descriptionurl,
-      author: stripHtml(meta.Artist?.value ?? '') || 'Wikimedia Commons',
-      license: meta.LicenseShortName?.value ?? '',
-    }
+    return toPhoto(ii)
   }
   return null
 }
