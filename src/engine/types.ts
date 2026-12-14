@@ -150,7 +150,7 @@ export interface ActiveEvent {
   weather?: WeatherKind // for storms: what kind of weather
 }
 
-export type WeatherKind = 'storm' | 'hurricane' | 'typhoon' | 'cyclone' | 'sandstorm' | 'snow' | 'fog'
+export type WeatherKind = 'storm' | 'hurricane' | 'typhoon' | 'cyclone' | 'sandstorm' | 'snow' | 'fog' | 'wind' | 'thunder' | 'monsoon' | 'ice' | 'heat' | 'smoke' | 'volcano'
 
 export type EventKind = 'fuelCrisis' | 'recession' | 'storm' | 'boom' | 'strike' | 'closure'
 

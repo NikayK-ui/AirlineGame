@@ -3,6 +3,26 @@ import type { WeatherKind } from '../engine/types'
 /** Weather symbols for the map, drawn on a canvas (64 px, shown at 32 px). */
 export const WEATHER_COLOR: Record<WeatherKind, string> = {
   storm: '#5f3dc4', hurricane: '#c92a2a', typhoon: '#c92a2a', cyclone: '#c92a2a', sandstorm: '#b07d2b', snow: '#1971c2', fog: '#495057',
+  wind: '#0c8599', thunder: '#5f3dc4', monsoon: '#1864ab', ice: '#4dabf7', heat: '#e8590c', smoke: '#868e96', volcano: '#a61e4d',
+}
+
+function cloud(g: CanvasRenderingContext2D, y = 0) {
+  g.beginPath()
+  g.arc(-9, y - 4, 10, Math.PI * 0.5, Math.PI * 1.5)
+  g.arc(2, y - 10, 12, Math.PI * 1.1, Math.PI * 1.9)
+  g.arc(13, y - 2, 9, Math.PI * 1.5, Math.PI * 0.5)
+  g.closePath()
+  g.fill()
+}
+
+function gusts(g: CanvasRenderingContext2D, rows: [number, number][]) {
+  for (const [y, w] of rows) {
+    g.beginPath()
+    g.moveTo(-w / 2, y)
+    g.lineTo(w / 2 - 6, y)
+    g.arc(w / 2 - 6, y - 5, 5, Math.PI / 2, -Math.PI * 0.6, true)
+    g.stroke()
+  }
 }
 
 export function weatherIcon(kind: WeatherKind): ImageData {
@@ -50,15 +70,46 @@ export function weatherIcon(kind: WeatherKind): ImageData {
   } else if (kind === 'fog') {
     g.lineWidth = 5
     for (const [y, w] of [[-14, 30], [-4, 40], [6, 36], [16, 26]] as const) { g.beginPath(); g.moveTo(-w / 2, y); g.lineTo(w / 2, y); g.stroke() }
-  } else {
-    // storm: cloud with a lightning bolt
-    g.beginPath()
-    g.arc(-9, -4, 10, Math.PI * 0.5, Math.PI * 1.5)
-    g.arc(2, -10, 12, Math.PI * 1.1, Math.PI * 1.9)
-    g.arc(13, -2, 9, Math.PI * 1.5, Math.PI * 0.5)
-    g.closePath(); g.fill()
+  } else if (kind === 'thunder') {
+    cloud(g)
     g.fillStyle = '#f59f00'
     g.beginPath(); g.moveTo(2, 2); g.lineTo(-6, 16); g.lineTo(0, 16); g.lineTo(-4, 27); g.lineTo(9, 10); g.lineTo(3, 10); g.lineTo(7, 2); g.closePath(); g.fill()
+  } else if (kind === 'storm') {
+    cloud(g, -4)
+    g.lineWidth = 4
+    gusts(g, [[10, 36], [20, 26]])
+  } else if (kind === 'wind') {
+    g.lineWidth = 5
+    gusts(g, [[-12, 36], [0, 44], [12, 30]])
+  } else if (kind === 'monsoon') {
+    cloud(g, -4)
+    g.lineWidth = 4
+    for (const x of [-12, -2, 8, 18]) { g.beginPath(); g.moveTo(x, 6); g.lineTo(x - 5, 22); g.stroke() }
+  } else if (kind === 'ice') {
+    g.lineWidth = 5
+    g.beginPath(); g.moveTo(-22, -16); g.lineTo(22, -16); g.stroke()
+    for (const [x, len] of [[-16, 26], [-5, 36], [6, 22], [16, 32]]) {
+      g.beginPath(); g.moveTo(x - 4, -14); g.lineTo(x, -14 + len); g.lineTo(x + 4, -14); g.closePath(); g.fill()
+    }
+  } else if (kind === 'heat') {
+    g.beginPath(); g.arc(0, 0, 10, 0, Math.PI * 2); g.fill()
+    g.lineWidth = 4
+    for (let i = 0; i < 8; i++) {
+      g.save(); g.rotate((i * Math.PI) / 4)
+      g.beginPath(); g.moveTo(0, -15); g.lineTo(0, -23); g.stroke()
+      g.restore()
+    }
+  } else if (kind === 'smoke') {
+    g.lineWidth = 6
+    for (const x of [-10, 2, 14]) {
+      g.beginPath(); g.moveTo(x, 22)
+      g.bezierCurveTo(x - 10, 10, x + 8, 0, x - 2, -20)
+      g.stroke()
+    }
+  } else if (kind === 'volcano') {
+    g.beginPath(); g.moveTo(-24, 22); g.lineTo(-6, -6); g.lineTo(6, -6); g.lineTo(24, 22); g.closePath(); g.fill()
+    g.fillStyle = '#868e96'
+    for (const [x, y, r] of [[-2, -14, 6], [6, -20, 7], [-8, -22, 5], [14, -26, 6]]) { g.beginPath(); g.arc(x, y, r, 0, Math.PI * 2); g.fill() }
   }
   return g.getImageData(0, 0, size, size)
 }
