@@ -44,7 +44,15 @@ interface Ctx {
   lobby: boolean
   openLobby: () => void
   closeLobby: () => void
+  /** Chosen look: light, dark, or follow the computer's setting. */
+  theme: Theme
+  setTheme: (t: Theme) => void
+  /** True when the dark look is showing now. */
+  dark: boolean
 }
+
+export type Theme = 'auto' | 'light' | 'dark'
+const THEME_KEY = 'airline-game-theme'
 
 const GameContext = createContext<Ctx | null>(null)
 
@@ -56,6 +64,19 @@ export function GameProvider({ children }: { children: ReactNode }) {
   const wsRef = useRef<WebSocket | null>(null)
   const nextMsg = useRef(1)
   const [lobby, setLobby] = useState(false)
+  const [theme, setThemeState] = useState<Theme>(() => (localStorage.getItem(THEME_KEY) as Theme) || 'auto')
+  const [systemDark, setSystemDark] = useState(() => window.matchMedia?.('(prefers-color-scheme: dark)').matches ?? false)
+  useEffect(() => {
+    const mq = window.matchMedia?.('(prefers-color-scheme: dark)')
+    if (!mq) return
+    const on = (e: MediaQueryListEvent) => setSystemDark(e.matches)
+    mq.addEventListener('change', on)
+    return () => mq.removeEventListener('change', on)
+  }, [])
+  const dark = theme === 'dark' || (theme === 'auto' && systemDark)
+  useEffect(() => {
+    document.documentElement.dataset.theme = dark ? 'dark' : 'light'
+  }, [dark])
   const [tick, setTick] = useState(0)
   const [lang, setLangState] = useState<Lang>(() => (localStorage.getItem(LANG_KEY) as Lang) || DEFAULT_LANG)
   const [toast, setToast] = useState<string | null>(null)
@@ -231,6 +252,12 @@ export function GameProvider({ children }: { children: ReactNode }) {
         setLobby(true)
       },
       lobby,
+      theme,
+      dark,
+      setTheme: (th) => {
+        localStorage.setItem(THEME_KEY, th)
+        setThemeState(th)
+      },
       openLobby: () => {
         ref.current = null
         setLobby(true)
@@ -244,7 +271,7 @@ export function GameProvider({ children }: { children: ReactNode }) {
       showToast,
     }),
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [lang, t, act, toast, tick, online, conn, worldId, send, lobby],
+    [lang, t, act, toast, tick, online, conn, worldId, send, lobby, theme, dark],
   )
 
   return <GameContext.Provider value={value}>{children}</GameContext.Provider>

@@ -788,6 +788,10 @@ const nl: Dict = {
   'mp.worldNamePh': 'Vrienden 1970',
   'mp.youAdmin': 'jij bent beheerder',
   'mp.yourWorlds': 'Jouw werelden',
+  'menu.theme': 'Weergave',
+  'menu.theme.auto': 'Automatisch (zoals je computer)',
+  'menu.theme.light': 'Licht',
+  'menu.theme.dark': 'Donker',
 }
 
 const en: Dict = {
@@ -1573,6 +1577,10 @@ const en: Dict = {
   'mp.worldNamePh': 'Friends 1970',
   'mp.youAdmin': 'you are admin',
   'mp.yourWorlds': 'Your worlds',
+  'menu.theme': 'Appearance',
+  'menu.theme.auto': 'Automatic (like your computer)',
+  'menu.theme.light': 'Light',
+  'menu.theme.dark': 'Dark',
 }
 
 const DICTS: Record<Lang, Dict> = { nl, en }

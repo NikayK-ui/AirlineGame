@@ -29,7 +29,25 @@ const STYLE: maplibregl.StyleSpecification = {
   layers: [{ id: 'sea', type: 'background', paint: { 'background-color': '#cfe3f3' } }],
 }
 
-async function addCountries(m: maplibregl.Map) {
+/** Map colours for the light and the dark look. */
+function applyMapTheme(m: maplibregl.Map, dark: boolean) {
+  const set = (layer: string, prop: string, value: unknown) => {
+    if (m.getLayer(layer)) m.setPaintProperty(layer, prop as never, value as never)
+  }
+  const halo = dark ? '#1b222b' : '#fff'
+  set('sea', 'background-color', dark ? '#0e1a26' : '#cfe3f3')
+  set('land', 'fill-color', dark ? '#242c36' : '#f8f9fa')
+  set('borders', 'line-color', dark ? '#3a4552' : '#ced4da')
+  set('airports', 'circle-stroke-color', halo)
+  set('airports', 'circle-color', ['case', ['==', ['get', 'kind'], 2], '#f08c00', ['==', ['get', 'kind'], 1], '#3b8fe0', ['==', ['get', 'no'], 1], dark ? '#39434f' : '#dee2e6', ['==', ['get', 'size'], 'L'], dark ? '#c3cad3' : '#495057', dark ? '#7d8894' : '#868e96'])
+  set('airport-labels', 'text-color', dark ? '#d5dbe2' : '#343a40')
+  for (const l of ['airport-labels', 'events-label', 'climate-label']) set(l, 'text-halo-color', halo)
+  set('climate-label', 'text-color', dark ? '#91a7ff' : '#4263eb')
+  set('night', 'fill-opacity', dark ? 0.22 : 0.11)
+  set('night', 'fill-color', dark ? '#000000' : '#0b1d3a')
+}
+
+async function addCountries(m: maplibregl.Map, dark: boolean) {
   const topo = (await import('world-atlas/countries-50m.json')).default as unknown as Topology
   const geo = feature(topo, topo.objects.countries) as unknown as GeoJSON.FeatureCollection
   // Unwrap rings that cross the date line and keep away from the poles, so polygons draw cleanly.
@@ -50,6 +68,7 @@ async function addCountries(m: maplibregl.Map) {
   m.addSource('countries', { type: 'geojson', data: geo })
   m.addLayer({ id: 'land', type: 'fill', source: 'countries', paint: { 'fill-color': '#f8f9fa' } }, 'routes')
   m.addLayer({ id: 'borders', type: 'line', source: 'countries', paint: { 'line-color': '#ced4da', 'line-width': 0.6 } }, 'routes')
+  applyMapTheme(m, dark)
 }
 
 function airportsGeo(s: GameState) {
@@ -277,7 +296,9 @@ interface Props {
 export function MapView({ s, tick, range, selectedRoute, onAirport, onRoute, focusAirline, onFocusAirline }: Props) {
   const el = useRef<HTMLDivElement>(null)
   const map = useRef<maplibregl.Map | null>(null)
-  const { t, date } = useGame()
+  const { t, date, dark } = useGame()
+  const darkRef = useRef(dark)
+  darkRef.current = dark
   const [showRivals, setShowRivals] = useState(() => localStorage.getItem('airline-game-rivals') === '1')
   const [showAllies, setShowAllies] = useState(() => localStorage.getItem('airline-game-allies') === '1')
   const [showEvents, setShowEvents] = useState(() => localStorage.getItem('airline-game-events') !== '0')
@@ -378,7 +399,8 @@ export function MapView({ s, tick, range, selectedRoute, onAirport, onRoute, foc
         m.on('mouseleave', l, () => (m.getCanvas().style.cursor = ''))
       }
       ready.current = true
-      void addCountries(m)
+      applyMapTheme(m, darkRef.current)
+      void addCountries(m, darkRef.current)
     })
     return () => {
       ready.current = false
@@ -436,6 +458,12 @@ export function MapView({ s, tick, range, selectedRoute, onAirport, onRoute, foc
     m.easeTo({ center: [h.lon, h.lat], zoom: 2.2, duration: 800 })
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [focusAirline])
+
+  // Light or dark map.
+  useEffect(() => {
+    const m = map.current
+    if (m && ready.current) applyMapTheme(m, dark)
+  }, [dark])
 
   // Resize the map when the layout changes.
   useEffect(() => {

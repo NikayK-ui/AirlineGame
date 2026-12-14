@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react'
-import { useRunningGame } from '../game'
+import { useRunningGame, type Theme } from '../game'
 import { setRegPrefix } from '../engine/actions'
 import { MapView } from './MapView'
 import { Airports, Finance, Fleet, Maintenance, Market, News, Overview, Routes } from './Panels'
@@ -16,7 +16,7 @@ const TABS: Tab[] = ['overview', 'fleet', 'templates', 'routes', 'market', 'mark
 type Layout = 'map' | 'split' | 'panel'
 
 export function GameScreen() {
-  const { s, t, money, date, act, nextDay, tick, lang, setLang, reset, online, conn, sendPause, sendSpeed, leaveWorld, openLobby } = useRunningGame()
+  const { s, t, money, date, act, nextDay, tick, lang, setLang, reset, online, conn, sendPause, sendSpeed, leaveWorld, openLobby, theme, setTheme } = useRunningGame()
   const [tab, setTab] = useState<Tab>('overview')
   const [airportSel, setAirportSel] = useState<string | null>(null)
   const [routeSel, setRouteSel] = useState<string | null>(null)
@@ -75,6 +75,14 @@ export function GameScreen() {
               <select value={lang} onChange={(e) => setLang(e.target.value as 'nl' | 'en')}>
                 <option value="nl">Nederlands</option>
                 <option value="en">English</option>
+              </select>
+            </label>
+            <label>
+              {t('menu.theme')}
+              <select value={theme} onChange={(e) => setTheme(e.target.value as Theme)}>
+                <option value="auto">{t('menu.theme.auto')}</option>
+                <option value="light">{t('menu.theme.light')}</option>
+                <option value="dark">{t('menu.theme.dark')}</option>
               </select>
             </label>
             <label>
