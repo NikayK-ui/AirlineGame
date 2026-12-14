@@ -28,7 +28,7 @@ export function ConfigFields({ type, c, onChange }: { type: AircraftType; c: Con
     else delete menu[item]
     setP(k, { menu })
   }
-  const FreePaid = ({ k, field, disabled }: { k: ClassKey; field: 'cateringFree' | 'ifeFree' | 'wifiFree'; disabled?: boolean }) => (
+  const FreePaid = ({ k, field, disabled }: { k: ClassKey; field: 'ifeFree' | 'wifiFree'; disabled?: boolean }) => (
     <select disabled={disabled} value={c.product[k][field] ? 'free' : 'paid'} onChange={(e) => setP(k, { [field]: e.target.value === 'free' })}>
       <option value="free">{t('cfg.free')}</option>
       <option value="paid">{t('cfg.paid')}</option>
@@ -103,7 +103,6 @@ export function ConfigFields({ type, c, onChange }: { type: AircraftType; c: Con
                     <select value={c.product[k].catering} onChange={(e) => setP(k, { catering: e.target.value as ClassProduct['catering'] })}>
                       {CATERING_OPTIONS.map((o) => <option key={o} value={o}>{t('cat.' + o)}</option>)}
                     </select>
-                    <FreePaid k={k} field="cateringFree" disabled={c.product[k].catering === 'none'} />
                   </td>
                 ))}
               </tr>

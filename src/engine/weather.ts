@@ -116,7 +116,7 @@ export const WEATHER_IMPACT: Record<WeatherKind, { cancel: number; delay: number
   thunder: { cancel: 0.12, delay: 0.35 },
   monsoon: { cancel: 0.2, delay: 0.4 },
   fog: { cancel: 0.2, delay: 0.45 },
-  heat: { cancel: 0.05, delay: 0.2 },
+  heat: { cancel: 0.01, delay: 0.12 }, // thin hot air: longer take-off runs and weight limits, rarely a cancellation
   smoke: { cancel: 0.15, delay: 0.3 },
   volcano: { cancel: 0.85, delay: 0.3 },
 }

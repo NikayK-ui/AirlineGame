@@ -1358,7 +1358,30 @@ export function migrate(raw: any): GameState | null {
     rescaleMoney(raw as GameState, EUR_PER_USD / cpi(yearFrac(raw as GameState)))
     raw.version = 10
   }
+  // Paid food and drink moved to the trolley menu: food served for a fee becomes menu items at a normal price.
+  if (raw.version === SAVE_VERSION) {
+    for (const c of [...(raw.planes ?? []).map((p: { config: Config }) => p.config), ...(raw.templates ?? [])]) if (c?.product) paidCateringToMenu(c)
+  }
   return raw.version === SAVE_VERSION ? (raw as GameState) : null
+}
+
+/** Food and drink is either served free (catering) or sold from the trolley (menu); converts the old 'paid catering'. */
+export function paidCateringToMenu(c: Config) {
+  for (const k of CLASSES) {
+    const p = c.product[k]
+    if (!p || p.cateringFree !== false) continue
+    const menu = { ...p.menu }
+    const lvl = p.catering
+    if (lvl !== 'none') {
+      menu.softDrinks ??= 'normal'
+      menu.coffee ??= 'normal'
+    }
+    if (lvl === 'snack' || lvl === 'sandwich') menu.snacks ??= 'normal'
+    if (lvl === 'hotMeal' || lvl === 'multiCourse' || lvl === 'chef') menu.meal ??= 'normal'
+    p.menu = menu
+    p.catering = 'none'
+    p.cateringFree = true
+  }
 }
 
 // ---------- fuel contracts and agents ----------
