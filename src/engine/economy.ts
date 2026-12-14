@@ -1,6 +1,6 @@
 import { airport } from './data'
 import { AIRPORT_PAX } from './airportTraffic'
-import { CLASSES, type AircraftType, type Airport, type Cabin, type Catering, type ClassKey, type ClassProduct, type Config, type GameState, type Ife } from './types'
+import { CLASSES, type AircraftType, type Airport, type Cabin, type Catering, type ClassKey, type ClassProduct, type Config, type GameState, type Ife, type PriceLevel, type SaleItem, type ShopItem } from './types'
 
 /** Approximate US consumer price index relative to 2020 (=1). */
 const CPI: [number, number][] = [
@@ -129,6 +129,78 @@ export interface ClassService {
   revenue: number // per passenger from paid items, current-year dollars
 }
 
+// ---------- buy on board (trolley) ----------
+
+export const SALE_ITEMS: SaleItem[] = ['coffee', 'softDrinks', 'alcohol', 'snacks', 'meal']
+export const PRICE_LEVELS: PriceLevel[] = ['low', 'normal', 'high']
+/** Average spend per buyer at a normal price, in 2020 dollars, and the share of it that is cost. */
+const SALE: Record<SaleItem, { spend: number; cost: number; rate: number }> = {
+  coffee: { spend: 3, cost: 0.25, rate: 0.3 },
+  softDrinks: { spend: 3, cost: 0.3, rate: 0.28 },
+  alcohol: { spend: 7, cost: 0.35, rate: 0.14 },
+  snacks: { spend: 4, cost: 0.4, rate: 0.22 },
+  meal: { spend: 10, cost: 0.5, rate: 0.12 },
+}
+/** Cheaper sells more, dearer earns more per sale but fewer buy and passengers grumble a little. */
+const PRICE: Record<PriceLevel, { rate: number; price: number; score: number }> = {
+  low: { rate: 1.4, price: 0.75, score: 0.01 },
+  normal: { rate: 1, price: 1, score: 0 },
+  high: { rate: 0.6, price: 1.35, score: -0.015 },
+}
+/** How much more business and first class passengers spend than economy (they rarely buy). */
+const SALE_CLASS: Record<ClassKey, number> = { Y: 1, W: 0.8, J: 0.25, F: 0.15 }
+
+export interface SaleResult {
+  item: SaleItem
+  revenue: number // per passenger, current-year money
+  cost: number
+}
+
+/** What each item on the trolley earns per passenger of this class on a flight of this length. */
+export function menuSales(s: GameState, p: ClassProduct, cls: ClassKey, hours: number): SaleResult[] {
+  const out: SaleResult[] = []
+  const free = p.cateringFree ? CATERING_SCORE[p.catering] : 0
+  const longer = Math.min(1.6, 0.4 + hours / 2.5)
+  for (const item of SALE_ITEMS) {
+    const level = p.menu?.[item]
+    if (!level) continue
+    const d = SALE[item]
+    let rate = d.rate * PRICE[level].rate * SALE_CLASS[cls] * longer
+    // Nobody pays for what is already handed out for free.
+    if ((item === 'coffee' || item === 'softDrinks') && free >= CATERING_SCORE.drinks) rate *= 0.15
+    if (item === 'snacks' && free >= CATERING_SCORE.snack) rate *= 0.2
+    if (item === 'meal' && free >= CATERING_SCORE.hotMeal) rate *= 0.05
+    if (item === 'meal' && hours < 1.5) rate *= 0.4
+    rate = Math.min(0.9, rate)
+    const spend = d.spend * PRICE[level].price
+    out.push({ item, revenue: money2020(s, rate * spend), cost: money2020(s, rate * d.spend * d.cost) })
+  }
+  return out
+}
+
+// ---------- duty free shop ----------
+
+export const SHOP_ITEMS: ShopItem[] = ['perfume', 'liquor', 'tobacco', 'watches', 'souvenirs']
+/** Share of shop sales per item; souvenirs and toys sell better to holiday destinations. */
+const SHOP_SHARE: Record<ShopItem, number> = { perfume: 0.35, liquor: 0.2, tobacco: 0.2, watches: 0.15, souvenirs: 0.1 }
+/** Cigarettes left the trolley as smoking was banned and rules tightened. */
+export const TOBACCO_UNTIL = 2010
+
+export function shopItemAllowed(item: ShopItem, year: number): boolean {
+  return item !== 'tobacco' || year < TOBACCO_UNTIL
+}
+
+/** Share (0..1+) of a full shop's sales that this plane's assortment brings in. */
+export function shopShare(c: Config, year: number, holiday: boolean): number {
+  if (!c.dutyFree) return 0
+  let share = 0
+  for (const item of SHOP_ITEMS) {
+    if (!shopItemAllowed(item, year) || c.shop?.[item] === false) continue
+    share += SHOP_SHARE[item] * (item === 'souvenirs' && holiday ? 1.8 : 1)
+  }
+  return share
+}
+
 /** What the on-board product of one class is worth to passengers, and what it costs and earns per passenger. */
 export function classService(s: GameState, c: Config, cls: ClassKey, hours: number): ClassService {
   const p = c.product[cls]
@@ -174,6 +246,11 @@ export function classService(s: GameState, c: Config, cls: ClassKey, hours: numb
     score += cls === 'Y' ? 0.03 : 0.07
     cost += cls === 'Y' ? 3 : 8
   }
+  // The trolley: a bit of choice is appreciated, high prices a little less.
+  for (const item of SALE_ITEMS) {
+    const level = p.menu?.[item]
+    if (level) score += 0.015 + PRICE[level].score
+  }
   // Expectations grow with flight length and class.
   const freeFood = p.cateringFree ? CATERING_SCORE[p.catering] : CATERING_SCORE[p.catering] * 0.35
   if (hours > 3 && freeFood < 0.14) score -= 0.2
@@ -181,7 +258,13 @@ export function classService(s: GameState, c: Config, cls: ClassKey, hours: numb
   if ((cls === 'J' || cls === 'F') && hours > 2 && !(p.cateringFree && CATERING_SCORE[p.catering] >= 0.32)) score -= 0.25
   if (cls === 'F' && !(p.cateringFree && CATERING_SCORE[p.catering] >= 0.42)) score -= 0.2
   if (hours < 1.5) score = Math.min(score, 0.5)
-  return { score: Math.max(-0.5, Math.min(1, score)), cost: money2020(s, cost), revenue: money2020(s, revenue) }
+  let menuRev = 0
+  let menuCost = 0
+  for (const m of menuSales(s, p, cls, hours)) {
+    menuRev += m.revenue
+    menuCost += m.cost
+  }
+  return { score: Math.max(-0.5, Math.min(1, score)), cost: money2020(s, cost) + menuCost, revenue: money2020(s, revenue) + menuRev }
 }
 
 /** Seat-weighted service score and costs of a whole configuration. */
@@ -212,8 +295,8 @@ export function isHolidayAirport(a: Airport): boolean {
 }
 
 /** Duty-free margin per passenger: more on holiday flights and longer flights. */
-export function dutyFreePerPax(s: GameState, holiday: boolean, hours: number): number {
-  const sales = (holiday ? 14 : 5) * Math.min(1, hours / 2)
+export function dutyFreePerPax(s: GameState, holiday: boolean, hours: number, taxed = false): number {
+  const sales = (holiday ? 14 : 5) * Math.min(1, hours / 2) * (taxed ? 0.45 : 1)
   return money2020(s, sales * 0.45)
 }
 

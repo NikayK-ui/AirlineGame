@@ -169,3 +169,20 @@ export function runHistoric(
 export function skipPastHistoric(s: GameState) {
   for (const h of HISTORIC) if (dayOfDate(s, ...h.date) < 0) s.historicDone.push(h.id)
 }
+
+/** EU member states (customs union) with the year they joined, and left. */
+const EU_CUSTOMS: Record<string, [number, number?]> = {
+  NL: [1958], BE: [1958], LU: [1958], FR: [1958], DE: [1958], IT: [1958], DK: [1973], IE: [1973], GB: [1973, 2021], GR: [1981],
+  ES: [1986], PT: [1986], AT: [1995], FI: [1995], SE: [1995], PL: [2004], CZ: [2004], HU: [2004], SK: [2004], SI: [2004],
+  EE: [2004], LV: [2004], LT: [2004], MT: [2004], CY: [2004], RO: [2007], BG: [2007], HR: [2013],
+}
+
+/** Duty free inside the EU was abolished on 1 July 1999: from then on a flight between two member states only sells at normal prices. */
+export function noDutyFree(a: string, b: string, year: number): boolean {
+  if (year < 1999.5) return false
+  const inEu = (c: string) => {
+    const m = EU_CUSTOMS[c]
+    return !!m && year >= m[0] && (m[1] === undefined || year < m[1])
+  }
+  return inEu(a) && inEu(b)
+}

@@ -2,11 +2,12 @@ import { useEffect, useMemo, useState } from 'react'
 import { useRunningGame } from '../game'
 import { AIRCRAFT, aircraft, availableNew } from '../engine/data'
 import {
-  CATERING_OPTIONS, IFE_FROM, IFE_OPTIONS, WIFI_FROM, cabinSpace, classService, defaultConfig, ifeInstallCost, wifiInstallCost, yearOf,
+  CATERING_OPTIONS, IFE_FROM, IFE_OPTIONS, PRICE_LEVELS, SALE_ITEMS, SHOP_ITEMS, TOBACCO_UNTIL, WIFI_FROM, cabinSpace, classService, defaultConfig,
+  ifeInstallCost, menuSales, shopItemAllowed, wifiInstallCost, yearOf,
 } from '../engine/economy'
 import { applyTemplate, applyTemplateToPlanes, cloneConfig, configCost, deleteTemplate, minTurnaround, saveTemplate } from '../engine/actions'
 import { standardTurnaround } from '../engine/economy'
-import { CLASSES, type AircraftType, type ClassKey, type ClassProduct, type Config, type Plane } from '../engine/types'
+import { CLASSES, type AircraftType, type ClassKey, type ClassProduct, type Config, type Plane, type PriceLevel, type SaleItem } from '../engine/types'
 import { useUi } from './uiState'
 
 const pct = (v: number) => Math.round(v * 100) + '%'
@@ -21,6 +22,12 @@ export function ConfigFields({ type, c, onChange }: { type: AircraftType; c: Con
   const seats = c.cabin.Y + c.cabin.W + c.cabin.J + c.cabin.F
   const classes = CLASSES.filter((k) => c.cabin[k] > 0)
   const setP = (k: ClassKey, patch: Partial<ClassProduct>) => onChange({ ...c, product: { ...c.product, [k]: { ...c.product[k], ...patch } } })
+  const setMenu = (k: ClassKey, item: SaleItem, level: PriceLevel | undefined) => {
+    const menu = { ...c.product[k].menu }
+    if (level) menu[item] = level
+    else delete menu[item]
+    setP(k, { menu })
+  }
   const FreePaid = ({ k, field, disabled }: { k: ClassKey; field: 'cateringFree' | 'ifeFree' | 'wifiFree'; disabled?: boolean }) => (
     <select disabled={disabled} value={c.product[k][field] ? 'free' : 'paid'} onChange={(e) => setP(k, { [field]: e.target.value === 'free' })}>
       <option value="free">{t('cfg.free')}</option>
@@ -62,6 +69,19 @@ export function ConfigFields({ type, c, onChange }: { type: AircraftType; c: Con
         <input type="checkbox" checked={c.dutyFree} onChange={(e) => onChange({ ...c, dutyFree: e.target.checked })} /> {t('cfg.dutyFree')}
       </label>
       <p className="muted small">{t('cfg.dutyFreeHelp')}</p>
+      {c.dutyFree && (
+        <div className="row wrap small">
+          {SHOP_ITEMS.map((item) => {
+            const allowed = shopItemAllowed(item, year)
+            return (
+              <label key={item} className="inline">
+                <input type="checkbox" disabled={!allowed} checked={allowed && c.shop?.[item] !== false} onChange={(e) => onChange({ ...c, shop: { ...c.shop, [item]: e.target.checked } })} />
+                {t('shop.' + item)}{item === 'tobacco' && !allowed ? ` (${t('shop.until', { y: TOBACCO_UNTIL })})` : ''}
+              </label>
+            )
+          })}
+        </div>
+      )}
 
       <h4>{t('cfg.perClass')}</h4>
       {classes.length === 0 ? (
@@ -107,6 +127,22 @@ export function ConfigFields({ type, c, onChange }: { type: AircraftType; c: Con
                   <td key={k}><input type="checkbox" checked={c.product[k].amenityKit} onChange={(e) => setP(k, { amenityKit: e.target.checked })} /></td>
                 ))}
               </tr>
+              <tr>
+                <td colSpan={classes.length + 1}><b className="small">{t('menu.title')}</b> <span className="muted small">{t('menu.help')}</span></td>
+              </tr>
+              {SALE_ITEMS.map((item) => (
+                <tr key={item}>
+                  <td>{t('sale.' + item)}</td>
+                  {classes.map((k) => (
+                    <td key={k}>
+                      <select value={c.product[k].menu?.[item] ?? ''} onChange={(e) => setMenu(k, item, (e.target.value || undefined) as PriceLevel | undefined)}>
+                        <option value="">{t('price.none')}</option>
+                        {PRICE_LEVELS.map((l) => <option key={l} value={l}>{t('price.' + l)}</option>)}
+                      </select>
+                    </td>
+                  ))}
+                </tr>
+              ))}
               <tr className="preview">
                 <td>
                   <label className="inline small">
@@ -129,6 +165,9 @@ export function ConfigFields({ type, c, onChange }: { type: AircraftType; c: Con
                           <span className="good">{t('cfg.revPerPax', { rev: money(v.revenue) })}</span>
                         </>
                       )}
+                      {menuSales(s, c.product[k], k, hours).map((m) => (
+                        <div key={m.item} className="muted">{t('sale.' + m.item)}: {money(m.revenue - m.cost)}</div>
+                      ))}
                     </td>
                   )
                 })}

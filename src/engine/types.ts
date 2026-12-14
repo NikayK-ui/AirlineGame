@@ -48,9 +48,17 @@ export type Ife = 'none' | 'audio' | 'overhead' | 'seatback' | 'seatbackHd' | 's
 export type Catering = 'none' | 'water' | 'drinks' | 'snack' | 'sandwich' | 'hotMeal' | 'multiCourse' | 'chef'
 
 /** What one cabin class gets on board. "Free" means included in the ticket, otherwise passengers buy it. */
+/** Things the crew sells from the trolley, on top of what is served for free. */
+export type SaleItem = 'coffee' | 'softDrinks' | 'alcohol' | 'snacks' | 'meal'
+export type PriceLevel = 'low' | 'normal' | 'high'
+/** Duty-free (tax-free) assortment. */
+export type ShopItem = 'perfume' | 'liquor' | 'tobacco' | 'watches' | 'souvenirs'
+
 export interface ClassProduct {
   catering: Catering
   cateringFree: boolean
+  /** Buy-on-board menu: items for sale with their price level. Missing = not sold. */
+  menu?: Partial<Record<SaleItem, PriceLevel>>
   ifeFree: boolean
   wifiFree: boolean
   newspapers: boolean
@@ -63,6 +71,8 @@ export interface Config {
   ife: Ife // installed system, the same for the whole plane
   wifi: boolean
   dutyFree: boolean // buy-on-board shop (watches, perfume, ...)
+  /** Shop assortment; missing = everything that may be sold that year. */
+  shop?: Partial<Record<ShopItem, boolean>>
   product: Record<ClassKey, ClassProduct>
   templateName?: string
 }

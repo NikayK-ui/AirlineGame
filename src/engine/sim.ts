@@ -2,7 +2,7 @@ import { AIRCRAFT, AIRPORTS, aircraft, airport, availableNew } from './data'
 import {
   CATERING_OPTIONS, DAYS_PER_YEAR, IFE_FROM, IFE_OPTIONS, defaultClassProduct, WIFI_FROM, cabinSpace, commonalityDiscount, defaultConfig, defaultPrices,
   gateFee, ifeInstallCost, EUR_PER_USD, cpi, inRegion, maintPerHour, marketDemand, marketShare, money2020, newPrice, refFare, revenueMultiplier,
-  runwayOf, classService, dutyFreePerPax, isHolidayAirport, standardTurnaround, startCash, typeBaseMaintPerDay, weeklySlots, wifiInstallCost,
+  runwayOf, classService, dutyFreePerPax, shopShare, isHolidayAirport, standardTurnaround, startCash, typeBaseMaintPerDay, weeklySlots, wifiInstallCost,
   yearFrac, yearOf,
 } from './economy'
 import { distanceKm } from './geo'
@@ -16,7 +16,7 @@ import { crossesItcz, routeBlockHours } from './winds'
 
 /** Extra hours per flight to steer around the showers of the tropical rain belt. */
 export const ITCZ_DETOUR_H = 0.25
-import { baseProblem, historicActive, routeRightsProblem, runHistoric, skipPastHistoric } from './rules'
+import { baseProblem, historicActive, noDutyFree, routeRightsProblem, runHistoric, skipPastHistoric } from './rules'
 import {
   CLASSES, type ActiveEvent, type AircraftType, type Airport, type Base, type Cabin, type Config, type EventKind, type GameState,
   type AgentKind, type CampaignKind, type LedgerDay, type NewsItem, type Plane, type Route, type Settings, type UpgradeKind,
@@ -421,7 +421,13 @@ export function cloneConfig(c: Config): Config {
     ife: c.ife,
     wifi: c.wifi,
     dutyFree: c.dutyFree,
-    product: { Y: { ...c.product.Y }, W: { ...c.product.W }, J: { ...c.product.J }, F: { ...c.product.F } },
+    shop: c.shop ? { ...c.shop } : undefined,
+    product: {
+      Y: { ...c.product.Y, menu: c.product.Y.menu && { ...c.product.Y.menu } },
+      W: { ...c.product.W, menu: c.product.W.menu && { ...c.product.W.menu } },
+      J: { ...c.product.J, menu: c.product.J.menu && { ...c.product.J.menu } },
+      F: { ...c.product.F, menu: c.product.F.menu && { ...c.product.F.menu } },
+    },
     templateName: c.templateName,
   }
 }
@@ -956,7 +962,7 @@ export function simulateDay(s: GameState, world = true) {
         agg.svcRev[c] += sv.revenue * seatsC
         serviceRep += sv.score * seatsC
         serviceRepN += seatsC
-        if (p.config.dutyFree) agg.dutyFree += seatsC
+        if (p.config.dutyFree) agg.dutyFree += seatsC * shopShare(p.config, yearFrac(s), isHolidayAirport(airport(r.from)) || isHolidayAirport(airport(r.to)))
       }
       const freighter = isFreighter(p)
       if (!freighter) agg.weekly += a.weekly * opShare
@@ -1151,9 +1157,9 @@ export function simulateDay(s: GameState, world = true) {
       }
     }
     const seatsAll = agg.seats.Y + agg.seats.W + agg.seats.J + agg.seats.F
-    const shopShare = seatsAll ? agg.dutyFree / seatsAll : 0
+    const shopPart = seatsAll ? agg.dutyFree / seatsAll : 0
     const holiday = isHolidayAirport(airport(r.from)) || isHolidayAirport(airport(r.to))
-    const shop = pax * shopShare * dutyFreePerPax(s, holiday, agg.hours)
+    const shop = pax * shopPart * dutyFreePerPax(s, holiday, agg.hours, noDutyFree(airport(r.from).country, airport(r.to).country, yearFrac(s)))
     const paxFees = pax * money2020(s, 6)
     const miss = missed.get(r.id) ?? 0
     const compensation = agg.cancelled * (seats / Math.max(1, agg.flights + agg.cancelled)) * 0.7 * money2020(s, 120) + miss * money2020(s, 200)
