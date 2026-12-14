@@ -185,3 +185,10 @@ table.product tr.preview td { background: #f8f9fa; }
 .map-legend { position: absolute; left: 10px; bottom: 10px; background: rgba(255,255,255,0.92); border: 1px solid var(--line); border-radius: 6px; padding: 6px 8px; font-size: 11px; width: 150px; }
 .map-legend-bar { height: 6px; border-radius: 3px; margin: 3px 0; }
 .map-legend-scale { display: flex; justify-content: space-between; color: #868e96; }
+.map-toggle { display: flex; align-items: center; gap: 4px; margin-top: 4px; cursor: pointer; }
+.map-legend { width: 180px; }
+.strike { text-decoration: line-through; }
+.rank tr.me td { background: #fff4e6; font-weight: 600; }
+.rank td.num { text-align: right; }
+.map-toggle input { width: auto; margin: 0; flex: none; }
+.map-legend label.map-toggle { display: flex; flex-direction: row; justify-content: flex-start; align-items: center; gap: 6px; text-align: left; }

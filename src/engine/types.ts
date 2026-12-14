@@ -178,6 +178,7 @@ export interface LedgerDay {
   cargoCosts?: number
   alliance?: number
   allianceIncome?: number
+  tax?: number
   leases: number
   overhead: number
   interest: number

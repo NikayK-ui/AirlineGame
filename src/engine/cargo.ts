@@ -11,7 +11,8 @@ const DENSITY = 160 // kg per m3 of average air cargo
 
 /** "Seat equivalent" size of a type, so freighters can use the same cost formulas. */
 export function sizeOf(t: AircraftType): number {
-  return t.seats || Math.round((t.payload ?? 0) / 100)
+  // A freighter costs about as much to run as a passenger jet of similar size: ~300 kg payload per seat.
+  return t.seats || Math.round((t.payload ?? 0) / 300)
 }
 
 export function isFreighter(p: Plane): boolean {

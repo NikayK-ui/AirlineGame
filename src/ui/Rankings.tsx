@@ -1,0 +1,84 @@
+import { useState } from 'react'
+import { useRunningGame } from '../game'
+import { airport } from '../engine/data'
+import { companyValue, deliveredCount } from '../engine/sim'
+import { distanceKm } from '../engine/geo'
+import type { AIAirline, GameState } from '../engine/types'
+
+interface Row {
+  id: string
+  name: string
+  color: string
+  hub: string
+  me: boolean
+  pax: number
+  fleet: number
+  destinations: number
+  flights: number
+  value: number
+}
+
+/** Rough fleet size of a computer airline from its schedule: block hours per week over ~75 flying hours per aircraft. */
+function aiFleet(ai: AIAirline): number {
+  const h = airport(ai.hub)
+  let hours = 0
+  for (const r of ai.routes) {
+    const b = airport(r.to)
+    hours += r.weekly * 2 * (distanceKm(h.lat, h.lon, b.lat, b.lon) / 780 + 0.6)
+  }
+  return Math.max(1, Math.round(hours / 75))
+}
+
+function rows(s: GameState): Row[] {
+  const me: Row = {
+    id: 'me', name: s.settings.airlineName, color: '#f08c00', hub: s.settings.homeIata, me: true,
+    pax: s.routes.reduce((v, r) => v + r.stats.pax, 0), fleet: deliveredCount(s), destinations: new Set(s.routes.flatMap((r) => [r.from, r.to])).size,
+    flights: s.planes.reduce((v, p) => v + p.schedule.reduce((w, a) => w + a.weekly, 0), 0), value: companyValue(s),
+  }
+  const ai = s.ai.map((a) => ({
+    id: a.id, name: a.name, color: a.color, hub: a.hub, me: false,
+    pax: a.routes.reduce((v, r) => v + (r.pax ?? 0), 0), fleet: aiFleet(a), destinations: a.routes.length + 1,
+    flights: a.routes.reduce((v, r) => v + r.weekly, 0), value: Math.max(0, a.cash) + aiFleet(a) * 30e6,
+  }))
+  return [me, ...ai]
+}
+
+const KEYS = ['pax', 'fleet', 'destinations', 'flights', 'value'] as const
+type Key = (typeof KEYS)[number]
+
+export function Rankings() {
+  const { s, t, money } = useRunningGame()
+  const [by, setBy] = useState<Key>('pax')
+  const list = rows(s).sort((a, b) => b[by] - a[by])
+  const myPos = list.findIndex((r) => r.me) + 1
+  const fmt = (r: Row) => (by === 'value' ? money(r.value) : Math.round(r[by]).toLocaleString())
+  return (
+    <div>
+      <div className="card">
+        <h4>{t('rank.title')}</h4>
+        <div className="row wrap">
+          {KEYS.map((k) => {
+            const pos = rows(s).sort((a, b) => b[k] - a[k]).findIndex((r) => r.me) + 1
+            return <span key={k} className="chip">{t('rank.by.' + k)}: #{pos}</span>
+          })}
+        </div>
+        <p className="muted small">{t('rank.help')}</p>
+      </div>
+      <div className="seg wrap">
+        {KEYS.map((k) => <button key={k} className={by === k ? 'on' : ''} onClick={() => setBy(k)}>{t('rank.by.' + k)}</button>)}
+      </div>
+      <p className="small">{t('rank.you', { pos: myPos, n: list.length })}</p>
+      <table className="agenda rank">
+        <tbody>
+          {list.map((r, i) => (
+            <tr key={r.id} className={r.me ? 'me' : ''}>
+              <td>{i + 1}</td>
+              <td><span className="dot" style={{ background: r.color }} /> <b>{r.name}</b> <span className="muted small">{r.hub}</span></td>
+              <td className="num">{fmt(r)}</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
+  )
+}

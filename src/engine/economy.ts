@@ -1,4 +1,5 @@
 import { airport } from './data'
+import { AIRPORT_PAX } from './airportTraffic'
 import { CLASSES, type AircraftType, type Airport, type Cabin, type Catering, type ClassKey, type ClassProduct, type Config, type GameState, type Ife } from './types'
 
 /** Approximate US consumer price index relative to 2020 (=1). */
@@ -208,7 +209,7 @@ export function dutyFreePerPax(s: GameState, holiday: boolean, hours: number): n
 
 /** Standard turnaround for a type in minutes; bigger aircraft need longer on the ground. */
 export function standardTurnaround(t: AircraftType): number {
-  return Math.min(150, Math.max(30, Math.round((25 + (t.seats || (t.payload ?? 0) / 100) * 0.14) / 5) * 5))
+  return Math.min(150, Math.max(30, Math.round((25 + (t.seats || (t.payload ?? 0) / 300) * 0.14) / 5) * 5))
 }
 
 /** Gate fee per departure in current-year dollars, before terminal discount. */
@@ -218,7 +219,7 @@ export function gateFee(s: GameState, a: Airport, seats: number): number {
 
 /** Fixed maintenance cost per day for having a type in the fleet (spares, tooling, trained engineers). */
 export function typeBaseMaintPerDay(s: GameState, t: AircraftType): number {
-  return money2020(s, 1000 + (t.seats || (t.payload ?? 0) / 100) * 8)
+  return money2020(s, 1000 + (t.seats || (t.payload ?? 0) / 300) * 8)
 }
 
 /** Per-plane maintenance discount for fleet commonality: up to 30% with 10+ of a type. */
@@ -250,8 +251,15 @@ export function defaultPrices(s: GameState, distance: number): Cabin {
 
 const CONTINENT_WEALTH: Record<string, number> = { EU: 1, NA: 1, OC: 0.9, AS: 0.75, SA: 0.6, AF: 0.45, AN: 0.05 }
 
+/** Size of an airport for demand: real traffic for the busier airports, else by category. */
+export function airportScale(a: Airport): number {
+  const pax = AIRPORT_PAX[a.iata]
+  if (pax !== undefined) return 100 * Math.min(2.2, Math.max(0.2, Math.pow(pax / 35, 0.65)))
+  return a.size === 'L' ? 28 : 12
+}
+
 function weight(a: Airport, year: number): number {
-  const base = a.size === 'L' ? 100 : 12
+  const base = airportScale(a)
   let w = CONTINENT_WEALTH[a.continent] ?? 0.6
   // Emerging regions catch up over time.
   if (a.continent === 'AS' || a.continent === 'SA' || a.continent === 'AF') {
@@ -286,7 +294,7 @@ export function marketDemand(s: GameState, fromIata: string, toIata: string, dis
   const a = airport(fromIata)
   const b = airport(toIata)
   const year = yearFrac(s)
-  let d = 0.3 * weight(a, year) * weight(b, year) * distanceFactor(distance) * growth(year)
+  let d = 0.21 * weight(a, year) * weight(b, year) * distanceFactor(distance) * growth(year)
   d *= season(s.day % DAYS_PER_YEAR, a, b)
   for (const e of s.events) {
     if (e.kind === 'recession' && (!e.region || inRegion(a, e.region) || inRegion(b, e.region))) d *= cls === 'Y' ? e.factor : e.factor * 0.85
@@ -315,9 +323,9 @@ export function marketShare(s: GameState, price: number, ref: number, cls: Class
   return Math.min(1, competition * priceFactor * freqFactor * quality * rep)
 }
 
-/** Ticket income multiplier for difficulty 0 (x2) to 10 (x1). */
+/** Ticket income multiplier for difficulty 0 (x1.6) to 10 (x1). */
 export function revenueMultiplier(s: GameState): number {
-  return 2 - 0.1 * s.settings.difficulty
+  return 1.6 - 0.06 * s.settings.difficulty
 }
 
 export function fuelPricePerKg(s: GameState): number {

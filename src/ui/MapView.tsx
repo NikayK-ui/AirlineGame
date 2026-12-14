@@ -1,4 +1,4 @@
-import { useEffect, useRef } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import * as maplibregl from 'maplibre-gl'
 import type { GeoJSONSource } from 'maplibre-gl'
 import 'maplibre-gl/dist/maplibre-gl.css'
@@ -8,6 +8,7 @@ import type { Topology } from 'topojson-specification'
 import { AIRPORTS, airport } from '../engine/data'
 import { greatCircle } from '../engine/geo'
 import { dayFraction } from '../engine/sim'
+import { routeRightsProblem } from '../engine/rules'
 import type { GameState } from '../engine/types'
 import type { RangeCircle } from './uiState'
 import { useGame } from '../game'
@@ -48,12 +49,13 @@ async function addCountries(m: maplibregl.Map) {
 function airportsGeo(s: GameState) {
   const bases = new Set(s.bases.map((b) => b.iata))
   const served = new Set(s.routes.flatMap((r) => [r.from, r.to]))
+  const forbidden = forbiddenSet(s)
   return {
     type: 'FeatureCollection' as const,
     features: AIRPORTS.map((a) => ({
       type: 'Feature' as const,
       geometry: { type: 'Point' as const, coordinates: [a.lon, a.lat] },
-      properties: { iata: a.iata, size: a.size, kind: bases.has(a.iata) ? 2 : served.has(a.iata) ? 1 : 0 },
+      properties: { iata: a.iata, size: a.size, kind: bases.has(a.iata) ? 2 : served.has(a.iata) ? 1 : 0, no: forbidden.has(a.iata) ? 1 : 0 },
     })),
   }
 }
@@ -136,6 +138,66 @@ function planeIcon(): ImageData {
   return g.getImageData(0, 0, size, size)
 }
 
+function ring(lat: number, lon: number, km: number): [number, number][] {
+  const R = 6371
+  const lat1 = (lat * Math.PI) / 180
+  const lon1 = (lon * Math.PI) / 180
+  const d = Math.min(km, 5000) / R
+  const pts: [number, number][] = []
+  let prev = lon
+  for (let i = 0; i <= 72; i++) {
+    const brg = (i / 72) * 2 * Math.PI
+    const lat2 = Math.asin(Math.sin(lat1) * Math.cos(d) + Math.cos(lat1) * Math.sin(d) * Math.cos(brg))
+    let lo = ((lon1 + Math.atan2(Math.sin(brg) * Math.sin(d) * Math.cos(lat1), Math.cos(d) - Math.sin(lat1) * Math.sin(lat2))) * 180) / Math.PI
+    while (lo - prev > 180) lo -= 360
+    while (lo - prev < -180) lo += 360
+    prev = lo
+    pts.push([lo, Math.max(-85, Math.min(85, (lat2 * 180) / Math.PI))])
+  }
+  return pts
+}
+
+const EVENT_COLOR: Record<string, string> = { storm: '#5f3dc4', boom: '#2f9e44', recession: '#e8590c', closure: '#c92a2a', fuelCrisis: '#e67700', strike: '#c2255c' }
+
+/** Events with a region (storms, closures, booms, regional recessions) as circles. */
+function eventsGeo(s: GameState, on: boolean) {
+  const features: GeoJSON.Feature[] = []
+  if (on) {
+    for (const e of s.events) {
+      if (!e.region) continue
+      const pts = ring(e.region.lat, e.region.lon, e.region.radius)
+      features.push({ type: 'Feature', geometry: { type: 'Polygon', coordinates: [pts] }, properties: { color: EVENT_COLOR[e.kind] ?? '#495057' } })
+      features.push({ type: 'Feature', geometry: { type: 'Point', coordinates: [e.region.lon, e.region.lat] }, properties: { color: EVENT_COLOR[e.kind] ?? '#495057', label: e.kind + '|' + e.endDay } })
+    }
+  }
+  return { type: 'FeatureCollection' as const, features }
+}
+
+/** Routes of the computer airlines, thin and in their own colours. */
+function rivalsGeo(s: GameState, on: boolean) {
+  const features: GeoJSON.Feature[] = []
+  if (on) {
+    for (const ai of s.ai) {
+      for (const r of ai.routes) {
+        features.push({ type: 'Feature', geometry: { type: 'LineString', coordinates: path(ai.hub, r.to) }, properties: { color: ai.color } })
+      }
+    }
+  }
+  return { type: 'FeatureCollection' as const, features }
+}
+
+/** Airports you may not fly to from any of your bases under the traffic rights. */
+let forbiddenCache = { key: '', set: new Set<string>() }
+function forbiddenSet(s: GameState): Set<string> {
+  if (s.settings.trafficRights !== 'realistic') return new Set()
+  const key = Math.floor(s.day / 30) + ':' + s.bases.map((b) => b.iata).join(',')
+  if (forbiddenCache.key === key) return forbiddenCache.set
+  const set = new Set<string>()
+  for (const a of AIRPORTS) if (s.bases.every((b) => b.iata === a.iata || routeRightsProblem(s, b.iata, a.iata))) if (!s.bases.some((b) => b.iata === a.iata)) set.add(a.iata)
+  forbiddenCache = { key, set }
+  return set
+}
+
 function circleGeo(r: RangeCircle | null) {
   if (!r) return { type: 'FeatureCollection' as const, features: [] as GeoJSON.Feature[] }
   const a = airport(r.iata)
@@ -180,7 +242,19 @@ interface Props {
 export function MapView({ s, tick, range, selectedRoute, onAirport, onRoute }: Props) {
   const el = useRef<HTMLDivElement>(null)
   const map = useRef<maplibregl.Map | null>(null)
-  const { t } = useGame()
+  const { t, date } = useGame()
+  const [showRivals, setShowRivals] = useState(() => localStorage.getItem('airline-game-rivals') === '1')
+  const [showEvents, setShowEvents] = useState(() => localStorage.getItem('airline-game-events') !== '0')
+  const evText = (geo: ReturnType<typeof eventsGeo>) => {
+    for (const f of geo.features) {
+      const p = f.properties as { label?: string; text?: string }
+      if (p.label) {
+        const [kind, end] = p.label.split('|')
+        p.text = t('map.ev.' + kind) + '\n' + t('news.until', { date: date(Number(end)) })
+      }
+    }
+    return geo
+  }
   const ready = useRef(false)
   const cb = useRef({ onAirport, onRoute })
   cb.current = { onAirport, onRoute }
@@ -197,6 +271,11 @@ export function MapView({ s, tick, range, selectedRoute, onAirport, onRoute }: P
       m.addSource('airports', { type: 'geojson', data: airportsGeo(s) })
       m.addSource('planes', { type: 'geojson', data: planesGeo(s) })
       m.addSource('range', { type: 'geojson', data: circleGeo(range) })
+      m.addSource('rivals', { type: 'geojson', data: rivalsGeo(s, showRivals) })
+      m.addSource('events', { type: 'geojson', data: evText(eventsGeo(s, showEvents)) })
+      m.addLayer({ id: 'events-fill', type: 'fill', source: 'events', filter: ['==', ['geometry-type'], 'Polygon'], paint: { 'fill-color': ['get', 'color'], 'fill-opacity': 0.15 } })
+      m.addLayer({ id: 'events-line', type: 'line', source: 'events', filter: ['==', ['geometry-type'], 'Polygon'], paint: { 'line-color': ['get', 'color'], 'line-width': 1.5, 'line-dasharray': [3, 2] } })
+      m.addLayer({ id: 'rivals', type: 'line', source: 'rivals', paint: { 'line-color': ['get', 'color'], 'line-width': 1, 'line-opacity': 0.35 } })
       m.addLayer({ id: 'range-fill', type: 'fill', source: 'range', filter: ['==', ['geometry-type'], 'Polygon'], paint: { 'fill-color': '#f08c00', 'fill-opacity': 0.08 } })
       m.addLayer({ id: 'range-line', type: 'line', source: 'range', filter: ['==', ['geometry-type'], 'LineString'], paint: { 'line-color': '#f08c00', 'line-width': 2, 'line-dasharray': [2, 2] } })
       m.addLayer({
@@ -211,7 +290,7 @@ export function MapView({ s, tick, range, selectedRoute, onAirport, onRoute }: P
         id: 'airports', type: 'circle', source: 'airports',
         paint: {
           'circle-radius': ['interpolate', ['linear'], ['zoom'], 2, ['case', ['==', ['get', 'kind'], 2], 6, ['==', ['get', 'size'], 'L'], 3, 1.5], 7, ['case', ['==', ['get', 'kind'], 2], 10, ['==', ['get', 'size'], 'L'], 7, 4]],
-          'circle-color': ['case', ['==', ['get', 'kind'], 2], '#f08c00', ['==', ['get', 'kind'], 1], '#1c7ed6', ['==', ['get', 'size'], 'L'], '#495057', '#868e96'],
+          'circle-color': ['case', ['==', ['get', 'kind'], 2], '#f08c00', ['==', ['get', 'kind'], 1], '#1c7ed6', ['==', ['get', 'no'], 1], '#dee2e6', ['==', ['get', 'size'], 'L'], '#495057', '#868e96'],
           'circle-stroke-color': '#fff',
           'circle-stroke-width': 1,
         },
@@ -225,6 +304,11 @@ export function MapView({ s, tick, range, selectedRoute, onAirport, onRoute }: P
       m.addLayer({
         id: 'planes', type: 'symbol', source: 'planes',
         layout: { 'icon-image': 'plane', 'icon-rotate': ['get', 'bearing'], 'icon-rotation-alignment': 'map', 'icon-allow-overlap': true, 'icon-size': 0.9 },
+      })
+      m.addLayer({
+        id: 'events-label', type: 'symbol', source: 'events', filter: ['==', ['geometry-type'], 'Point'],
+        layout: { 'text-field': ['get', 'text'], 'text-size': 12, 'text-font': ['Noto Sans Regular'], 'text-allow-overlap': true },
+        paint: { 'text-color': ['get', 'color'], 'text-halo-color': '#fff', 'text-halo-width': 1.5 },
       })
       m.on('click', 'airports', (e) => {
         const f = e.features?.[0]
@@ -264,6 +348,16 @@ export function MapView({ s, tick, range, selectedRoute, onAirport, onRoute }: P
 
   useEffect(() => {
     const m = map.current
+    localStorage.setItem('airline-game-rivals', showRivals ? '1' : '0')
+    localStorage.setItem('airline-game-events', showEvents ? '1' : '0')
+    if (!m || !ready.current) return
+    ;(m.getSource('rivals') as GeoJSONSource).setData(rivalsGeo(s, showRivals))
+    ;(m.getSource('events') as GeoJSONSource).setData(evText(eventsGeo(s, showEvents)))
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [showRivals, showEvents, s.day, s.events.length, s.ai.length])
+
+  useEffect(() => {
+    const m = map.current
     if (!m || !ready.current) return
     ;(m.getSource('range') as GeoJSONSource).setData(circleGeo(range))
     if (range) {
@@ -287,6 +381,9 @@ export function MapView({ s, tick, range, selectedRoute, onAirport, onRoute }: P
         <span>{t('map.freq')}</span>
         <div className="map-legend-bar" style={{ background: `linear-gradient(90deg, ${FREQ_STOPS.map(([, c]) => c).join(', ')})` }} />
         <div className="map-legend-scale"><span>1</span><span>14</span><span>70+</span></div>
+        <label className="map-toggle"><input type="checkbox" checked={showRivals} onChange={(e) => setShowRivals(e.target.checked)} /> {t('map.rivals')}</label>
+        <label className="map-toggle"><input type="checkbox" checked={showEvents} onChange={(e) => setShowEvents(e.target.checked)} /> {t('map.events')}</label>
+        {s.settings.trafficRights === 'realistic' && <div className="map-legend-scale"><span>● {t('map.forbidden')}</span></div>}
       </div>
     </div>
   )

@@ -98,7 +98,7 @@ function pickDestination(s: GameState, ai: AIAirline, rnd: Rnd): string | null {
     const d = distanceKm(h.lat, h.lon, a.lat, a.lon)
     if (d < 250 || d > range) continue
     // Our demand model does not know which big airport is busiest, so well-known hubs get extra weight.
-    const w = marketDemand(s, ai.hub, a.iata, d, 'Y') * (HUB_SET.has(a.iata) ? (ai.tier === 'small' ? 2 : 8) : 1)
+    const w = marketDemand(s, ai.hub, a.iata, d, 'Y') * (HUB_SET.has(a.iata) ? 1.5 : 1)
     if (w <= 0) continue
     options.push({ iata: a.iata, w })
     total += w
@@ -329,7 +329,34 @@ export function stepAI(s: GameState, rnd: Rnd): AINews[] {
     }
   }
 
-  // New airlines start up when the market has room.
+  // Attacks: a computer airline with a hub at one end of a route where you earn a lot joins in.
+  // The bigger and richer you get, the more they come after you.
+  const myFleet = s.planes.length
+  for (const r of s.routes) {
+    const margin = r.stats.revenue > 0 ? (r.stats.revenue - r.stats.cost) / r.stats.revenue : 0
+    if (margin < 0.2 || r.stats.pax < 100) continue
+    for (const ai of s.ai) {
+      if (ai.hub !== r.from && ai.hub !== r.to) continue
+      const other = ai.hub === r.from ? r.to : r.from
+      if (ai.routes.some((x) => x.to === other) || ai.routes.length >= TIERS[ai.tier].maxRoutes || ai.cash < 0) continue
+      if (s.playerAlliance && ai.alliance === s.playerAlliance.id) continue
+      if (rnd() > 0.04 + Math.min(0.12, myFleet / 1000) + margin * 0.1) continue
+      ai.routes.push({ to: other, weekly: weeklyFor(s, ai, other), since: s.day, fare: ai.lowCost ? 0.8 : 0.95, profit: 0, lossMonths: 0 })
+      out.push({ key: 'news.aiAttack', params: { name: ai.name, from: r.from, to: r.to }, scope: 'own' })
+    }
+  }
+
+  // New airlines start up when the market has room. A big player at home attracts new local competition.
+  const homeAirlines = s.ai.filter((a) => a.country === homeCountry).length
+  if (myFleet > 60 && homeAirlines < COUNTRY_CAP && rnd() < 0.05) {
+    const homeL = AIRPORTS.filter((a) => a.country === homeCountry && a.size === 'L' && !s.ai.some((x) => x.hub === a.iata))
+    const hub = homeL.length ? homeL[Math.floor(rnd() * homeL.length)].iata : null
+    if (hub) {
+      const ai = newAirline(s, rnd, hub, 'small', true)
+      for (let k = 0; k < TIERS.small.routes[1]; k++) addRoute(s, ai, rnd)
+      out.push({ key: 'news.aiStartupHome', params: { name: ai.name, hub }, scope: 'world' })
+    }
+  }
   if (s.ai.length < AI_TARGET && rnd() < 0.4) {
     const tier: AITier = rnd() < 0.3 ? 'mid' : 'small'
     const hub = startupHub(s, rnd, tier)

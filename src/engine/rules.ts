@@ -158,7 +158,7 @@ export function runHistoric(
     const start = dayOfDate(s, ...h.date)
     if (start > s.day) continue
     s.historicDone.push(h.id)
-    if (h.key) news(h.key)
+    if (h.key) news(h.key, h.kind === 'news' ? undefined : { until: s.day + h.days })
     if (h.kind === 'news') continue
     const e: ActiveEvent = { id: nid('e'), kind: h.kind, startDay: s.day, endDay: s.day + h.days, factor: h.factor, region: h.region }
     s.events.push(e)

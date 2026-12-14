@@ -17,6 +17,7 @@ import {
 } from './types'
 
 export const SAVE_VERSION = 8
+export const TAX_RATE = 0.25
 
 // ---------- helpers ----------
 
@@ -709,7 +710,7 @@ function maybeEvents(s: GameState) {
         break
     }
     s.events.push(e)
-    news(s, 'event.start.' + kind, { region: e.region?.name ?? '', pct: Math.round((e.factor - 1) * 100) }, kind === 'strike' ? 'own' : 'world')
+    news(s, 'event.start.' + kind, { region: e.region?.name ?? '', pct: Math.round((e.factor - 1) * 100), until: e.endDay }, kind === 'strike' ? 'own' : 'world')
   }
 }
 
@@ -1099,7 +1100,8 @@ export function simulateDay(s: GameState) {
 
   const delivered = s.planes.filter((p) => p.status !== 'delivery').length
   const extraBases = s.bases.filter((b) => b.iata !== s.settings.homeIata).length
-  L.overhead = delivered * money2020(s, 900) + extraBases * money2020(s, 3000) + s.bases.filter((b) => b.hub).length * money2020(s, 20000)
+  // Overhead per aircraft grows with the size of the company: a big airline needs a big organisation.
+  L.overhead = delivered * money2020(s, 1500) * (1 + delivered / 40) + extraBases * money2020(s, 3000) + s.bases.filter((b) => b.hub).length * money2020(s, 20000)
   L.interest = (s.loan * 0.15) / DAYS_PER_YEAR
   L.agents = agentSalaryPerDay(s)
   const loyaltyToday = loyaltyDay(s, L.pax, L.revenue)
@@ -1110,6 +1112,8 @@ export function simulateDay(s: GameState) {
   L.allianceIncome = allianceDailyIncome(s)
   L.marketing = L.marketing ?? 0
   if (fuelPrice > 0) settleContracts(s, L.fuel / fuelPrice)
+  // Profit tax: a quarter of each day's profit. Losses are not taxed.
+  L.tax = Math.max(0, ledgerIncome(L) - ledgerCosts(L)) * TAX_RATE
   s.cash += ledgerIncome(L) - ledgerCosts(L)
   s.ledger.push(L)
   if (s.ledger.length > 400) s.ledger.shift()
@@ -1157,7 +1161,7 @@ export function dayFraction(s: GameState, now: number): number {
 export function ledgerCosts(L: LedgerDay): number {
   return (
     L.fuel + L.maintenance + L.crew + L.fees + L.gates + L.service + (L.compensation ?? 0) + (L.agents ?? 0) +
-    (L.marketing ?? 0) + (L.loyalty ?? 0) + (L.lounges ?? 0) + (L.cargoCosts ?? 0) + (L.alliance ?? 0) + L.leases + L.overhead + L.interest
+    (L.marketing ?? 0) + (L.loyalty ?? 0) + (L.lounges ?? 0) + (L.cargoCosts ?? 0) + (L.alliance ?? 0) + (L.tax ?? 0) + L.leases + L.overhead + L.interest
   )
 }
 

@@ -26,7 +26,7 @@ import { competitionFactor, rivalsOn } from '../engine/ai'
 const pct = (v: number) => Math.round(v * 100) + '%'
 
 function sumLedger(days: LedgerDay[]) {
-  const z = { revenue: 0, fuel: 0, maintenance: 0, crew: 0, fees: 0, gates: 0, service: 0, onboardSales: 0, pointsSales: 0, compensation: 0, agents: 0, marketing: 0, loyalty: 0, lounges: 0, cargoRevenue: 0, cargoCosts: 0, alliance: 0, allianceIncome: 0, leases: 0, overhead: 0, interest: 0, pax: 0 }
+  const z = { revenue: 0, fuel: 0, maintenance: 0, crew: 0, fees: 0, gates: 0, service: 0, onboardSales: 0, pointsSales: 0, compensation: 0, agents: 0, marketing: 0, loyalty: 0, lounges: 0, cargoRevenue: 0, cargoCosts: 0, alliance: 0, allianceIncome: 0, tax: 0, leases: 0, overhead: 0, interest: 0, pax: 0 }
   for (const d of days) for (const k of Object.keys(z) as (keyof typeof z)[]) z[k] += d[k] ?? 0
   const L = { day: 0, ...z }
   const costs = ledgerCosts(L)
@@ -63,6 +63,12 @@ export function Overview() {
       {s.financeState === 'administration' && <div className="alert bad">{t('ov.administration', { date: date(s.financeDeadline) })}</div>}
       {s.financeState === 'bankrupt' && <div className="alert bad">{t('ov.bankrupt')}</div>}
       {isOver(s) && <div className="alert">{t('ov.over', { value: money(companyValue(s)) })}</div>}
+      {s.bases.filter((b) => slotsUsed(s, b.iata) >= slotsAt(s, airport(b.iata)) * 0.9).map((b) => (
+        <div key={'slots' + b.iata} className="alert warn small">{t('ov.slotsFull', { iata: b.iata, used: slotsUsed(s, b.iata), max: slotsAt(s, airport(b.iata)) })}</div>
+      ))}
+      {s.routes.filter((r) => r.stats.seats > 0 && r.stats.pax / r.stats.seats < 0.4 && r.stats.revenue < r.stats.cost).slice(0, 5).map((r) => (
+        <div key={'empty' + r.id} className="alert warn small">{t('ov.emptyRoute', { from: r.from, to: r.to, pct: Math.round((r.stats.pax / r.stats.seats) * 100), loss: money(r.stats.cost - r.stats.revenue) })}</div>
+      ))}
       {s.planes.length === 0 && (
         <div className="alert info">
           <p>{t('ov.welcome', { name: s.settings.airlineName })}</p>
@@ -768,6 +774,7 @@ export function News() {
         {items.map((n, i) => (
           <li key={i}>
             <span className="muted small">{date(n.day)}</span> {t(n.key, n.params)}
+            {typeof n.params?.until === 'number' && <span className={n.params.until >= s.day ? 'muted small' : 'muted small strike'}> {t(n.params.until >= s.day ? 'news.until' : 'news.ended', { date: date(n.params.until) })}</span>}
           </li>
         ))}
       </ul>
@@ -783,7 +790,7 @@ export function Finance() {
   const rows: [string, number][] = [
     ['fin.revenue', m.revenue], ['fin.cargoRevenue', m.cargoRevenue], ['fin.allianceIncome', m.allianceIncome], ['fin.onboardSales', m.onboardSales], ['fin.pointsSales', m.pointsSales], ['fin.fuel', -m.fuel], ['fin.maintenance', -m.maintenance], ['fin.crew', -m.crew],
     ['fin.service', -m.service], ['fin.gates', -m.gates], ['fin.fees', -m.fees], ['fin.compensation', -m.compensation], ['fin.agents', -m.agents], ['fin.marketing', -m.marketing], ['fin.loyalty', -m.loyalty], ['fin.lounges', -m.lounges], ['fin.cargoCosts', -m.cargoCosts], ['fin.alliance', -m.alliance], ['fin.leases', -m.leases],
-    ['fin.overhead', -m.overhead], ['fin.interest', -m.interest],
+    ['fin.overhead', -m.overhead], ['fin.interest', -m.interest], ['fin.tax', -m.tax],
   ]
   return (
     <div>
