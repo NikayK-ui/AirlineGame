@@ -135,13 +135,16 @@ export function maxExtraWeekly(s: GameState, p: Plane, r: Route): number {
 export function delayChance(s: GameState, p: Plane, turnaround = p.turnaround): number {
   const t = aircraft(p.typeId)
   const std = standardTurnaround(t)
+  // How busy the plane is, counted at the standard turnaround: extra minutes on the ground are slack, not work.
   const old = p.turnaround
-  p.turnaround = turnaround
+  p.turnaround = Math.min(turnaround, std)
   const util = planeHoursPerWeek(s, p) / 168
   p.turnaround = old
   let c = 0.03 + Math.max(0, util - 0.55) * 0.35
   if (turnaround < std) c += ((std - turnaround) / std) * 0.4
   c += (100 - p.condition) / 600
+  // A turnaround longer than needed is a buffer: a late arrival can still leave on time.
+  if (turnaround > std) c *= 1 - Math.min(0.5, ((turnaround - std) / std) * 0.6)
   return Math.min(0.9, c)
 }
 
