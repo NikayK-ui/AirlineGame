@@ -46,8 +46,12 @@ export function newPrice(t: AircraftType, _year: number): number {
   return ((t.price * 1e6) / cpi(t.from)) * EUR_PER_USD
 }
 
+/** The table holds all-in maintenance per flight hour; in the game it is scaled so that fuel, not maintenance,
+ *  is the biggest running cost, like at a real airline. */
+const MAINT_SCALE = 0.45
+
 export function maintPerHour(t: AircraftType, _year: number): number {
-  return (t.maint / cpi(t.from)) * EUR_PER_USD
+  return (t.maint / cpi(t.from)) * EUR_PER_USD * MAINT_SCALE
 }
 
 /** Seat space per class relative to one economy seat. */
@@ -331,7 +335,7 @@ export function marketShare(s: GameState, price: number, ref: number, cls: Class
 
 /** Ticket income multiplier for difficulty 0 (x1.6) to 10 (x1). */
 export function revenueMultiplier(s: GameState): number {
-  return 1.6 - 0.06 * s.settings.difficulty
+  return (1.6 - 0.06 * s.settings.difficulty) * 0.8
 }
 
 export function fuelPricePerKg(s: GameState): number {

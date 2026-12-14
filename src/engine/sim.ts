@@ -933,7 +933,7 @@ export function simulateDay(s: GameState) {
 
       const hours = flown * bh
       const fuel = t.fuel * hours * (1 + age * 0.005) * fuelPrice
-      const maint = maintPerHour(t, yearFrac(s)) * (1 + age / 15) * hours * discount
+      const maint = maintPerHour(t, yearFrac(s)) * (1 + age / 10) * hours * discount
       const size = sizeOf(t)
       const crew = hours * money2020(s, 350 + size * (freighter ? 0.5 : 2.5))
       const landing = (big: boolean) => money2020(s, (150 + 2 * size) * (big ? 1.5 : 1))

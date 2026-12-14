@@ -50,7 +50,7 @@ export const CONTRACT_MONTHS = [3, 6, 12] as const
 
 /** Forward price: today's market price plus a premium that grows with the length. */
 export function contractPrice(s: GameState, months: number): number {
-  return marketFuelPrice(s) * (1 + 0.02 + 0.0025 * months)
+  return marketFuelPrice(s) * (1 + 0.01 + 0.0015 * months)
 }
 
 /** Returns an error key, or null when the contract can be signed. */
@@ -118,10 +118,11 @@ export function runFuelAgent(s: GameState, newId: () => string): FuelContract[] 
   let buy = 0
   if (a.level === 1) buy = target - hedged
   else {
-    const cheap = market <= avg * 1.01 && !crisisNow
+    // Buy on dips: the price tends to drift back to its average, so a dip locked in for months pays off.
+    const cheap = market <= avg * (a.level === 3 ? 0.96 : 0.98) && !crisisNow
     const warned = a.level === 3 && fuelCrisisSoon(s, 45)
     if (warned) buy = target - hedged
-    else if (hedged < 0.2) buy = 0.2 - hedged
+    else if (a.level === 2 && hedged < 0.2) buy = 0.2 - hedged
     else if (cheap) buy = Math.min(0.2, target - hedged)
   }
   buy = Math.floor(buy * 10 + 1e-6) / 10
