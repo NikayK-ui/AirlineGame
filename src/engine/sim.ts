@@ -7,13 +7,14 @@ import {
 } from './economy'
 import { distanceKm } from './geo'
 import { AGENTS, agentSalaryPerDay, contractProblem, effectiveFuelPrice, runFuelAgent, settleContracts, signContract, stepFuelMarket } from './fuel'
+import { campaignBoost, campaignProblem, loungeBuildCost, loungeDailyCost, loungeLevel, loyaltyDay, loyaltyLaunchCost, loyaltyShareFactor, loyaltyStrength, newCampaign, reputationBoost } from './marketing'
 import { baseProblem, historicActive, routeRightsProblem, runHistoric, skipPastHistoric } from './rules'
 import {
   CLASSES, type ActiveEvent, type AircraftType, type Airport, type Base, type Cabin, type Config, type EventKind, type GameState,
-  type AgentKind, type LedgerDay, type NewsItem, type Plane, type Route, type Settings, type UpgradeKind,
+  type AgentKind, type CampaignKind, type LedgerDay, type NewsItem, type Plane, type Route, type Settings, type UpgradeKind,
 } from './types'
 
-export const SAVE_VERSION = 4
+export const SAVE_VERSION = 5
 
 // ---------- helpers ----------
 
@@ -163,6 +164,8 @@ export function newGame(settings: Settings): GameState {
     fuelContracts: [],
     agents: {},
     historicDone: [],
+    campaigns: [],
+    loyalty: null,
     nextId: 1,
     lastTickAt: Date.now(),
     paused: false,
@@ -577,6 +580,7 @@ export function hubCost(s: GameState, iata: string): number {
 export function upgradeCost(s: GameState, kind: UpgradeKind, iata: string): number {
   const big = airport(iata).size === 'L'
   if (kind === 'hub') return hubCost(s, iata)
+  if (kind === 'lounge') return loungeBuildCost(s, iata, Math.min(3, (baseOf(s, iata)?.lounge ?? 0) + 1))
   if (kind === 'runway') return money2020(s, big ? 300e6 : 180e6)
   if (kind === 'terminal') return money2020(s, big ? 450e6 : 90e6)
   return money2020(s, big ? 900e6 : 600e6)
@@ -584,6 +588,7 @@ export function upgradeCost(s: GameState, kind: UpgradeKind, iata: string): numb
 
 export function upgradeDays(kind: UpgradeKind): number {
   if (kind === 'hub') return 90
+  if (kind === 'lounge') return 60
   return kind === 'extraRunway' ? 4 * DAYS_PER_YEAR : 2 * DAYS_PER_YEAR
 }
 
@@ -600,6 +605,7 @@ export function startUpgrade(s: GameState, iata: string, kind: UpgradeKind) {
   if (kind === 'extraRunway' && b.extraRunways >= 2) throw new GameError('err.maxUpgrade')
   if (kind === 'terminal' && b.terminal) throw new GameError('err.maxUpgrade')
   if (kind === 'hub' && b.hub) throw new GameError('err.maxUpgrade')
+  if (kind === 'lounge' && (b.lounge ?? 0) >= 3) throw new GameError('err.maxUpgrade')
   if (kind === 'hub' && deliveredCount(s) < HUB_MIN_PLANES) throw new GameError('err.hubPlanes', { n: HUB_MIN_PLANES })
   const cost = upgradeCost(s, kind, iata)
   assertCanSpend(s, cost)
@@ -731,6 +737,7 @@ export function simulateDay(s: GameState) {
       if (b.upgrade.kind === 'runway') b.runwayBonus += 500
       else if (b.upgrade.kind === 'terminal') b.terminal = true
       else if (b.upgrade.kind === 'hub') b.hub = true
+      else if (b.upgrade.kind === 'lounge') b.lounge = (b.lounge ?? 0) + 1
       else b.extraRunways += 1
       news(s, 'news.upgradeDone', { iata: b.iata })
       b.upgrade = null
@@ -877,9 +884,11 @@ export function simulateDay(s: GameState) {
   const cancelShare = new Map<string, number>()
   const quality = new Map<string, number>()
   const avgScore = (agg: Agg, c: (typeof CLASSES)[number]) => (agg.seats[c] > 0 ? agg.score[c] / agg.seats[c] : 0)
+  const loyal = loyaltyStrength(s)
   for (const r of s.routes) {
     const agg = routeAgg.get(r.id)!
     const q = agg.qn ? agg.quality / agg.qn : 1
+    const boost = campaignBoost(s, r)
     quality.set(r.id, q)
     const got = zero()
     const rest = zero()
@@ -888,8 +897,12 @@ export function simulateDay(s: GameState) {
       const perDir = agg.seats[c]
       if (perDir <= 0) continue
       const demand = marketDemand(s, r.from, r.to, r.distance, c)
-      const share = marketShare(s, r.prices[c], refFare(s, r.distance, c), c, q, agg.weekly, avgScore(agg, c))
-      got[c] = Math.min(perDir, demand * share)
+      const share = marketShare(s, r.prices[c], refFare(s, r.distance, c), c, q, agg.weekly, avgScore(agg, c)) * loyaltyShareFactor(s, r, c, loyal)
+      got[c] = Math.min(perDir, demand * share * boost.factor)
+      if (boost.by.length) {
+        const extra = (Math.min(perDir, demand * share * boost.factor) - Math.min(perDir, demand * share)) * 2
+        for (const cmp of boost.by) cmp.extraPax += extra / boost.by.length
+      }
       rest[c] = perDir - got[c]
       rev += got[c] * 2 * r.prices[c] * revMult
     }
@@ -919,7 +932,7 @@ export function simulateDay(s: GameState) {
         const detour = (r1.distance + r2.distance) / dAB
         if (detour > 1.8) continue
         const hasDirect = s.routes.some((r) => (r.from === A && r.to === B) || (r.from === B && r.to === A))
-        const factor = Math.max(0, 1 - (detour - 1) * 1.1) * (hasDirect ? 0.3 : 0.6)
+        const factor = Math.max(0, 1 - (detour - 1) * 1.1) * (hasDirect ? 0.3 : 0.6) * (1 + 0.05 * loungeLevel(s, hub.iata))
         const agg1 = routeAgg.get(r1.id)!
         const agg2 = routeAgg.get(r2.id)!
         const l1 = left.get(r1.id)!
@@ -999,8 +1012,13 @@ export function simulateDay(s: GameState) {
   L.overhead = delivered * money2020(s, 900) + extraBases * money2020(s, 3000) + s.bases.filter((b) => b.hub).length * money2020(s, 20000)
   L.interest = (s.loan * 0.15) / DAYS_PER_YEAR
   L.agents = agentSalaryPerDay(s)
+  const loyaltyToday = loyaltyDay(s, L.pax, L.revenue)
+  L.loyalty = loyaltyToday.cost
+  L.pointsSales = loyaltyToday.income
+  L.lounges = loungeDailyCost(s)
+  L.marketing = L.marketing ?? 0
   if (fuelPrice > 0) settleContracts(s, L.fuel / fuelPrice)
-  s.cash += L.revenue + L.onboardSales - ledgerCosts(L)
+  s.cash += ledgerIncome(L) - ledgerCosts(L)
   s.ledger.push(L)
   if (s.ledger.length > 400) s.ledger.shift()
 
@@ -1010,7 +1028,7 @@ export function simulateDay(s: GameState) {
     const cancelRate = cancelledTotal / flightsTotal
     const service = serviceRepN ? serviceRep / serviceRepN : 0
     const missRate = L.pax ? missedTotal / L.pax : 0
-    const target = Math.max(0, Math.min(100, 25 + 65 * onTimeAll - 200 * cancelRate + 15 * service - 100 * missRate))
+    const target = Math.max(0, Math.min(100, 25 + 65 * onTimeAll - 200 * cancelRate + 15 * service - 100 * missRate + reputationBoost(s)))
     s.reputation += (target - s.reputation) * 0.03
   }
 
@@ -1045,12 +1063,15 @@ export function dayFraction(s: GameState, now: number): number {
 }
 
 export function ledgerCosts(L: LedgerDay): number {
-  return L.fuel + L.maintenance + L.crew + L.fees + L.gates + L.service + (L.compensation ?? 0) + (L.agents ?? 0) + L.leases + L.overhead + L.interest
+  return (
+    L.fuel + L.maintenance + L.crew + L.fees + L.gates + L.service + (L.compensation ?? 0) + (L.agents ?? 0) +
+    (L.marketing ?? 0) + (L.loyalty ?? 0) + (L.lounges ?? 0) + L.leases + L.overhead + L.interest
+  )
 }
 
 /** Ticket revenue plus on-board sales. */
 export function ledgerIncome(L: LedgerDay): number {
-  return L.revenue + (L.onboardSales ?? 0)
+  return L.revenue + (L.onboardSales ?? 0) + (L.pointsSales ?? 0)
 }
 
 /** Delivered planes per type. */
@@ -1121,6 +1142,11 @@ export function migrate(raw: any): GameState | null {
     raw.historicDone = []
     raw.version = 4
   }
+  if (raw.version === 4) {
+    raw.campaigns = []
+    raw.loyalty = null
+    raw.version = 5
+  }
   return raw.version === SAVE_VERSION ? (raw as GameState) : null
 }
 
@@ -1147,4 +1173,28 @@ export function fireAgent(s: GameState, kind: AgentKind) {
   if (!s.agents[kind]) return
   delete s.agents[kind]
   news(s, 'news.agentFired', { agent: kind })
+}
+
+// ---------- marketing and loyalty ----------
+
+export function startCampaign(s: GameState, kind: CampaignKind, target?: string) {
+  const problem = campaignProblem(s, kind, target)
+  if (problem) throw new GameError(problem)
+  const c = newCampaign(s, nid(s, 'c'), kind, target)
+  assertCanSpend(s, c.cost)
+  s.cash -= c.cost
+  const last = s.ledger[s.ledger.length - 1]
+  if (last) last.marketing = (last.marketing ?? 0) + c.cost
+  s.campaigns.unshift(c)
+  if (s.campaigns.length > 60) s.campaigns.length = 60
+  news(s, 'news.campaign', { kind })
+}
+
+export function launchLoyalty(s: GameState, name: string) {
+  if (s.loyalty) return
+  const cost = loyaltyLaunchCost(s)
+  assertCanSpend(s, cost)
+  s.cash -= cost
+  s.loyalty = { name: name.trim() || s.settings.airlineName + ' Miles', startedDay: s.day, members: 0 }
+  news(s, 'news.loyalty', { name: s.loyalty.name })
 }

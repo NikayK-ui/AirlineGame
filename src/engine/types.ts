@@ -114,10 +114,11 @@ export interface Base {
   extraRunways: number
   terminal: boolean
   hub: boolean
+  lounge?: number // 0..3
   upgrade: null | { kind: UpgradeKind; readyDay: number }
 }
 
-export type UpgradeKind = 'runway' | 'extraRunway' | 'terminal' | 'hub'
+export type UpgradeKind = 'runway' | 'extraRunway' | 'terminal' | 'hub' | 'lounge'
 
 export interface UsedOffer {
   id: string
@@ -157,6 +158,10 @@ export interface LedgerDay {
   onboardSales: number
   compensation?: number
   agents?: number
+  marketing?: number
+  loyalty?: number
+  lounges?: number
+  pointsSales?: number
   leases: number
   overhead: number
   interest: number
@@ -221,8 +226,29 @@ export interface GameState {
   fuelContracts: FuelContract[]
   agents: Partial<Record<AgentKind, Agent>>
   historicDone: string[]
+  campaigns: Campaign[]
+  loyalty: Loyalty | null
   nextId: number
   lastTickAt: number // real ms timestamp of last simulated day
   paused: boolean
   seed: number
+}
+
+export type CampaignKind = 'route' | 'opening' | 'region' | 'brand' | 'sponsor'
+
+export interface Campaign {
+  id: string
+  kind: CampaignKind
+  target?: string // route id or country code
+  startDay: number
+  endDay: number
+  effect: number // extra demand share, or reputation points
+  cost: number
+  extraPax: number // measured extra passengers
+}
+
+export interface Loyalty {
+  name: string
+  startedDay: number
+  members: number
 }

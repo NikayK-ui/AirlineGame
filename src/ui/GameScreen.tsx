@@ -5,10 +5,11 @@ import { MapView } from './MapView'
 import { Airports, Finance, Fleet, Maintenance, Market, News, Overview, Routes } from './Panels'
 import { Templates } from './Templates'
 import { Agents } from './Agents'
+import { Marketing } from './Marketing'
 import { UiContext, type RangeCircle } from './uiState'
 
-type Tab = 'overview' | 'fleet' | 'templates' | 'routes' | 'market' | 'maintenance' | 'airports' | 'agents' | 'news' | 'finance'
-const TABS: Tab[] = ['overview', 'fleet', 'templates', 'routes', 'market', 'maintenance', 'airports', 'agents', 'news', 'finance']
+type Tab = 'overview' | 'fleet' | 'templates' | 'routes' | 'market' | 'marketing' | 'maintenance' | 'airports' | 'agents' | 'news' | 'finance'
+const TABS: Tab[] = ['overview', 'fleet', 'templates', 'routes', 'market', 'marketing', 'maintenance', 'airports', 'agents', 'news', 'finance']
 type Layout = 'map' | 'split' | 'panel'
 
 export function GameScreen() {
@@ -104,6 +105,7 @@ export function GameScreen() {
             {tab === 'routes' && <Routes focus={routeSel} onFocus={setRouteSel} />}
             {tab === 'templates' && <Templates focusType={tplFocus.typeId} focusTemplate={tplFocus.templateId} />}
             {tab === 'market' && <Market />}
+            {tab === 'marketing' && <Marketing />}
             {tab === 'maintenance' && <Maintenance />}
             {tab === 'airports' && <Airports selected={airportSel} onSelect={setAirportSel} />}
             {tab === 'agents' && <Agents />}

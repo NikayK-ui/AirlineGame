@@ -23,7 +23,7 @@ import { useUi } from './uiState'
 const pct = (v: number) => Math.round(v * 100) + '%'
 
 function sumLedger(days: LedgerDay[]) {
-  const z = { revenue: 0, fuel: 0, maintenance: 0, crew: 0, fees: 0, gates: 0, service: 0, onboardSales: 0, compensation: 0, agents: 0, leases: 0, overhead: 0, interest: 0, pax: 0 }
+  const z = { revenue: 0, fuel: 0, maintenance: 0, crew: 0, fees: 0, gates: 0, service: 0, onboardSales: 0, pointsSales: 0, compensation: 0, agents: 0, marketing: 0, loyalty: 0, lounges: 0, leases: 0, overhead: 0, interest: 0, pax: 0 }
   for (const d of days) for (const k of Object.keys(z) as (keyof typeof z)[]) z[k] += d[k] ?? 0
   const L = { day: 0, ...z }
   const costs = ledgerCosts(L)
@@ -692,6 +692,16 @@ function AirportCard({ iata }: { iata: string }) {
             )}
             <p className="muted small">{t('ap.hubHelp')}</p>
           </div>
+          <div className="card inset">
+            <h4>{t('ap.lounge')}</h4>
+            <p>{(b.lounge ?? 0) > 0 ? t('ap.loungeLevel.' + b.lounge) : t('ap.noLounge')}</p>
+            {(b.lounge ?? 0) < 3 && b.upgrade?.kind !== 'lounge' && (
+              <button disabled={!!b.upgrade} onClick={() => act((g) => startUpgrade(g, iata, 'lounge'))}>
+                {t((b.lounge ?? 0) > 0 ? 'ap.loungeUp' : 'ap.loungeBuild', { size: t('ap.loungeSize.' + ((b.lounge ?? 0) + 1)), cost: money(upgradeCost(s, 'lounge', iata)) })}
+              </button>
+            )}
+            <p className="muted small">{t('ap.loungeHelp')}</p>
+          </div>
         </>
       ) : (
         <>
@@ -736,8 +746,8 @@ export function Finance() {
   const { s, t, money, act } = useRunningGame()
   const m = sumLedger(s.ledger.slice(-30))
   const rows: [string, number][] = [
-    ['fin.revenue', m.revenue], ['fin.onboardSales', m.onboardSales], ['fin.fuel', -m.fuel], ['fin.maintenance', -m.maintenance], ['fin.crew', -m.crew],
-    ['fin.service', -m.service], ['fin.gates', -m.gates], ['fin.fees', -m.fees], ['fin.compensation', -m.compensation], ['fin.agents', -m.agents], ['fin.leases', -m.leases],
+    ['fin.revenue', m.revenue], ['fin.onboardSales', m.onboardSales], ['fin.pointsSales', m.pointsSales], ['fin.fuel', -m.fuel], ['fin.maintenance', -m.maintenance], ['fin.crew', -m.crew],
+    ['fin.service', -m.service], ['fin.gates', -m.gates], ['fin.fees', -m.fees], ['fin.compensation', -m.compensation], ['fin.agents', -m.agents], ['fin.marketing', -m.marketing], ['fin.loyalty', -m.loyalty], ['fin.lounges', -m.lounges], ['fin.leases', -m.leases],
     ['fin.overhead', -m.overhead], ['fin.interest', -m.interest],
   ]
   return (
