@@ -22,6 +22,7 @@ import { useUi } from './uiState'
 import { bellyKg, conversionInfo, flightCargoKg, isFreighter, refCargoRate, routeCargoRate } from '../engine/cargo'
 import { rate, tonnes } from './Cargo'
 import { DemandBox } from './Research'
+import { fillableWeekly, studyOf } from '../engine/research'
 import { competitionFactor, rivalsOn } from '../engine/ai'
 
 const pct = (v: number) => Math.round(v * 100) + '%'
@@ -112,7 +113,7 @@ export function Overview() {
         <ul className="plain">
           {s.events.map((e) => (
             <li key={e.id}>
-              ⚡ {t('event.start.' + e.kind, { region: e.region?.name ?? '', pct: Math.round((e.factor - 1) * 100) })} <span className="muted">→ {date(e.endDay)}</span>
+              ⚡ {t('event.start.' + (e.kind === 'storm' ? (e.weather ?? 'storm') : e.kind), { region: e.region?.name ?? '', pct: Math.round((e.factor - 1) * 100) })} <span className="muted">→ {date(e.endDay)}</span>
             </li>
           ))}
         </ul>
@@ -616,6 +617,7 @@ function AssignToRoute({ r }: { r: Route }) {
   const candidates = s.planes.filter((p) => p.status !== 'reserve' && !p.schedule.some((a) => a.routeId === r.id))
   const p = s.planes.find((x) => x.id === planeId)
   const max = p ? maxExtraWeekly(s, p, r) : 0
+  const study = studyOf(s, r.from, r.to)
   return (
     <div className="row wrap">
       <select value={planeId} onChange={(e) => setPlaneId(e.target.value)}>
@@ -633,6 +635,15 @@ function AssignToRoute({ r }: { r: Route }) {
       <input type="number" className="num" min={1} value={weekly} onChange={(e) => setWeekly(Number(e.target.value))} />
       {p && <button className="link" onClick={() => setWeekly(max)}>{t('fleet.max', { n: max })}</button>}
       <button className="primary" disabled={!p} onClick={() => p && act((g) => assign(g, p.id, r.id, weekly))}>{t('fleet.assign')}</button>
+      {p && study && (() => {
+        const n = fillableWeekly(s, study, r, p.config.cabin, max)
+        return (
+          <p className="small full">
+            🔎 {n > 0 ? t('res.fill', { n, type: aircraft(p.typeId).name }) : t('res.fillNone', { type: aircraft(p.typeId).name })}
+            {n > 0 && n !== weekly && <> <button className="link" onClick={() => setWeekly(n)}>{t('res.fillUse', { n })}</button></>}
+          </p>
+        )
+      })()}
     </div>
   )
 }

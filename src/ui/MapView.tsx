@@ -14,6 +14,8 @@ import { partnerIds } from '../engine/ai'
 import type { AircraftType, GameState } from '../engine/types'
 import type { RangeCircle } from './uiState'
 import { ICON_KINDS, iconKind, planeIcon } from './planeIcons'
+import { WEATHER_COLOR, nightGeo, weatherIcon } from './mapArt'
+import type { WeatherKind } from '../engine/types'
 import { useGame } from '../game'
 
 maplibregl.setWorkerUrl(workerUrl)
@@ -151,6 +153,12 @@ function ring(lat: number, lon: number, km: number): [number, number][] {
 
 const EVENT_COLOR: Record<string, string> = { storm: '#5f3dc4', boom: '#2f9e44', recession: '#e8590c', closure: '#c92a2a', fuelCrisis: '#e67700', strike: '#c2255c' }
 
+/** Day and night at the current moment of the game day. */
+function nightNow(s: GameState, on: boolean) {
+  if (!on) return { type: 'FeatureCollection' as const, features: [] }
+  return nightGeo(dayFraction(s, Date.now()), s.day % 365)
+}
+
 /** Events with a region (storms, closures, booms, regional recessions) as circles. */
 function eventsGeo(s: GameState, on: boolean) {
   const features: GeoJSON.Feature[] = []
@@ -158,8 +166,13 @@ function eventsGeo(s: GameState, on: boolean) {
     for (const e of s.events) {
       if (!e.region) continue
       const pts = ring(e.region.lat, e.region.lon, e.region.radius)
-      features.push({ type: 'Feature', geometry: { type: 'Polygon', coordinates: [pts] }, properties: { color: EVENT_COLOR[e.kind] ?? '#495057' } })
-      features.push({ type: 'Feature', geometry: { type: 'Point', coordinates: [e.region.lon, e.region.lat] }, properties: { color: EVENT_COLOR[e.kind] ?? '#495057', label: e.kind + '|' + e.endDay } })
+      const w = e.kind === 'storm' ? ((e.weather ?? 'storm') as WeatherKind) : null
+      const color = w ? WEATHER_COLOR[w] : EVENT_COLOR[e.kind] ?? '#495057'
+      features.push({ type: 'Feature', geometry: { type: 'Polygon', coordinates: [pts] }, properties: { color } })
+      const spin = w === 'hurricane' || w === 'typhoon' || w === 'cyclone'
+      // Storms on the southern half of the world turn the other way.
+      const rot = spin ? ((e.region.lat < 0 ? 1 : -1) * Date.now() / 25) % 360 : 0
+      features.push({ type: 'Feature', geometry: { type: 'Point', coordinates: [e.region.lon, e.region.lat] }, properties: { color, label: (w ?? e.kind) + '|' + e.endDay, icon: w ? 'wx-' + w : '', rot } })
     }
   }
   return { type: 'FeatureCollection' as const, features }
@@ -242,6 +255,7 @@ export function MapView({ s, tick, range, selectedRoute, onAirport, onRoute, foc
   const [showRivals, setShowRivals] = useState(() => localStorage.getItem('airline-game-rivals') === '1')
   const [showAllies, setShowAllies] = useState(() => localStorage.getItem('airline-game-allies') === '1')
   const [showEvents, setShowEvents] = useState(() => localStorage.getItem('airline-game-events') !== '0')
+  const [showNight, setShowNight] = useState(() => localStorage.getItem('airline-game-night') !== '0')
   const evText = (geo: ReturnType<typeof eventsGeo>) => {
     for (const f of geo.features) {
       const p = f.properties as { label?: string; text?: string }
@@ -273,6 +287,9 @@ export function MapView({ s, tick, range, selectedRoute, onAirport, onRoute, foc
       m.addSource('range', { type: 'geojson', data: circleGeo(range) })
       m.addSource('rivals', { type: 'geojson', data: rivalsGeo(s, showRivals, showAllies, focusAirline) })
       m.addSource('events', { type: 'geojson', data: evText(eventsGeo(s, showEvents)) })
+      m.addSource('night', { type: 'geojson', data: nightNow(s, showNight) })
+      for (const w of Object.keys(WEATHER_COLOR) as WeatherKind[]) m.addImage('wx-' + w, weatherIcon(w), { pixelRatio: 2 })
+      m.addLayer({ id: 'night', type: 'fill', source: 'night', paint: { 'fill-color': '#0b1d3a', 'fill-opacity': 0.11, 'fill-antialias': false } })
       m.addLayer({ id: 'events-fill', type: 'fill', source: 'events', filter: ['==', ['geometry-type'], 'Polygon'], paint: { 'fill-color': ['get', 'color'], 'fill-opacity': 0.15 } })
       m.addLayer({ id: 'events-line', type: 'line', source: 'events', filter: ['==', ['geometry-type'], 'Polygon'], paint: { 'line-color': ['get', 'color'], 'line-width': 1.5, 'line-dasharray': [3, 2] } })
       m.addLayer({ id: 'rivals', type: 'line', source: 'rivals', paint: { 'line-color': ['get', 'color'], 'line-width': ['match', ['get', 'kind'], 'focus', 2.5, 'ally', 1.5, 1], 'line-opacity': ['match', ['get', 'kind'], 'focus', 0.9, 'ally', 0.6, 0.35] } })
@@ -307,8 +324,12 @@ export function MapView({ s, tick, range, selectedRoute, onAirport, onRoute, foc
       })
       m.addLayer({
         id: 'events-label', type: 'symbol', source: 'events', filter: ['==', ['geometry-type'], 'Point'],
-        layout: { 'text-field': ['get', 'text'], 'text-size': 12, 'text-font': ['Noto Sans Regular'], 'text-allow-overlap': true },
+        layout: { 'text-field': ['get', 'text'], 'text-size': 12, 'text-font': ['Noto Sans Regular'], 'text-allow-overlap': true, 'text-offset': ['case', ['!=', ['get', 'icon'], ''], ['literal', [0, 2.4]], ['literal', [0, 0]]] },
         paint: { 'text-color': ['get', 'color'], 'text-halo-color': '#fff', 'text-halo-width': 1.5 },
+      })
+      m.addLayer({
+        id: 'events-icon', type: 'symbol', source: 'events', filter: ['all', ['==', ['geometry-type'], 'Point'], ['!=', ['get', 'icon'], '']],
+        layout: { 'icon-image': ['get', 'icon'], 'icon-rotate': ['get', 'rot'], 'icon-allow-overlap': true, 'icon-size': ['interpolate', ['linear'], ['zoom'], 2, 0.8, 6, 1.3] },
       })
       m.on('click', 'airports', (e) => {
         const f = e.features?.[0]
@@ -344,12 +365,15 @@ export function MapView({ s, tick, range, selectedRoute, onAirport, onRoute, foc
     const m = map.current
     if (!m || !ready.current) return
     ;(m.getSource('planes') as GeoJSONSource).setData(planesGeo(s))
-  }, [s, tick])
+    ;(m.getSource('night') as GeoJSONSource).setData(nightNow(s, showNight))
+    if (showEvents && s.events.some((e) => e.weather === 'hurricane' || e.weather === 'typhoon' || e.weather === 'cyclone')) (m.getSource('events') as GeoJSONSource).setData(evText(eventsGeo(s, showEvents)))
+  }, [s, tick, showNight])
 
   useEffect(() => {
     const m = map.current
     localStorage.setItem('airline-game-rivals', showRivals ? '1' : '0')
     localStorage.setItem('airline-game-events', showEvents ? '1' : '0')
+    localStorage.setItem('airline-game-night', showNight ? '1' : '0')
     localStorage.setItem('airline-game-allies', showAllies ? '1' : '0')
     if (!m || !ready.current) return
     ;(m.getSource('rivals') as GeoJSONSource).setData(rivalsGeo(s, showRivals, showAllies, focusAirline))
@@ -399,6 +423,7 @@ export function MapView({ s, tick, range, selectedRoute, onAirport, onRoute, foc
           {[...s.ai].sort((a, b) => a.name.localeCompare(b.name)).map((a) => <option key={a.id} value={a.id}>{a.name} ({a.hub})</option>)}
         </select>
         <label className="map-toggle"><input type="checkbox" checked={showEvents} onChange={(e) => setShowEvents(e.target.checked)} /> {t('map.events')}</label>
+        <label className="map-toggle"><input type="checkbox" checked={showNight} onChange={(e) => setShowNight(e.target.checked)} /> {t('map.night')}</label>
         {s.settings.trafficRights === 'realistic' && <div className="map-legend-scale"><span>● {t('map.forbidden')}</span></div>}
       </div>
     </div>

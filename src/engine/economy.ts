@@ -335,11 +335,11 @@ export function marketShare(s: GameState, price: number, ref: number, cls: Class
 
 /** Ticket income multiplier for difficulty 0 (x1.6) to 10 (x1). */
 export function revenueMultiplier(s: GameState): number {
-  return (1.6 - 0.06 * s.settings.difficulty) * 0.8
+  return (1.6 - 0.06 * s.settings.difficulty) * 0.88
 }
 
 export function fuelPricePerKg(s: GameState): number {
-  let p = money2020(s, 0.6) * (s.fuelIndex ?? 1)
+  let p = money2020(s, 0.85) * (s.fuelIndex ?? 1)
   for (const e of s.events) if (e.kind === 'fuelCrisis') p *= e.factor
   return p
 }

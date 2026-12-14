@@ -147,7 +147,10 @@ export interface ActiveEvent {
   endDay: number
   region?: { lat: number; lon: number; radius: number; name: string }
   factor: number
+  weather?: WeatherKind // for storms: what kind of weather
 }
+
+export type WeatherKind = 'storm' | 'hurricane' | 'typhoon' | 'cyclone' | 'sandstorm' | 'snow' | 'fog'
 
 export type EventKind = 'fuelCrisis' | 'recession' | 'storm' | 'boom' | 'strike' | 'closure'
 

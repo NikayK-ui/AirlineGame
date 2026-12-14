@@ -11,6 +11,7 @@ import { newStudy, stepResearch, studyProblem } from './research'
 import { ALLIANCE_MIN_PLANES, FOUND_MIN_PLANES, FOUND_MIN_REP, allianceDailyIncome, allianceFoundCost, foundProblem, homeRival, inviteProblem, membersOf, allianceDailyFee, allianceJoinCost, allianceProblem, codeshareCost, codeshareProblem, competitionFactor, createAI, partnerFeed, partnerIds, stepAI } from './ai'
 import { CARGO_DIVISION_PLANES, cargoDemand, cargoDivisionCost, cargoHandling, cargoShare, conversionInfo, flightCargoKg, isFreighter, refCargoRate, routeCargoRate, sizeOf } from './cargo'
 import { campaignBoost, campaignProblem, loungeBuildCost, loungeDailyCost, loungeLevel, loyaltyDay, loyaltyLaunchCost, loyaltyShareFactor, loyaltyStrength, newCampaign, reputationBoost } from './marketing'
+import { WEATHER_IMPACT, rollWeather, weatherOf } from './weather'
 import { baseProblem, historicActive, routeRightsProblem, runHistoric, skipPastHistoric } from './rules'
 import {
   CLASSES, type ActiveEvent, type AircraftType, type Airport, type Base, type Cabin, type Config, type EventKind, type GameState,
@@ -712,17 +713,21 @@ function checkFinances(s: GameState) {
 
 // ---------- events ----------
 
-const EVENT_CHANCE: Record<EventKind, number> = { fuelCrisis: 1 / 2500, recession: 1 / 3500, storm: 1 / 60, boom: 1 / 120, strike: 1 / 900, closure: 0 }
+const EVENT_CHANCE: Record<EventKind, number> = { fuelCrisis: 1 / 2500, recession: 1 / 3500, storm: 1 / 150, boom: 1 / 120, strike: 1 / 900, closure: 0 }
 
 function maybeEvents(s: GameState) {
   s.events = s.events.filter((e) => {
     if (e.endDay <= s.day) {
-      news(s, 'event.end.' + e.kind, { region: e.region?.name ?? '' }, e.kind === 'strike' ? 'own' : 'world')
+      news(s, 'event.end.' + (e.kind === 'storm' ? weatherOf(e) : e.kind), { region: e.region?.name ?? '' }, e.kind === 'strike' ? 'own' : 'world')
       return false
     }
     return true
   })
   runHistoric(s, (prefix) => nid(s, prefix), (key, params) => news(s, key, params, 'world'))
+  for (const e of rollWeather(s, () => rng(s), () => nid(s, 'e'))) {
+    s.events.push(e)
+    news(s, 'event.start.' + weatherOf(e), { region: e.region!.name, until: e.endDay }, 'world')
+  }
   for (const kind of Object.keys(EVENT_CHANCE) as EventKind[]) {
     if (EVENT_CHANCE[kind] === 0) continue
     // With real history switched on, the big crises come from history instead of chance.
@@ -899,7 +904,7 @@ export function simulateDay(s: GameState) {
       let opShare = 1
       if (strike) opShare -= strike.factor
       const storm = s.events.find((e) => e.kind === 'storm' && e.region && (inRegion(airport(r.from), e.region) || inRegion(airport(r.to), e.region)))
-      if (storm) opShare -= 0.3
+      if (storm) opShare -= WEATHER_IMPACT[weatherOf(storm)].cancel
       if (s.events.some((e) => e.kind === 'closure' && e.region && (inRegion(airport(r.from), e.region) || inRegion(airport(r.to), e.region)))) opShare = 0
       opShare = Math.max(0, opShare)
       agg.cancelled += flightsToday * (1 - opShare)
@@ -927,7 +932,7 @@ export function simulateDay(s: GameState) {
       const q = (1 - Math.min(0.35, age * 0.012)) * (0.8 + (0.2 * p.condition) / 100)
       agg.quality += q * flown
       agg.qn += flown
-      const dp = Math.min(0.95, delayChance(s, p) + (storm ? 0.4 : 0))
+      const dp = Math.min(0.95, delayChance(s, p) + (storm ? WEATHER_IMPACT[weatherOf(storm)].delay : 0))
       agg.delayP += dp * flown
       delayedTotal += dp * flown
 

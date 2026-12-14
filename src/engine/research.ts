@@ -2,7 +2,7 @@ import { airport } from './data'
 import { marketDemand, marketShare, refFare } from './economy'
 import { distanceKm } from './geo'
 import { competitionFactor } from './ai'
-import { CLASSES, type Cabin, type GameState, type Study } from './types'
+import { CLASSES, type Cabin, type GameState, type Route, type Study } from './types'
 
 // ---------- market research agent ----------
 // Demand on a route is hidden until a researcher studies it. Better researchers are faster, run more studies and are more accurate.
@@ -73,4 +73,39 @@ export function stepResearch(s: GameState, rnd: () => number): Study[] {
     s.studies = s.studies.filter((x) => !x.result || keep.has(x))
   }
   return done
+}
+
+/** How many flights a week of a plane with this cabin you can add to a route and still fill every seat,
+ *  going by a finished study (normal prices). Counts the planes already flying the route. */
+export function fillableWeekly(s: GameState, st: Study, r: Route, cabin: Cabin, maxWeekly: number): number {
+  if (!st.result) return 0
+  const have: Cabin = { Y: 0, W: 0, J: 0, F: 0 }
+  let haveWeekly = 0
+  for (const p of s.planes) {
+    if (p.freighter) continue
+    for (const a of p.schedule) {
+      if (a.routeId !== r.id) continue
+      haveWeekly += a.weekly
+      for (const c of CLASSES) have[c] += (a.weekly / 7) * p.config.cabin[c]
+    }
+  }
+  const comp = competitionFactor(s, r)
+  const full = (n: number) => {
+    let seats = 0
+    let pax = 0
+    for (const c of CLASSES) {
+      const seatsC = have[c] + (n / 7) * cabin[c]
+      if (seatsC <= 0) continue
+      const ref = refFare(s, r.distance, c)
+      seats += seatsC
+      pax += Math.min(seatsC, st.result![c] * marketShare(s, ref, ref, c, 1, haveWeekly + n, 0) * comp)
+    }
+    return seats > 0 && pax >= seats * 0.99
+  }
+  let best = 0
+  for (let n = 1; n <= maxWeekly; n++) {
+    if (full(n)) best = n
+    else break
+  }
+  return best
 }
