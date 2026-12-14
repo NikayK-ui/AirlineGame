@@ -18,6 +18,8 @@ import { AircraftPhoto } from './AircraftPhoto'
 import { PlaneProduct } from './Templates'
 import { FuelPanel, MaintThreshold } from './Agents'
 import { AirportSearch } from './AirportSearch'
+import { starParts } from '../engine/stars'
+import { Stars } from './Stars'
 import { useUi } from './uiState'
 import { bellyKg, conversionInfo, flightCargoKg, isFreighter, refCargoRate, routeCargoRate } from '../engine/cargo'
 import { rate, tonnes } from './Cargo'
@@ -61,6 +63,28 @@ function Tile({ label, value, bad, sub }: { label: string; value: string; bad?: 
 
 // ---------------- Overview ----------------
 
+function StarsCard() {
+  const { s, t } = useRunningGame()
+  const parts = starParts(s)
+  if (!parts) return null
+  const pctTxt = (v: number) => Math.round(v * 100) + '%'
+  return (
+    <div className="card">
+      <div className="row spread">
+        <h4>{t('stars.title')}</h4>
+        <span style={{ fontSize: 20 }}><Stars value={s.stars} /></span>
+      </div>
+      <div className="row wrap small">
+        <span className="chip">{t('stars.service')}: {Math.round(Math.max(0, parts.service) * 100)}/100</span>
+        <span className="chip">{t('stars.onTime')}: {pctTxt(parts.onTime)}</span>
+        <span className="chip">{t('stars.cancel')}: {pctTxt(parts.cancel)}</span>
+        <span className="chip">{t('stars.age')}: {parts.fleetAge.toFixed(1)}</span>
+      </div>
+      <p className="muted small">{t('stars.help')}</p>
+    </div>
+  )
+}
+
 export function Overview() {
   const { s, t, money, date } = useRunningGame()
   const today = sumLedger(s.ledger.slice(-1))
@@ -85,6 +109,7 @@ export function Overview() {
           <p>{t('ov.step2')}</p>
         </div>
       )}
+      <StarsCard />
       <div className="tiles">
         <Tile label={t('ov.value')} value={money(companyValue(s))} />
         <Tile label={t('ov.planes')} value={String(s.planes.length - deliveries.length)} sub={deliveries.length ? t('ov.onOrder', { n: deliveries.length }) : undefined} />

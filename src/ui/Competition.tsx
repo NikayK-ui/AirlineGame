@@ -1,3 +1,5 @@
+import { aiStars } from '../engine/stars'
+import { Stars } from './Stars'
 import { useState } from 'react'
 import { useRunningGame } from '../game'
 import { airport } from '../engine/data'
@@ -250,6 +252,7 @@ function AICard({ ai, open, onToggle, partner, isRival }: { ai: AIAirline; open:
         </span>
         <span className="small">
           <span className="chip">{t('comp.tier.' + ai.tier)}</span>
+          <Stars value={aiStars(ai)} title={t('rank.stars')} />
           {ai.lowCost && <span className="chip">{t('comp.lowCost')}</span>}
           {isRival && <span className="chip bad">{t('comp.homeRival')}</span>}
           {partner && <span className="chip good">{t('comp.partner')}</span>} {alliance?.name ?? t('comp.unaligned')}

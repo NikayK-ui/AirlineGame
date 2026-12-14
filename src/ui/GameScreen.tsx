@@ -10,6 +10,7 @@ import { Cargo } from './Cargo'
 import { Competition } from './Competition'
 import { Rankings } from './Rankings'
 import { UiContext, type RangeCircle } from './uiState'
+import { Stars } from './Stars'
 
 type Tab = 'overview' | 'fleet' | 'templates' | 'routes' | 'market' | 'marketing' | 'cargo' | 'maintenance' | 'airports' | 'competition' | 'rankings' | 'agents' | 'news' | 'finance'
 const TABS: Tab[] = ['overview', 'fleet', 'templates', 'routes', 'market', 'marketing', 'cargo', 'maintenance', 'airports', 'competition', 'rankings', 'agents', 'news', 'finance']
@@ -53,6 +54,7 @@ export function GameScreen() {
         <div className="stat">{date(s.day)}</div>
         <div className={'stat' + (s.cash < 0 ? ' bad' : '')}>{t('top.cash')}: {money(s.cash)}</div>
         <div className="stat">{t('top.rep')}: {Math.round(s.reputation)}</div>
+        <div className="stat"><Stars value={s.stars} title={t('top.stars')} /></div>
         <div className="spacer" />
         {online && conn !== 'open' && <div className="stat bad">⚠ {t('mp.reconnecting')}</div>}
         {online && <div className="stat" title={online.players.map((p) => p.airline + (p.online ? ' ●' : '')).join('\n')}>🌐 {online.name} · {online.players.filter((p) => p.online).length}/{online.players.length}</div>}

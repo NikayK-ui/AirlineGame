@@ -107,7 +107,7 @@ function humansFor(w: World, uid: string): AIAirline[] {
       out.push({
         id: 'h:' + o.uid + ':' + b.iata, name: g.settings.airlineName, color: '#212529', hub: b.iata, country: airport(b.iata).country,
         tier: fleet >= 60 ? 'major' : fleet >= 15 ? 'mid' : 'small', lowCost: false, strength: Math.max(0.3, Math.min(0.95, 0.35 + (0.55 * g.reputation) / 100)),
-        alliance: g.playerAlliance?.id ?? null, routes, cash: 0, founded: 0, human: o.uid,
+        alliance: g.playerAlliance?.id ?? null, routes, cash: 0, founded: 0, human: o.uid, stars: g.stars,
       })
     }
   }

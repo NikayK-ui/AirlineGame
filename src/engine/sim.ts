@@ -11,6 +11,7 @@ import { newStudy, stepResearch, studyProblem } from './research'
 import { ME, ALLIANCE_MIN_PLANES, FOUND_MIN_PLANES, FOUND_MIN_REP, allianceDailyIncome, allianceFoundCost, foundProblem, homeRival, inviteProblem, membersOf, allianceDailyFee, allianceJoinCost, allianceProblem, codeshareCost, codeshareProblem, competitionFactor, createAI, partnerFeed, partnerIds, stepAI } from './ai'
 import { CARGO_DIVISION_PLANES, cargoDemand, cargoDivisionCost, cargoHandling, cargoShare, conversionInfo, flightCargoKg, isFreighter, refCargoRate, routeCargoRate, sizeOf } from './cargo'
 import { campaignBoost, campaignProblem, loungeBuildCost, loungeDailyCost, loungeLevel, loyaltyDay, loyaltyLaunchCost, loyaltyShareFactor, loyaltyStrength, newCampaign, reputationBoost } from './marketing'
+import { weeklyStars } from './stars'
 import { WEATHER_IMPACT, monthOf, moveStorms, rollWeather, weatherOf } from './weather'
 import { crossesItcz, routeBlockHours } from './winds'
 
@@ -1216,6 +1217,7 @@ export function simulateDay(s: GameState, world = true) {
     const target = Math.max(0, Math.min(100, 25 + 65 * onTimeAll - 200 * cancelRate + 15 * service - 100 * missRate + reputationBoost(s) + (s.playerAlliance ? 4 : 0)))
     s.reputation += (target - s.reputation) * 0.03
   }
+  if (s.day % 7 === 0) weeklyStars(s, () => rng(s), (key, params) => news(s, key, params))
 
   checkFinances(s)
 }

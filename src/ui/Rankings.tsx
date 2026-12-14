@@ -4,6 +4,8 @@ import { airport } from '../engine/data'
 import { companyValue, deliveredCount } from '../engine/actions'
 import { distanceKm } from '../engine/geo'
 import type { AIAirline, GameState } from '../engine/types'
+import { aiStars } from '../engine/stars'
+import { Stars } from './Stars'
 
 interface Row {
   id: string
@@ -16,6 +18,7 @@ interface Row {
   destinations: number
   flights: number
   value: number
+  stars: number
 }
 
 /** Rough fleet size of a computer airline from its schedule: block hours per week over ~75 flying hours per aircraft. */
@@ -33,17 +36,17 @@ function rows(s: GameState): Row[] {
   const me: Row = {
     id: 'me', name: s.settings.airlineName, color: '#f08c00', hub: s.settings.homeIata, me: true,
     pax: s.routes.reduce((v, r) => v + r.stats.pax, 0), fleet: deliveredCount(s), destinations: new Set(s.routes.flatMap((r) => [r.from, r.to])).size,
-    flights: s.planes.reduce((v, p) => v + p.schedule.reduce((w, a) => w + a.weekly, 0), 0), value: companyValue(s),
+    flights: s.planes.reduce((v, p) => v + p.schedule.reduce((w, a) => w + a.weekly, 0), 0), value: companyValue(s), stars: s.stars ?? 0,
   }
   const ai = s.ai.map((a) => ({
     id: a.id, name: a.name, color: a.color, hub: a.hub, me: false,
     pax: a.routes.reduce((v, r) => v + (r.pax ?? 0), 0), fleet: aiFleet(a), destinations: a.routes.length + 1,
-    flights: a.routes.reduce((v, r) => v + r.weekly, 0), value: Math.max(0, a.cash) + aiFleet(a) * 30e6,
+    flights: a.routes.reduce((v, r) => v + r.weekly, 0), value: Math.max(0, a.cash) + aiFleet(a) * 30e6, stars: aiStars(a),
   }))
   return [me, ...ai]
 }
 
-const KEYS = ['pax', 'fleet', 'destinations', 'flights', 'value'] as const
+const KEYS = ['pax', 'fleet', 'destinations', 'flights', 'value', 'stars'] as const
 type Key = (typeof KEYS)[number]
 
 export function Rankings() {
@@ -51,7 +54,7 @@ export function Rankings() {
   const [by, setBy] = useState<Key>('pax')
   const list = rows(s).sort((a, b) => b[by] - a[by])
   const myPos = list.findIndex((r) => r.me) + 1
-  const fmt = (r: Row) => (by === 'value' ? money(r.value) : Math.round(r[by]).toLocaleString())
+  const fmt = (r: Row) => (by === 'value' ? money(r.value) : by === 'stars' ? <Stars value={r.stars || undefined} /> : Math.round(r[by]).toLocaleString())
   return (
     <div>
       <div className="card">

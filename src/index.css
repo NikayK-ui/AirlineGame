@@ -251,3 +251,6 @@ code.invite { font-size: 1.15em; letter-spacing: 2px; font-weight: 700; user-sel
 :root[data-theme='dark'] .maplibregl-ctrl-attrib { background: var(--legend-bg); color: var(--muted); }
 :root[data-theme='dark'] .maplibregl-ctrl-attrib a { color: var(--muted); }
 :root[data-theme='dark'] .maplibregl-ctrl-attrib-button { filter: invert(1); }
+
+.stars { color: #fab005; letter-spacing: 1px; white-space: nowrap; }
+.stars-empty { opacity: 0.25; }

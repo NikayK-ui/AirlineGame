@@ -243,6 +243,7 @@ export interface GameState {
   financeState: FinanceState
   financeDeadline: number
   reputation: number // 0..100
+  stars?: number // 1..5 in half stars, from passengers' weekly ratings
   planes: Plane[]
   routes: Route[]
   bases: Base[]
@@ -325,6 +326,7 @@ export interface AIAirline {
   founded: number // game day
   monthProfit?: number // last full month
   human?: string // set when this is another player in a multiplayer world (their user id)
+  stars?: number // a player's own rating; computer airlines get theirs from aiStars()
 }
 
 export interface Alliance {
