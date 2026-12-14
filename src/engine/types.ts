@@ -177,6 +177,7 @@ export interface LedgerDay {
   cargoRevenue?: number
   cargoCosts?: number
   alliance?: number
+  allianceIncome?: number
   leases: number
   overhead: number
   interest: number
@@ -245,6 +246,7 @@ export interface GameState {
   loyalty: Loyalty | null
   cargoDivision: { name: string; openedDay: number } | null
   ai: AIAirline[]
+  nextAi?: number
   alliances: Alliance[]
   playerAlliance: { id: string; since: number } | null
   codeshares: { aiId: string; since: number }[]
@@ -277,22 +279,36 @@ export interface AIRoute {
   to: string
   weekly: number
   since: number
+  fare: number // price as a share of the market fare (1 = normal)
+  profit: number // this month, running total
+  lossMonths: number // months in a row with a loss
+  pax?: number // passengers per day, both directions (last week)
 }
 
-/** A computer airline: few, strong, each with one hub. */
+export type AITier = 'major' | 'mid' | 'small'
+
+/** A computer airline with one hub. Few majors, more mid-size and small airlines. */
 export interface AIAirline {
   id: string
   name: string
   color: string
   hub: string
   country: string
-  strength: number // 0..1, how hard it competes
+  tier: AITier
+  lowCost: boolean
+  strength: number // 0..1, quality and brand
   alliance: string | null
   routes: AIRoute[]
+  cash: number
+  founded: number // game day
+  monthProfit?: number // last full month
 }
 
 export interface Alliance {
   id: string
   name: string
   color: string
+  leader: string // 'player' or an AI id
+  fee?: 'low' | 'normal' | 'high' // set by a player leader
+  rule?: 'free' | 'noCompete' // noCompete: members stay off each other's hub routes
 }

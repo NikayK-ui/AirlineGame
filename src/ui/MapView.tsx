@@ -10,6 +10,7 @@ import { greatCircle } from '../engine/geo'
 import { dayFraction } from '../engine/sim'
 import type { GameState } from '../engine/types'
 import type { RangeCircle } from './uiState'
+import { useGame } from '../game'
 
 maplibregl.setWorkerUrl(workerUrl)
 
@@ -70,15 +71,21 @@ function path(from: string, to: string) {
   return p
 }
 
+/** Route colour by flights per week: blue for a few, through green and yellow, to red for very busy routes. */
+export const FREQ_STOPS: [number, string][] = [[1, '#1c7ed6'], [7, '#15aabf'], [14, '#40c057'], [28, '#fab005'], [49, '#fd7e14'], [70, '#e03131']]
+const FREQ_COLOR = ['interpolate', ['linear'], ['get', 'weekly'], ...FREQ_STOPS.flat()] as unknown as string
+
 function routesGeo(s: GameState, selected: string | null) {
   return {
     type: 'FeatureCollection' as const,
     features: s.routes.map((r) => {
-      const used = s.planes.some((p) => p.schedule.some((a) => a.routeId === r.id))
+      let weekly = 0
+      for (const p of s.planes) for (const a of p.schedule) if (a.routeId === r.id) weekly += a.weekly
+      const used = weekly > 0
       return {
         type: 'Feature' as const,
         geometry: { type: 'LineString' as const, coordinates: path(r.from, r.to) },
-        properties: { id: r.id, used: used ? 1 : 0, sel: r.id === selected ? 1 : 0 },
+        properties: { id: r.id, used: used ? 1 : 0, sel: r.id === selected ? 1 : 0, weekly },
       }
     }),
   }
@@ -173,6 +180,7 @@ interface Props {
 export function MapView({ s, tick, range, selectedRoute, onAirport, onRoute }: Props) {
   const el = useRef<HTMLDivElement>(null)
   const map = useRef<maplibregl.Map | null>(null)
+  const { t } = useGame()
   const ready = useRef(false)
   const cb = useRef({ onAirport, onRoute })
   cb.current = { onAirport, onRoute }
@@ -194,8 +202,8 @@ export function MapView({ s, tick, range, selectedRoute, onAirport, onRoute }: P
       m.addLayer({
         id: 'routes', type: 'line', source: 'routes',
         paint: {
-          'line-color': ['case', ['==', ['get', 'sel'], 1], '#f08c00', ['==', ['get', 'used'], 1], '#1c7ed6', '#adb5bd'],
-          'line-width': ['case', ['==', ['get', 'sel'], 1], 4, 2],
+          'line-color': ['case', ['==', ['get', 'sel'], 1], '#f08c00', ['==', ['get', 'used'], 1], FREQ_COLOR, '#adb5bd'],
+          'line-width': ['case', ['==', ['get', 'sel'], 1], 4, ['interpolate', ['linear'], ['get', 'weekly'], 1, 1.5, 28, 3, 70, 4]],
           'line-opacity': 0.85,
         },
       })
@@ -272,5 +280,14 @@ export function MapView({ s, tick, range, selectedRoute, onAirport, onRoute }: P
     return () => ro.disconnect()
   }, [])
 
-  return <div ref={el} className="map" />
+  return (
+    <div className="map">
+      <div ref={el} className="map-canvas" />
+      <div className="map-legend">
+        <span>{t('map.freq')}</span>
+        <div className="map-legend-bar" style={{ background: `linear-gradient(90deg, ${FREQ_STOPS.map(([, c]) => c).join(', ')})` }} />
+        <div className="map-legend-scale"><span>1</span><span>14</span><span>70+</span></div>
+      </div>
+    </div>
+  )
 }

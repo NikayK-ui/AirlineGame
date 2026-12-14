@@ -7,7 +7,7 @@ import {
 } from './economy'
 import { distanceKm } from './geo'
 import { AGENTS, agentSalaryPerDay, contractProblem, effectiveFuelPrice, runFuelAgent, settleContracts, signContract, stepFuelMarket } from './fuel'
-import { ALLIANCE_MIN_PLANES, allianceDailyFee, allianceJoinCost, allianceProblem, codeshareCost, codeshareProblem, competitionFactor, createAI, partnerFeed, partnerIds, stepAI } from './ai'
+import { ALLIANCE_MIN_PLANES, FOUND_MIN_PLANES, FOUND_MIN_REP, allianceDailyIncome, allianceFoundCost, foundProblem, homeRival, inviteProblem, membersOf, allianceDailyFee, allianceJoinCost, allianceProblem, codeshareCost, codeshareProblem, competitionFactor, createAI, partnerFeed, partnerIds, stepAI } from './ai'
 import { CARGO_DIVISION_PLANES, cargoDemand, cargoDivisionCost, cargoHandling, cargoShare, conversionInfo, flightCargoKg, isFreighter, refCargoRate, routeCargoRate, sizeOf } from './cargo'
 import { campaignBoost, campaignProblem, loungeBuildCost, loungeDailyCost, loungeLevel, loyaltyDay, loyaltyLaunchCost, loyaltyShareFactor, loyaltyStrength, newCampaign, reputationBoost } from './marketing'
 import { baseProblem, historicActive, routeRightsProblem, runHistoric, skipPastHistoric } from './rules'
@@ -16,7 +16,7 @@ import {
   type AgentKind, type CampaignKind, type LedgerDay, type NewsItem, type Plane, type Route, type Settings, type UpgradeKind,
 } from './types'
 
-export const SAVE_VERSION = 7
+export const SAVE_VERSION = 8
 
 // ---------- helpers ----------
 
@@ -763,6 +763,7 @@ export function simulateDay(s: GameState) {
   const reservesFree = new Map<string, number>()
   for (const p of s.planes) if (p.status === 'reserve') reservesFree.set(p.base, (reservesFree.get(p.base) ?? 0) + 1)
   const covered = new Set<string>()
+  const brokenToday: string[] = []
   for (const p of s.planes) {
     if (p.status !== 'active' || p.schedule.length === 0) continue
     const age = planeAgeYears(s, p)
@@ -770,9 +771,14 @@ export function simulateDay(s: GameState) {
     if (rng(s) < chance) {
       p.status = 'broken'
       p.statusUntil = s.day + 1 + Math.floor(rng(s) * 3)
-      news(s, 'news.broken', { reg: p.reg, type: aircraft(p.typeId).name })
+      brokenToday.push(p.reg)
     }
   }
+  // One news item per day, so a big fleet does not flood the news.
+  if (brokenToday.length === 1) {
+    const p = s.planes.find((x) => x.reg === brokenToday[0])!
+    news(s, 'news.broken', { reg: p.reg, type: aircraft(p.typeId).name })
+  } else if (brokenToday.length > 1) news(s, 'news.brokenMany', { n: brokenToday.length, regs: brokenToday.slice(0, 5).join(', ') + (brokenToday.length > 5 ? ', …' : '') })
   for (const p of s.planes) {
     if (p.status !== 'broken' || p.schedule.length === 0) continue
     const free = reservesFree.get(p.base) ?? 0
@@ -783,10 +789,7 @@ export function simulateDay(s: GameState) {
   }
 
   stepFuelMarket(s, () => rng(s))
-  for (const o of stepAI(s, () => rng(s))) {
-    const mine = new Set([...s.bases.map((b) => b.iata), ...s.routes.flatMap((r) => [r.from, r.to])])
-    if (mine.has(o.to) || mine.has(o.ai.hub)) news(s, 'news.aiRoute', { name: o.ai.name, from: o.ai.hub, to: o.to }, 'world')
-  }
+  for (const n of stepAI(s, () => rng(s))) news(s, n.key, n.params, n.scope)
   for (const c of runFuelAgent(s, () => nid(s, 'f'))) {
     news(s, 'news.fuelAgent', { pct: Math.round(c.share * 100), months: Math.round((c.endDay - c.startDay) / 30.4) })
   }
@@ -1104,6 +1107,7 @@ export function simulateDay(s: GameState) {
   L.pointsSales = loyaltyToday.income
   L.lounges = loungeDailyCost(s)
   L.alliance = allianceDailyFee(s)
+  L.allianceIncome = allianceDailyIncome(s)
   L.marketing = L.marketing ?? 0
   if (fuelPrice > 0) settleContracts(s, L.fuel / fuelPrice)
   s.cash += ledgerIncome(L) - ledgerCosts(L)
@@ -1159,7 +1163,7 @@ export function ledgerCosts(L: LedgerDay): number {
 
 /** Ticket revenue plus on-board sales. */
 export function ledgerIncome(L: LedgerDay): number {
-  return L.revenue + (L.onboardSales ?? 0) + (L.pointsSales ?? 0) + (L.cargoRevenue ?? 0)
+  return L.revenue + (L.onboardSales ?? 0) + (L.pointsSales ?? 0) + (L.cargoRevenue ?? 0) + (L.allianceIncome ?? 0)
 }
 
 /** Delivered planes per type. */
@@ -1244,6 +1248,14 @@ export function migrate(raw: any): GameState | null {
     raw.codeshares = []
     createAI(raw as GameState, () => rng(raw as GameState))
     raw.version = 7
+  }
+  if (raw.version === 7) {
+    // Round 4: a bigger, living market. The computer airlines are created anew; your alliance membership stays if it still can.
+    const had = raw.playerAlliance as { id: string; since: number } | null
+    createAI(raw as GameState, () => rng(raw as GameState))
+    raw.codeshares = []
+    raw.playerAlliance = had && !allianceProblemIgnoringSize(raw as GameState, had.id) ? had : null
+    raw.version = 8
   }
   return raw.version === SAVE_VERSION ? (raw as GameState) : null
 }
@@ -1356,6 +1368,11 @@ export function leaveAlliance(s: GameState) {
   if (!s.playerAlliance) return
   const al = s.alliances.find((a) => a.id === s.playerAlliance!.id)
   s.playerAlliance = null
+  if (al && al.leader === 'player') {
+    const next = membersOf(s, al.id).sort((a, b) => b.routes.length - a.routes.length)[0]
+    if (next) al.leader = next.id
+    else s.alliances = s.alliances.filter((a) => a.id !== al.id)
+  }
   news(s, 'news.allianceLeft', { name: s.settings.airlineName, alliance: al?.name ?? '' }, 'world')
 }
 
@@ -1372,4 +1389,70 @@ export function signCodeshare(s: GameState, aiId: string) {
 
 export function endCodeshare(s: GameState, aiId: string) {
   s.codeshares = s.codeshares.filter((c) => c.aiId !== aiId)
+}
+
+function allianceProblemIgnoringSize(s: GameState, id: string): boolean {
+  const rival = homeRival(s)
+  return !!rival && rival.alliance === id
+}
+
+export function foundAlliance(s: GameState, name: string) {
+  const problem = foundProblem(s, deliveredCount(s))
+  if (problem) throw new GameError(problem, { n: FOUND_MIN_PLANES, rep: FOUND_MIN_REP })
+  const cost = allianceFoundCost(s)
+  assertCanSpend(s, cost)
+  s.cash -= cost
+  bookAlliance(s, cost)
+  const id = nid(s, 'al')
+  const al = { id, name: name.trim() || s.settings.airlineName + ' Alliance', color: '#2b8a3e', leader: 'player', fee: 'normal' as const, rule: 'free' as const }
+  s.alliances.push(al)
+  s.playerAlliance = { id, since: s.day }
+  // Codeshare partners without an alliance become members straight away.
+  for (const c of s.codeshares) {
+    const ai = s.ai.find((a) => a.id === c.aiId)
+    if (ai && !ai.alliance && !inviteProblem(s, ai.id, 9999)) ai.alliance = id
+  }
+  s.codeshares = s.codeshares.filter((c) => s.ai.find((a) => a.id === c.aiId)?.alliance !== id)
+  news(s, 'news.allianceFounded', { name: s.settings.airlineName, alliance: al.name }, 'world')
+}
+
+function myAlliance(s: GameState) {
+  const al = s.alliances.find((a) => a.leader === 'player')
+  if (!al) throw new GameError('err.notLeader')
+  return al
+}
+
+export function inviteToAlliance(s: GameState, aiId: string) {
+  const al = myAlliance(s)
+  const problem = inviteProblem(s, aiId, deliveredCount(s))
+  if (problem) throw new GameError(problem)
+  const ai = s.ai.find((a) => a.id === aiId)!
+  ai.alliance = al.id
+  s.codeshares = s.codeshares.filter((c) => c.aiId !== aiId)
+  news(s, 'news.aiJoined', { name: ai.name, alliance: al.name }, 'world')
+}
+
+export function expelFromAlliance(s: GameState, aiId: string) {
+  const al = myAlliance(s)
+  const ai = s.ai.find((a) => a.id === aiId && a.alliance === al.id)
+  if (!ai) return
+  ai.alliance = null
+  news(s, 'news.memberExpelled', { name: ai.name, alliance: al.name }, 'world')
+}
+
+export function setAllianceFee(s: GameState, fee: 'low' | 'normal' | 'high') {
+  myAlliance(s).fee = fee
+}
+
+export function setAllianceRule(s: GameState, rule: 'free' | 'noCompete') {
+  myAlliance(s).rule = rule
+}
+
+export function renameAlliance(s: GameState, name: string) {
+  if (name.trim()) myAlliance(s).name = name.trim()
+}
+
+/** Leaving your own alliance hands it to the biggest member, or ends it. */
+export function allianceMembers(s: GameState, id: string) {
+  return membersOf(s, id)
 }

@@ -180,3 +180,8 @@ table.product tr.preview td { background: #f8f9fa; }
 .chip.bad { color: var(--bad); }
 .dot { display: inline-block; width: 10px; height: 10px; border-radius: 50%; vertical-align: middle; }
 .card.inset.on { border-color: var(--good, #2f9e44); }
+.map { position: relative; }
+.map > .map-canvas { position: absolute !important; inset: 0; }
+.map-legend { position: absolute; left: 10px; bottom: 10px; background: rgba(255,255,255,0.92); border: 1px solid var(--line); border-radius: 6px; padding: 6px 8px; font-size: 11px; width: 150px; }
+.map-legend-bar { height: 6px; border-radius: 3px; margin: 3px 0; }
+.map-legend-scale { display: flex; justify-content: space-between; color: #868e96; }

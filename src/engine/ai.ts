@@ -1,63 +1,104 @@
 import { AIRPORTS, airport } from './data'
-import { marketDemand, money2020, yearFrac } from './economy'
+import { marketDemand, money2020, refFare, yearFrac } from './economy'
 import { distanceKm } from './geo'
-import type { AIAirline, Alliance, GameState, Route } from './types'
+import type { AIAirline, AIRoute, AITier, Alliance, GameState, Route } from './types'
 
 // ---------- the computer airlines ----------
-// Few but strong: one rival in your own country and a handful abroad, each in a different country.
+// A living market: a few big network airlines, more mid-size and small ones (some low-cost).
+// They earn and lose money, fight price wars (with you and with each other), go bankrupt, and new ones start up.
 
-/** Big hub airports a computer airline can be based at, in order of preference. */
+/** Big hub airports for the major airlines, in order of preference. */
 const HUBS = [
   'LHR', 'FRA', 'CDG', 'JFK', 'ATL', 'DXB', 'SIN', 'HKG', 'NRT', 'ORD', 'LAX', 'MAD', 'IST', 'PEK', 'SYD',
   'ICN', 'DFW', 'YYZ', 'GRU', 'DOH', 'BKK', 'DEL', 'JNB', 'MEX', 'ZRH', 'CPH', 'FCO', 'AMS', 'SVO', 'PVG',
   'KUL', 'BOM', 'BOG', 'SCL', 'ADD', 'CAI', 'VIE', 'BRU', 'LIS', 'ARN', 'HEL', 'DUB', 'MUC', 'ATH', 'WAW',
 ]
-
 const HUB_SET = new Set(HUBS)
 
-const NAMES = [
-  'Halcyon Airways', 'Bluefin Air', 'Zephyria', 'Kestrel Air', 'Aurora Skies', 'Sirocco Air', 'Monsoonia',
-  'Pacifica Air', 'Skylark Airways', 'Albatross Air', 'Larkspur Airlines', 'Meridia', 'Solstice Air', 'Borealis Air',
+const PREFIX = [
+  'Halcyon', 'Bluefin', 'Zephyr', 'Kestrel', 'Sirocco', 'Monsoon', 'Pacifica', 'Skylark', 'Albatross', 'Larkspur', 'Meridia',
+  'Solstice', 'Borealis', 'Heron', 'Tern', 'Puffin', 'Osprey', 'Saffron', 'Juniper', 'Cascade', 'Summit', 'Lumen', 'Altair',
+  'Nimbus', 'Stratus', 'Marlin', 'Gannet', 'Petrel', 'Equinox', 'Tundra', 'Coral', 'Amber', 'Indigo', 'Sable', 'Kingfisher',
+  'Wren', 'Magpie', 'Cirrus', 'Mistral', 'Harmattan', 'Chinook', 'Fennec', 'Ibis', 'Lyra', 'Orchid', 'Lotus', 'Cedar',
 ]
-const COLORS = ['#c92a2a', '#2b8a3e', '#e67700', '#5f3dc4', '#0b7285', '#a61e4d', '#5c940d', '#364fc7', '#d9480f', '#087f5b']
+const SUFFIX: Record<AITier | 'lowCost', string[]> = {
+  major: ['Airways', 'International', 'Airlines'],
+  mid: ['Air', 'Airlines', 'Wings'],
+  small: ['Air', 'Connect', 'Regional'],
+  lowCost: ['Jet', 'Fly', 'Go', 'Express'],
+}
+const COLORS = ['#c92a2a', '#2b8a3e', '#e67700', '#5f3dc4', '#0b7285', '#a61e4d', '#5c940d', '#364fc7', '#d9480f', '#087f5b', '#862e9c', '#495057']
 
-export const ALLIANCES: Alliance[] = [
+export const ALLIANCES: Omit<Alliance, 'leader'>[] = [
   { id: 'al1', name: 'Horizon Circle', color: '#1971c2' },
   { id: 'al2', name: 'Polaris Alliance', color: '#9c36b5' },
   { id: 'al3', name: 'Compass Union', color: '#f08c00' },
 ]
 
-export const AI_FOREIGN = 7
-export const AI_MAX_ROUTES = 40
+interface TierDef {
+  routes: [number, number] // initial routes
+  maxRoutes: number
+  seats: number // average seats per flight
+  cash: number // start cash, 2020 dollars
+  credit: number // how far below zero before bankruptcy, 2020 dollars
+  strength: [number, number]
+  exitMonths: number // months of losses before leaving a route
+  overhead: number // per day, 2020 dollars
+}
+export const TIERS: Record<AITier, TierDef> = {
+  major: { routes: [20, 32], maxRoutes: 60, seats: 210, cash: 900e6, credit: 300e6, strength: [0.7, 0.9], exitMonths: 6, overhead: 120_000 },
+  mid: { routes: [8, 14], maxRoutes: 30, seats: 170, cash: 150e6, credit: 50e6, strength: [0.5, 0.7], exitMonths: 4, overhead: 30_000 },
+  small: { routes: [3, 6], maxRoutes: 14, seats: 130, cash: 35e6, credit: 10e6, strength: [0.4, 0.6], exitMonths: 3, overhead: 8_000 },
+}
+/** Countries that may have more than one big airline. */
+const MAJOR_CAP: Record<string, number> = { US: 3, CN: 2 }
+const COUNTRY_CAP = 3 // airlines per country in total
+export const AI_TARGET = 30
+export const MAX_MAJORS = 14 // big airlines in the whole world // the market tops itself up to about this many airlines
+const COST_RATIO = { normal: 0.8, lowCost: 0.62 }
 
 type Rnd = () => number
 
-/** Strength from difficulty: 0 gives soft rivals, 10 tough ones. */
-function strengthFor(s: GameState, rnd: Rnd): number {
-  return Math.min(1, 0.45 + 0.045 * s.settings.difficulty + rnd() * 0.1)
+function money(s: GameState, v: number) {
+  return money2020(s, v)
 }
 
-/** Longest route a computer airline flies in a given year (jets got longer legs over time). */
-function maxRange(year: number): number {
-  if (year < 1960) return 5000
-  if (year < 1975) return 8000
-  if (year < 1990) return 11000
-  return 14000
+function maxRange(year: number, tier: AITier): number {
+  const base = year < 1960 ? 5000 : year < 1975 ? 8000 : year < 1990 ? 11000 : 14000
+  return tier === 'major' ? base : tier === 'mid' ? Math.min(base, 7000) : 3500
+}
+
+function uniqueName(s: GameState, tier: AITier, lowCost: boolean, rnd: Rnd): string {
+  const usedFirst = new Set(s.ai.map((a) => a.name.split(' ')[0]))
+  const suf = SUFFIX[lowCost ? 'lowCost' : tier]
+  for (let i = 0; i < 200; i++) {
+    const p = PREFIX[Math.floor(rnd() * PREFIX.length)]
+    if (usedFirst.has(p)) continue
+    return p + ' ' + suf[Math.floor(rnd() * suf.length)]
+  }
+  return 'Air ' + (s.ai.length + 1)
 }
 
 function pickDestination(s: GameState, ai: AIAirline, rnd: Rnd): string | null {
   const h = airport(ai.hub)
-  const year = yearFrac(s)
-  const range = maxRange(year)
+  const range = maxRange(yearFrac(s), ai.tier)
   const flown = new Set(ai.routes.map((r) => r.to))
+  // Alliance rule set by a player leader: members leave each other's hubs alone.
+  const blocked = new Set<string>()
+  const al = s.alliances.find((a) => a.id === ai.alliance)
+  if (al?.rule === 'noCompete') {
+    for (const o of s.ai) if (o.alliance === al.id && o.id !== ai.id) blocked.add(o.hub)
+    if (s.playerAlliance?.id === al.id) for (const b of s.bases) blocked.add(b.iata)
+  }
   const options: { iata: string; w: number }[] = []
   let total = 0
   for (const a of AIRPORTS) {
-    if (a.size !== 'L' || a.iata === ai.hub || flown.has(a.iata)) continue
+    if (a.iata === ai.hub || flown.has(a.iata) || blocked.has(a.iata)) continue
+    if (a.size !== 'L' && ai.tier === 'major') continue
     const d = distanceKm(h.lat, h.lon, a.lat, a.lon)
     if (d < 250 || d > range) continue
-    // Our demand model does not know which big airport is busiest, so the well-known hubs get extra weight.
-    const w = marketDemand(s, ai.hub, a.iata, d, 'Y') * (HUB_SET.has(a.iata) ? 8 : 1)
+    // Our demand model does not know which big airport is busiest, so well-known hubs get extra weight.
+    const w = marketDemand(s, ai.hub, a.iata, d, 'Y') * (HUB_SET.has(a.iata) ? (ai.tier === 'small' ? 2 : 8) : 1)
     if (w <= 0) continue
     options.push({ iata: a.iata, w })
     total += w
@@ -71,74 +112,267 @@ function pickDestination(s: GameState, ai: AIAirline, rnd: Rnd): string | null {
   return options[options.length - 1].iata
 }
 
+function pairDemand(s: GameState, a: string, b: string): { d: number; km: number } {
+  const x = airport(a)
+  const y = airport(b)
+  const km = distanceKm(x.lat, x.lon, y.lat, y.lon)
+  let d = 0
+  for (const c of ['Y', 'W', 'J', 'F'] as const) d += marketDemand(s, a, b, km, c)
+  return { d, km }
+}
+
 function weeklyFor(s: GameState, ai: AIAirline, to: string): number {
-  const h = airport(ai.hub)
-  const b = airport(to)
-  const d = distanceKm(h.lat, h.lon, b.lat, b.lon)
-  const demand = marketDemand(s, ai.hub, to, d, 'Y')
-  return Math.max(3, Math.min(28, Math.round((demand / 120) * (0.6 + 0.6 * ai.strength))))
+  const { d } = pairDemand(s, ai.hub, to)
+  const seats = TIERS[ai.tier].seats
+  const max = ai.tier === 'major' ? 35 : ai.tier === 'mid' ? 21 : 14
+  return Math.max(2, Math.min(max, Math.round(((d * 0.35 * (0.6 + 0.6 * ai.strength)) / seats) * 7)))
 }
 
 function addRoute(s: GameState, ai: AIAirline, rnd: Rnd): string | null {
   const to = pickDestination(s, ai, rnd)
   if (!to) return null
-  ai.routes.push({ to, weekly: weeklyFor(s, ai, to), since: s.day })
+  ai.routes.push({ to, weekly: weeklyFor(s, ai, to), since: s.day, fare: ai.lowCost ? 0.8 : 1, profit: 0, lossMonths: 0 })
   return to
+}
+
+function countIn(s: GameState, country: string, tier?: AITier) {
+  return s.ai.filter((a) => a.country === country && (!tier || a.tier === tier)).length
+}
+
+function newAirline(s: GameState, rnd: Rnd, hub: string, tier: AITier, lowCost: boolean): AIAirline {
+  const def = TIERS[tier]
+  const n = (s.nextAi = (s.nextAi ?? s.ai.length) + 1)
+  const ai: AIAirline = {
+    id: 'ai' + n,
+    name: uniqueName(s, tier, lowCost, rnd),
+    color: COLORS[n % COLORS.length],
+    hub,
+    country: airport(hub).country,
+    tier,
+    lowCost,
+    strength: Math.min(1, def.strength[0] + rnd() * (def.strength[1] - def.strength[0]) + 0.015 * (s.settings.difficulty - 5)),
+    alliance: null,
+    routes: [],
+    cash: money(s, def.cash * (0.7 + rnd() * 0.6)),
+    founded: s.day,
+  }
+  s.ai.push(ai)
+  return ai
+}
+
+/** A random airport for a new mid-size or small airline, in a country that still has room. */
+function startupHub(s: GameState, rnd: Rnd, tier: AITier): string | null {
+  for (let i = 0; i < 80; i++) {
+    const a = AIRPORTS[Math.floor(rnd() * AIRPORTS.length)]
+    if (tier === 'mid' && a.size !== 'L') continue
+    if (a.size !== 'L' && rnd() < 0.6) continue
+    if (a.continent === 'AN' || countIn(s, a.country) >= COUNTRY_CAP) continue
+    if (s.ai.some((x) => x.hub === a.iata)) continue
+    return a.iata
+  }
+  return null
 }
 
 /** Create the computer airlines for a new world (or an old save). */
 export function createAI(s: GameState, rnd: Rnd) {
-  const home = airport(s.settings.homeIata).country
-  const chosen: { iata: string; country: string }[] = []
-  // 1. One rival in your own country: its biggest hub, or else its first large airport.
+  s.ai = []
+  s.nextAi = 0
+  const homeCountry = airport(s.settings.homeIata).country
+  // 1. Your own country: one big airline, plus one low-cost airline.
   const own = s.settings.homeIata
-  const homeHub = (HUB_SET.has(own) ? own : undefined) ?? HUBS.find((i) => airport(i)?.country === home) ?? AIRPORTS.find((a) => a.country === home && a.size === 'L')?.iata
-  if (homeHub) chosen.push({ iata: homeHub, country: home })
-  // 2. A handful abroad, each in another country, picked at random from the top of the list.
-  const pool = HUBS.filter((i) => {
-    const a = airport(i)
-    return a && a.country !== home
-  })
-  while (chosen.length < AI_FOREIGN + (homeHub ? 1 : 0) && pool.length) {
-    const i = Math.floor(rnd() * Math.min(pool.length, 22))
-    const iata = pool.splice(i, 1)[0]
-    const country = airport(iata).country
-    if (chosen.some((c) => c.country === country)) continue
-    chosen.push({ iata, country })
+  const homeHub = (HUB_SET.has(own) ? own : undefined) ?? HUBS.find((i) => airport(i)?.country === homeCountry) ?? AIRPORTS.find((a) => a.country === homeCountry && a.size === 'L')?.iata
+  if (homeHub) newAirline(s, rnd, homeHub, 'major', false)
+  const homeL = AIRPORTS.filter((a) => a.country === homeCountry && a.size === 'L')
+  if (homeL.length) newAirline(s, rnd, homeL[Math.floor(rnd() * homeL.length)].iata, 'mid', true)
+  // 2. About ten big airlines abroad, one per country (a few more in the US and China).
+  const pool = HUBS.filter((i) => airport(i) && airport(i).country !== homeCountry)
+  let majors = 0
+  while (majors < 10 && pool.length) {
+    const iata = pool.splice(Math.floor(rnd() * Math.min(pool.length, 25)), 1)[0]
+    const c = airport(iata).country
+    if (countIn(s, c, 'major') >= (MAJOR_CAP[c] ?? 1)) continue
+    newAirline(s, rnd, iata, 'major', false)
+    majors++
   }
-  const names = [...NAMES]
-  s.ai = chosen.map((c, i) => {
-    const name = names.splice(Math.floor(rnd() * names.length), 1)[0]
-    return { id: 'ai' + (i + 1), name, color: COLORS[i % COLORS.length], hub: c.iata, country: c.country, strength: strengthFor(s, rnd), alliance: null, routes: [] }
+  // 3. Mid-size and small airlines all over the world, a good share of them low-cost.
+  while (s.ai.length < AI_TARGET - 4) {
+    const tier: AITier = rnd() < 0.45 ? 'mid' : 'small'
+    const hub = startupHub(s, rnd, tier)
+    if (!hub) break
+    newAirline(s, rnd, hub, tier, rnd() < 0.4)
+  }
+  // Alliances, each led by one of the big airlines.
+  const bigs = s.ai.filter((a) => a.tier === 'major' && a.country !== homeCountry).sort(() => rnd() - 0.5)
+  s.alliances = ALLIANCES.map((a, i) => ({ ...a, leader: bigs[i]?.id ?? '' }))
+  s.alliances.forEach((al, i) => {
+    for (const m of [bigs[i], bigs[i + 3], bigs[i + 6]]) if (m) m.alliance = al.id
   })
-  // Two airlines per alliance, the rest stay unaligned.
-  s.alliances = ALLIANCES.map((a) => ({ ...a }))
-  const order = [...s.ai].sort(() => rnd() - 0.5)
-  order.forEach((ai, i) => {
-    if (i < 6) ai.alliance = ALLIANCES[i % ALLIANCES.length].id
-  })
+  const home = s.ai.find((a) => a.country === homeCountry && a.tier === 'major')
+  if (home) home.alliance = s.alliances[Math.floor(rnd() * 3)].id
   for (const ai of s.ai) {
-    const n = 8 + Math.round(ai.strength * 10)
+    const def = TIERS[ai.tier]
+    const n = def.routes[0] + Math.round(rnd() * (def.routes[1] - def.routes[0]))
     for (let k = 0; k < n; k++) addRoute(s, ai, rnd)
     for (const r of ai.routes) r.since = -1
   }
 }
 
-/** Monthly growth: computer airlines open a route now and then and adjust frequencies to demand. Returns new routes. */
-export function stepAI(s: GameState, rnd: Rnd): { ai: AIAirline; to: string }[] {
-  const opened: { ai: AIAirline; to: string }[] = []
-  if (s.day % 30 !== 15) return opened
-  for (const ai of s.ai) {
-    for (const r of ai.routes) r.weekly = weeklyFor(s, ai, r.to)
-    if (ai.routes.length < AI_MAX_ROUTES && rnd() < 0.25 + 0.3 * ai.strength) {
-      const to = addRoute(s, ai, rnd)
-      if (to) opened.push({ ai, to })
-    }
-  }
-  return opened
+// ---------- the market on a city pair ----------
+
+function pairKey(a: string, b: string) {
+  return a < b ? a + '-' + b : b + '-' + a
 }
 
-// ---------- partners ----------
+function pairIndex(s: GameState): Map<string, { ai: AIAirline; r: AIRoute }[]> {
+  const m = new Map<string, { ai: AIAirline; r: AIRoute }[]>()
+  for (const ai of s.ai) {
+    for (const r of ai.routes) {
+      const k = pairKey(ai.hub, r.to)
+      let l = m.get(k)
+      if (!l) m.set(k, (l = []))
+      l.push({ ai, r })
+    }
+  }
+  return m
+}
+
+const aiWeight = (ai: AIAirline, r: AIRoute) => ai.strength * Math.min(1.2, 0.4 + 0.6 * Math.log10(1 + r.weekly)) * Math.pow(1 / r.fare, 1.3)
+
+/** Weekly: passengers, revenue and costs for every computer airline route. Computer airlines also fight each other. */
+function weeklyEconomics(s: GameState) {
+  const idx = pairIndex(s)
+  const player = new Map<string, Route>()
+  for (const r of s.routes) player.set(pairKey(r.from, r.to), r)
+  for (const [k, list] of idx) {
+    const first = list[0]
+    const { d, km } = pairDemand(s, first.ai.hub, first.r.to)
+    const ref = refFare(s, km, 'Y') * 1.12 // average over the classes
+    const pr = player.get(k)
+    const playerShare = pr ? Math.min(0.9, pr.stats.pax / 2 / Math.max(1, d)) : 0
+    const total = list.reduce((v, x) => v + aiWeight(x.ai, x.r), 0)
+    for (const { ai, r } of list) {
+      const def = TIERS[ai.tier]
+      const cap = (def.seats * r.weekly) / 7
+      const paxDir = Math.min(cap * 0.97, (d * (1 - playerShare) * 0.75 * aiWeight(ai, r)) / (0.5 + total))
+      const rev = 2 * paxDir * ref * r.fare
+      const cost = 2 * cap * ref * (ai.lowCost ? COST_RATIO.lowCost : COST_RATIO.normal) * (1.15 - 0.15 * ai.strength)
+      r.pax = 2 * paxDir
+      r.profit += 7 * (rev - cost)
+      ai.cash += 7 * (rev - cost)
+    }
+  }
+  for (const ai of s.ai) ai.cash -= 7 * money(s, TIERS[ai.tier].overhead)
+}
+
+export interface AINews {
+  key: string
+  params: Record<string, string | number>
+  scope: 'world' | 'own'
+}
+
+/** Every day: weekly economics; monthly prices, routes, growth, bankruptcies and new airlines. */
+export function stepAI(s: GameState, rnd: Rnd): AINews[] {
+  const out: AINews[] = []
+  if (s.day % 7 === 3) weeklyEconomics(s)
+  if (s.day % 30 !== 15) return out
+  const myAirports = new Set([...s.bases.map((b) => b.iata), ...s.routes.flatMap((r) => [r.from, r.to])])
+  const player = new Map<string, Route>()
+  for (const r of s.routes) player.set(pairKey(r.from, r.to), r)
+  const homeCountry = airport(s.settings.homeIata).country
+
+  for (const ai of [...s.ai]) {
+    const def = TIERS[ai.tier]
+    ai.monthProfit = ai.routes.reduce((v, r) => v + r.profit, 0) - 30 * money(s, def.overhead)
+    const keep: AIRoute[] = []
+    for (const r of ai.routes) {
+      r.lossMonths = r.profit < 0 ? r.lossMonths + 1 : 0
+      const pr = player.get(pairKey(ai.hub, r.to))
+      const base = ai.lowCost ? 0.8 : 1
+      if (r.profit < 0) {
+        // Losing money: answer a cheaper competitor with lower prices (a price war), else fly less.
+        const myFare = pr ? pr.prices.Y / Math.max(1, refFare(s, pr.distance, 'Y')) : 9
+        if (myFare < r.fare * 0.97 && ai.cash > 0) r.fare = Math.max(base * 0.7, r.fare * 0.92)
+        else r.weekly = Math.max(2, Math.round(r.weekly * 0.85))
+      } else {
+        r.fare = Math.min(base, r.fare * 1.04)
+        r.weekly = Math.round((r.weekly + weeklyFor(s, ai, r.to)) / 2)
+      }
+      if (r.lossMonths >= def.exitMonths && ai.routes.length > 1) {
+        if (pr) out.push({ key: 'news.aiExit', params: { name: ai.name, from: ai.hub, to: r.to }, scope: 'own' })
+        continue
+      }
+      r.profit = 0
+      keep.push(r)
+    }
+    ai.routes = keep
+    // Airlines do not hoard money: what is far above their reserve goes to owners and new aircraft.
+    ai.cash = Math.min(ai.cash, money(s, def.cash * 1.5))
+    // Growth when there is money to spare.
+    if (ai.cash > money(s, def.cash * 0.6) && ai.routes.length < def.maxRoutes && rnd() < 0.5) {
+      const to = addRoute(s, ai, rnd)
+      if (to && (myAirports.has(to) || myAirports.has(ai.hub))) out.push({ key: 'news.aiRoute', params: { name: ai.name, from: ai.hub, to }, scope: 'world' })
+    }
+    // Growing up: a successful airline moves up a size, as long as its country has room for another big one.
+    const next: AITier | null = ai.tier === 'small' ? 'mid' : ai.tier === 'mid' ? 'major' : null
+    if (next && ai.routes.length >= def.maxRoutes * 0.8 && ai.cash > money(s, TIERS[next].cash * 0.5) && airport(ai.hub).size === 'L'
+      && (next !== 'major' || (countIn(s, ai.country, 'major') < (MAJOR_CAP[ai.country] ?? 1) && s.ai.filter((a) => a.tier === 'major').length < MAX_MAJORS))) {
+      ai.tier = next
+      out.push({ key: 'news.aiGrew', params: { name: ai.name, tier: next }, scope: 'world' })
+    }
+    // Bankrupt.
+    if (ai.cash < -money(s, def.credit)) {
+      s.ai = s.ai.filter((x) => x.id !== ai.id)
+      s.codeshares = s.codeshares.filter((c) => c.aiId !== ai.id)
+      for (const al of s.alliances) if (al.leader === ai.id) al.leader = biggestMember(s, al.id)?.id ?? ''
+      const hit = ai.routes.some((r) => player.has(pairKey(ai.hub, r.to)))
+      out.push({ key: hit ? 'news.aiBankruptYou' : 'news.aiBankrupt', params: { name: ai.name, hub: ai.hub }, scope: 'world' })
+    }
+  }
+
+  // New airlines start up when the market has room.
+  if (s.ai.length < AI_TARGET && rnd() < 0.4) {
+    const tier: AITier = rnd() < 0.3 ? 'mid' : 'small'
+    const hub = startupHub(s, rnd, tier)
+    if (hub) {
+      const ai = newAirline(s, rnd, hub, tier, rnd() < 0.5)
+      const n = TIERS[tier].routes[0]
+      for (let k = 0; k < n; k++) addRoute(s, ai, rnd)
+      out.push({ key: ai.country === homeCountry ? 'news.aiStartupHome' : 'news.aiStartup', params: { name: ai.name, hub }, scope: 'world' })
+    }
+  }
+
+  // Unaligned airlines now and then join an alliance led by a computer airline.
+  for (const ai of s.ai) {
+    if (ai.alliance || ai.tier === 'small' || rnd() > 0.02) continue
+    const al = s.alliances.find((a) => a.leader !== 'player' && a.leader && !s.ai.some((m) => m.alliance === a.id && m.country === ai.country) && membersOf(s, a.id).length < 6)
+    if (!al) continue
+    ai.alliance = al.id
+    out.push({ key: 'news.aiJoined', params: { name: ai.name, alliance: al.name }, scope: 'world' })
+  }
+
+  // Members of a player-led alliance may leave when the fee is high.
+  const mine = s.alliances.find((a) => a.leader === 'player')
+  if (mine) {
+    const chance = mine.fee === 'high' ? 0.08 : mine.fee === 'low' ? 0 : 0.015
+    for (const m of membersOf(s, mine.id)) {
+      if (rnd() < chance) {
+        m.alliance = null
+        out.push({ key: 'news.memberLeft', params: { name: m.name, alliance: mine.name }, scope: 'own' })
+      }
+    }
+  }
+  return out
+}
+
+function biggestMember(s: GameState, id: string): AIAirline | undefined {
+  return membersOf(s, id).sort((a, b) => b.routes.length - a.routes.length)[0]
+}
+
+export function membersOf(s: GameState, id: string): AIAirline[] {
+  return s.ai.filter((a) => a.alliance === id)
+}
+
+// ---------- you and the others ----------
 
 export function partnerIds(s: GameState): Set<string> {
   const ids = new Set<string>()
@@ -147,7 +381,6 @@ export function partnerIds(s: GameState): Set<string> {
   return ids
 }
 
-/** Benefit multiplier from the alliance manager agent. */
 export function allianceAgentMult(s: GameState): number {
   const a = s.agents.alliance
   return a ? 1 + 0.25 * a.level : 1
@@ -157,70 +390,117 @@ export function maxCodeshares(s: GameState): number {
   return 2 + (s.agents.alliance?.level ?? 0)
 }
 
-/** Computer airlines that fly this city pair, with their weekly flights. */
-export function rivalsOn(s: GameState, a: string, b: string): { ai: AIAirline; weekly: number }[] {
-  const out: { ai: AIAirline; weekly: number }[] = []
+export interface Rival {
+  ai: AIAirline
+  weekly: number
+  fare: number
+  lossMonths: number
+}
+
+/** Computer airlines that fly this city pair. */
+export function rivalsOn(s: GameState, a: string, b: string): Rival[] {
+  const out: Rival[] = []
   for (const ai of s.ai) {
     if (ai.hub !== a && ai.hub !== b) continue
     const other = ai.hub === a ? b : a
     const r = ai.routes.find((x) => x.to === other)
-    if (r) out.push({ ai, weekly: r.weekly })
+    if (r) out.push({ ai, weekly: r.weekly, fare: r.fare, lossMonths: r.lossMonths })
   }
   return out
 }
 
-/** Share multiplier on a route from computer competition: 1 = nobody else, lower = hard fight. Partners hardly compete. */
+/** Your share multiplier on a route from computer competition: 1 = nobody else. Cheap, frequent, strong rivals hurt most. */
 export function competitionFactor(s: GameState, r: Pick<Route, 'from' | 'to'>, partners = partnerIds(s)): number {
   let p = 0
+  const noCompete = s.alliances.find((a) => a.id === s.playerAlliance?.id)?.rule === 'noCompete'
   for (const x of rivalsOn(s, r.from, r.to)) {
-    const w = x.ai.strength * Math.min(1, x.weekly / 14) * 0.4
-    p += partners.has(x.ai.id) ? w * 0.25 : w
+    const w = x.ai.strength * Math.min(1, x.weekly / 14) * 0.35 * Math.pow(1 / x.fare, 1.3)
+    p += partners.has(x.ai.id) ? w * (noCompete ? 0.1 : 0.25) : w
   }
   return 1 / (1 + p)
 }
 
-/** Extra demand on a route that touches a partner's hub: their passengers connect onto your flights. */
 export function partnerFeed(s: GameState, r: Pick<Route, 'from' | 'to'>, partners = partnerIds(s)): number {
   let f = 1
   for (const ai of s.ai) {
     if (!partners.has(ai.id)) continue
-    if (ai.hub === r.from || ai.hub === r.to) f += 0.12 * allianceAgentMult(s)
+    if (ai.hub === r.from || ai.hub === r.to) f += (ai.tier === 'major' ? 0.12 : ai.tier === 'mid' ? 0.07 : 0.03) * allianceAgentMult(s)
   }
   return f
 }
 
-// ---------- costs and rules ----------
+// ---------- alliances and codeshares: rules and money ----------
 
 export const ALLIANCE_MIN_PLANES = 30
 export const ALLIANCE_MIN_REP = 55
+export const FOUND_MIN_PLANES = 40
+export const FOUND_MIN_REP = 60
 export const CODESHARE_MIN_PLANES = 10
+export const FEE_PER_MEMBER = { low: 500_000, normal: 1_500_000, high: 3_000_000 }
 
 export function allianceJoinCost(s: GameState): number {
-  return money2020(s, 5_000_000)
+  return money(s, 5_000_000)
 }
 
+export function allianceFoundCost(s: GameState): number {
+  return money(s, 10_000_000)
+}
+
+/** What you pay per day as a member (nothing as the leader). */
 export function allianceDailyFee(s: GameState): number {
   if (!s.playerAlliance) return 0
+  if (s.alliances.find((a) => a.id === s.playerAlliance!.id)?.leader === 'player') return 0
   const lvl = s.agents.alliance?.level ?? 0
-  return (money2020(s, 2_000_000) / 365) * (1 - 0.15 * lvl)
+  return (money(s, 2_000_000) / 365) * (1 - 0.15 * lvl)
+}
+
+/** What the members of your own alliance pay you per day. */
+export function allianceDailyIncome(s: GameState): number {
+  const al = s.alliances.find((a) => a.leader === 'player')
+  if (!al) return 0
+  return (membersOf(s, al.id).length * money(s, FEE_PER_MEMBER[al.fee ?? 'normal'])) / 365
 }
 
 export function codeshareCost(s: GameState): number {
-  return money2020(s, 500_000)
+  return money(s, 500_000)
 }
 
 export function homeRival(s: GameState): AIAirline | undefined {
   const home = airport(s.settings.homeIata).country
-  return s.ai.find((a) => a.country === home)
+  return s.ai.find((a) => a.country === home && a.tier === 'major') ?? s.ai.find((a) => a.country === home)
 }
 
-/** Why you cannot join this alliance, or null. delivered = planes in service. */
 export function allianceProblem(s: GameState, id: string, delivered: number): string | null {
   if (s.playerAlliance) return s.playerAlliance.id === id ? 'err.inAlliance' : 'err.otherAlliance'
+  const al = s.alliances.find((a) => a.id === id)
+  if (!al || !al.leader) return 'err.gone'
   if (delivered < ALLIANCE_MIN_PLANES) return 'err.alliancePlanes'
   if (s.reputation < ALLIANCE_MIN_REP) return 'err.allianceRep'
   const rival = homeRival(s)
   if (rival && rival.alliance === id) return 'err.allianceRival'
+  return null
+}
+
+export function foundProblem(s: GameState, delivered: number): string | null {
+  if (s.playerAlliance) return 'err.otherAlliance'
+  if (delivered < FOUND_MIN_PLANES) return 'err.foundPlanes'
+  if (s.reputation < FOUND_MIN_REP) return 'err.foundRep'
+  return null
+}
+
+/** Whether a computer airline accepts your invitation, and why not. */
+export function inviteProblem(s: GameState, aiId: string, delivered: number): string | null {
+  const al = s.alliances.find((a) => a.leader === 'player')
+  const ai = s.ai.find((a) => a.id === aiId)
+  if (!al || !ai) return 'err.gone'
+  if (ai.alliance === al.id) return 'err.alreadyMember'
+  if (ai.alliance) return 'err.inviteOther'
+  if (ai.country === airport(s.settings.homeIata).country) return 'err.inviteHome'
+  if (membersOf(s, al.id).some((m) => m.country === ai.country)) return 'err.inviteCountry'
+  // A big airline only joins a strong leader; a high fee scares everyone off.
+  const score = s.reputation / 100 + Math.min(1, delivered / 150) - (ai.tier === 'major' ? 0.9 : ai.tier === 'mid' ? 0.45 : 0.15)
+    - (al.fee === 'high' ? 0.3 : al.fee === 'low' ? -0.1 : 0)
+  if (score < 0.45) return ai.tier === 'major' ? 'err.inviteTooBig' : 'err.inviteNo'
   return null
 }
 
