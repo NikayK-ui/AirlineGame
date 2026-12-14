@@ -177,3 +177,6 @@ table.product tr.preview td { background: #f8f9fa; }
 .levels { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 8px; margin: 8px 0; }
 .level { display: flex; flex-direction: column; gap: 4px; border: 1px solid var(--line); border-radius: 8px; padding: 8px; }
 .level.on { border-color: var(--good); background: #ebfbee; }
+.chip.bad { color: var(--bad); }
+.dot { display: inline-block; width: 10px; height: 10px; border-radius: 50%; vertical-align: middle; }
+.card.inset.on { border-color: var(--good, #2f9e44); }

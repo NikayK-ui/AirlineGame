@@ -7,10 +7,11 @@ import { Templates } from './Templates'
 import { Agents } from './Agents'
 import { Marketing } from './Marketing'
 import { Cargo } from './Cargo'
+import { Competition } from './Competition'
 import { UiContext, type RangeCircle } from './uiState'
 
-type Tab = 'overview' | 'fleet' | 'templates' | 'routes' | 'market' | 'marketing' | 'cargo' | 'maintenance' | 'airports' | 'agents' | 'news' | 'finance'
-const TABS: Tab[] = ['overview', 'fleet', 'templates', 'routes', 'market', 'marketing', 'cargo', 'maintenance', 'airports', 'agents', 'news', 'finance']
+type Tab = 'overview' | 'fleet' | 'templates' | 'routes' | 'market' | 'marketing' | 'cargo' | 'maintenance' | 'airports' | 'competition' | 'agents' | 'news' | 'finance'
+const TABS: Tab[] = ['overview', 'fleet', 'templates', 'routes', 'market', 'marketing', 'cargo', 'maintenance', 'airports', 'competition', 'agents', 'news', 'finance']
 type Layout = 'map' | 'split' | 'panel'
 
 export function GameScreen() {
@@ -110,6 +111,7 @@ export function GameScreen() {
             {tab === 'cargo' && <Cargo />}
             {tab === 'maintenance' && <Maintenance />}
             {tab === 'airports' && <Airports selected={airportSel} onSelect={setAirportSel} />}
+            {tab === 'competition' && <Competition />}
             {tab === 'agents' && <Agents />}
             {tab === 'news' && <News />}
             {tab === 'finance' && <Finance />}

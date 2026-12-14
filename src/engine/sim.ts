@@ -7,6 +7,7 @@ import {
 } from './economy'
 import { distanceKm } from './geo'
 import { AGENTS, agentSalaryPerDay, contractProblem, effectiveFuelPrice, runFuelAgent, settleContracts, signContract, stepFuelMarket } from './fuel'
+import { ALLIANCE_MIN_PLANES, allianceDailyFee, allianceJoinCost, allianceProblem, codeshareCost, codeshareProblem, competitionFactor, createAI, partnerFeed, partnerIds, stepAI } from './ai'
 import { CARGO_DIVISION_PLANES, cargoDemand, cargoDivisionCost, cargoHandling, cargoShare, conversionInfo, flightCargoKg, isFreighter, refCargoRate, routeCargoRate, sizeOf } from './cargo'
 import { campaignBoost, campaignProblem, loungeBuildCost, loungeDailyCost, loungeLevel, loyaltyDay, loyaltyLaunchCost, loyaltyShareFactor, loyaltyStrength, newCampaign, reputationBoost } from './marketing'
 import { baseProblem, historicActive, routeRightsProblem, runHistoric, skipPastHistoric } from './rules'
@@ -15,7 +16,7 @@ import {
   type AgentKind, type CampaignKind, type LedgerDay, type NewsItem, type Plane, type Route, type Settings, type UpgradeKind,
 } from './types'
 
-export const SAVE_VERSION = 6
+export const SAVE_VERSION = 7
 
 // ---------- helpers ----------
 
@@ -168,12 +169,17 @@ export function newGame(settings: Settings): GameState {
     campaigns: [],
     loyalty: null,
     cargoDivision: null,
+    ai: [],
+    alliances: [],
+    playerAlliance: null,
+    codeshares: [],
     nextId: 1,
     lastTickAt: Date.now(),
     paused: false,
     seed: Math.floor(Math.random() * 2 ** 31),
   }
   skipPastHistoric(s)
+  createAI(s, () => rng(s))
   news(s, 'news.founded', { name: settings.airlineName, iata: settings.homeIata }, 'world')
   return s
 }
@@ -777,6 +783,10 @@ export function simulateDay(s: GameState) {
   }
 
   stepFuelMarket(s, () => rng(s))
+  for (const o of stepAI(s, () => rng(s))) {
+    const mine = new Set([...s.bases.map((b) => b.iata), ...s.routes.flatMap((r) => [r.from, r.to])])
+    if (mine.has(o.to) || mine.has(o.ai.hub)) news(s, 'news.aiRoute', { name: o.ai.name, from: o.ai.hub, to: o.to }, 'world')
+  }
   for (const c of runFuelAgent(s, () => nid(s, 'f'))) {
     news(s, 'news.fuelAgent', { pct: Math.round(c.share * 100), months: Math.round((c.endDay - c.startDay) / 30.4) })
   }
@@ -899,10 +909,13 @@ export function simulateDay(s: GameState) {
   const quality = new Map<string, number>()
   const avgScore = (agg: Agg, c: (typeof CLASSES)[number]) => (agg.seats[c] > 0 ? agg.score[c] / agg.seats[c] : 0)
   const loyal = loyaltyStrength(s)
+  const partners = partnerIds(s)
   for (const r of s.routes) {
     const agg = routeAgg.get(r.id)!
     const q = agg.qn ? agg.quality / agg.qn : 1
     const boost = campaignBoost(s, r)
+    const comp = competitionFactor(s, r, partners)
+    const feed = partnerFeed(s, r, partners)
     quality.set(r.id, q)
     const got = zero()
     const rest = zero()
@@ -910,8 +923,8 @@ export function simulateDay(s: GameState) {
     for (const c of CLASSES) {
       const perDir = agg.seats[c]
       if (perDir <= 0) continue
-      const demand = marketDemand(s, r.from, r.to, r.distance, c)
-      const share = marketShare(s, r.prices[c], refFare(s, r.distance, c), c, q, agg.weekly, avgScore(agg, c)) * loyaltyShareFactor(s, r, c, loyal)
+      const demand = marketDemand(s, r.from, r.to, r.distance, c) * feed
+      const share = marketShare(s, r.prices[c], refFare(s, r.distance, c), c, q, agg.weekly, avgScore(agg, c)) * loyaltyShareFactor(s, r, c, loyal) * comp
       got[c] = Math.min(perDir, demand * share * boost.factor)
       if (boost.by.length) {
         const extra = (Math.min(perDir, demand * share * boost.factor) - Math.min(perDir, demand * share)) * 2
@@ -1090,6 +1103,7 @@ export function simulateDay(s: GameState) {
   L.loyalty = loyaltyToday.cost
   L.pointsSales = loyaltyToday.income
   L.lounges = loungeDailyCost(s)
+  L.alliance = allianceDailyFee(s)
   L.marketing = L.marketing ?? 0
   if (fuelPrice > 0) settleContracts(s, L.fuel / fuelPrice)
   s.cash += ledgerIncome(L) - ledgerCosts(L)
@@ -1102,7 +1116,7 @@ export function simulateDay(s: GameState) {
     const cancelRate = cancelledTotal / flightsTotal
     const service = serviceRepN ? serviceRep / serviceRepN : 0
     const missRate = L.pax ? missedTotal / L.pax : 0
-    const target = Math.max(0, Math.min(100, 25 + 65 * onTimeAll - 200 * cancelRate + 15 * service - 100 * missRate + reputationBoost(s)))
+    const target = Math.max(0, Math.min(100, 25 + 65 * onTimeAll - 200 * cancelRate + 15 * service - 100 * missRate + reputationBoost(s) + (s.playerAlliance ? 4 : 0)))
     s.reputation += (target - s.reputation) * 0.03
   }
 
@@ -1139,7 +1153,7 @@ export function dayFraction(s: GameState, now: number): number {
 export function ledgerCosts(L: LedgerDay): number {
   return (
     L.fuel + L.maintenance + L.crew + L.fees + L.gates + L.service + (L.compensation ?? 0) + (L.agents ?? 0) +
-    (L.marketing ?? 0) + (L.loyalty ?? 0) + (L.lounges ?? 0) + (L.cargoCosts ?? 0) + L.leases + L.overhead + L.interest
+    (L.marketing ?? 0) + (L.loyalty ?? 0) + (L.lounges ?? 0) + (L.cargoCosts ?? 0) + (L.alliance ?? 0) + L.leases + L.overhead + L.interest
   )
 }
 
@@ -1216,14 +1230,20 @@ export function migrate(raw: any): GameState | null {
     raw.historicDone = []
     raw.version = 4
   }
-  if (raw.version === 5) {
-    raw.cargoDivision = null
-    raw.version = 6
-  }
   if (raw.version === 4) {
     raw.campaigns = []
     raw.loyalty = null
     raw.version = 5
+  }
+  if (raw.version === 5) {
+    raw.cargoDivision = null
+    raw.version = 6
+  }
+  if (raw.version === 6) {
+    raw.playerAlliance = null
+    raw.codeshares = []
+    createAI(raw as GameState, () => rng(raw as GameState))
+    raw.version = 7
   }
   return raw.version === SAVE_VERSION ? (raw as GameState) : null
 }
@@ -1306,4 +1326,50 @@ export function setCargoPrice(s: GameState, routeId: string, price: number) {
   const r = s.routes.find((x) => x.id === routeId)
   if (!r) throw new GameError('err.gone')
   r.cargoPrice = Math.max(0.01, price)
+}
+
+// ---------- alliances and codeshares ----------
+
+function bookAlliance(s: GameState, cost: number) {
+  const last = s.ledger[s.ledger.length - 1]
+  if (last) last.alliance = (last.alliance ?? 0) + cost
+}
+
+export function joinAlliance(s: GameState, id: string) {
+  const problem = allianceProblem(s, id, deliveredCount(s))
+  if (problem) throw new GameError(problem, { n: ALLIANCE_MIN_PLANES, rep: 55 })
+  const cost = allianceJoinCost(s)
+  assertCanSpend(s, cost)
+  s.cash -= cost
+  bookAlliance(s, cost)
+  s.playerAlliance = { id, since: s.day }
+  // Codeshares with airlines from other alliances end when you join.
+  const al = s.alliances.find((a) => a.id === id)!
+  s.codeshares = s.codeshares.filter((c) => {
+    const ai = s.ai.find((x) => x.id === c.aiId)
+    return ai && !ai.alliance
+  })
+  news(s, 'news.allianceJoined', { name: s.settings.airlineName, alliance: al.name }, 'world')
+}
+
+export function leaveAlliance(s: GameState) {
+  if (!s.playerAlliance) return
+  const al = s.alliances.find((a) => a.id === s.playerAlliance!.id)
+  s.playerAlliance = null
+  news(s, 'news.allianceLeft', { name: s.settings.airlineName, alliance: al?.name ?? '' }, 'world')
+}
+
+export function signCodeshare(s: GameState, aiId: string) {
+  const problem = codeshareProblem(s, aiId, deliveredCount(s))
+  if (problem) throw new GameError(problem, { n: 10 })
+  const cost = codeshareCost(s)
+  assertCanSpend(s, cost)
+  s.cash -= cost
+  bookAlliance(s, cost)
+  s.codeshares.push({ aiId, since: s.day })
+  news(s, 'news.codeshare', { name: s.ai.find((a) => a.id === aiId)!.name })
+}
+
+export function endCodeshare(s: GameState, aiId: string) {
+  s.codeshares = s.codeshares.filter((c) => c.aiId !== aiId)
 }

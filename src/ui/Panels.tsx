@@ -21,11 +21,12 @@ import { AirportSearch } from './AirportSearch'
 import { useUi } from './uiState'
 import { bellyKg, conversionInfo, flightCargoKg, isFreighter, refCargoRate, routeCargoRate } from '../engine/cargo'
 import { rate, tonnes } from './Cargo'
+import { competitionFactor, rivalsOn } from '../engine/ai'
 
 const pct = (v: number) => Math.round(v * 100) + '%'
 
 function sumLedger(days: LedgerDay[]) {
-  const z = { revenue: 0, fuel: 0, maintenance: 0, crew: 0, fees: 0, gates: 0, service: 0, onboardSales: 0, pointsSales: 0, compensation: 0, agents: 0, marketing: 0, loyalty: 0, lounges: 0, cargoRevenue: 0, cargoCosts: 0, leases: 0, overhead: 0, interest: 0, pax: 0 }
+  const z = { revenue: 0, fuel: 0, maintenance: 0, crew: 0, fees: 0, gates: 0, service: 0, onboardSales: 0, pointsSales: 0, compensation: 0, agents: 0, marketing: 0, loyalty: 0, lounges: 0, cargoRevenue: 0, cargoCosts: 0, alliance: 0, leases: 0, overhead: 0, interest: 0, pax: 0 }
   for (const d of days) for (const k of Object.keys(z) as (keyof typeof z)[]) z[k] += d[k] ?? 0
   const L = { day: 0, ...z }
   const costs = ledgerCosts(L)
@@ -445,6 +446,7 @@ function OpenRoute({ presetTo }: { presetTo?: string }) {
 function RouteCard({ r, open, onToggle }: { r: Route; open: boolean; onToggle: () => void }) {
   const { s, t, money, act } = useRunningGame()
   const [prices, setP] = useState(r.prices)
+  const rivals = rivalsOn(s, r.from, r.to)
   const [cargoP, setCargoP] = useState(Number(routeCargoRate(s, r).toFixed(2)))
   const load = r.stats.seats ? r.stats.pax / r.stats.seats : 0
   const profit = r.stats.revenue - r.stats.cost
@@ -469,6 +471,7 @@ function RouteCard({ r, open, onToggle }: { r: Route; open: boolean; onToggle: (
             {r.stats.service !== undefined && <span>{t('route.service')}: {Math.round(r.stats.service * 100)}</span>}
             {(r.stats.transfer ?? 0) > 0 && <span>{t('route.transfer')}: {Math.round(r.stats.transfer ?? 0)}</span>}
             {(r.stats.missed ?? 0) >= 0.5 && <span className="bad">{t('route.missed')}: {Math.round(r.stats.missed ?? 0)}</span>}
+            {rivals.length > 0 && <span>{t('route.rivals')}: {rivals.map((x) => `${x.ai.name} ${x.weekly}/${t('fleet.wk')}`).join(', ')} ({t('comp.shareLoss', { pct: pct(1 - competitionFactor(s, r)) })})</span>}
             {(r.stats.cargoCap ?? 0) > 0 && <span>{t('route.cargo')}: {tonnes(r.stats.cargo ?? 0)} / {tonnes(r.stats.cargoCap ?? 0)} · {money(r.stats.cargoRevenue ?? 0)}</span>}
           </div>
           <h4>{t('route.planes')}</h4>
@@ -779,7 +782,7 @@ export function Finance() {
   const m = sumLedger(s.ledger.slice(-30))
   const rows: [string, number][] = [
     ['fin.revenue', m.revenue], ['fin.cargoRevenue', m.cargoRevenue], ['fin.onboardSales', m.onboardSales], ['fin.pointsSales', m.pointsSales], ['fin.fuel', -m.fuel], ['fin.maintenance', -m.maintenance], ['fin.crew', -m.crew],
-    ['fin.service', -m.service], ['fin.gates', -m.gates], ['fin.fees', -m.fees], ['fin.compensation', -m.compensation], ['fin.agents', -m.agents], ['fin.marketing', -m.marketing], ['fin.loyalty', -m.loyalty], ['fin.lounges', -m.lounges], ['fin.cargoCosts', -m.cargoCosts], ['fin.leases', -m.leases],
+    ['fin.service', -m.service], ['fin.gates', -m.gates], ['fin.fees', -m.fees], ['fin.compensation', -m.compensation], ['fin.agents', -m.agents], ['fin.marketing', -m.marketing], ['fin.loyalty', -m.loyalty], ['fin.lounges', -m.lounges], ['fin.cargoCosts', -m.cargoCosts], ['fin.alliance', -m.alliance], ['fin.leases', -m.leases],
     ['fin.overhead', -m.overhead], ['fin.interest', -m.interest],
   ]
   return (

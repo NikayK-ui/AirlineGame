@@ -176,6 +176,7 @@ export interface LedgerDay {
   pointsSales?: number
   cargoRevenue?: number
   cargoCosts?: number
+  alliance?: number
   leases: number
   overhead: number
   interest: number
@@ -243,6 +244,10 @@ export interface GameState {
   campaigns: Campaign[]
   loyalty: Loyalty | null
   cargoDivision: { name: string; openedDay: number } | null
+  ai: AIAirline[]
+  alliances: Alliance[]
+  playerAlliance: { id: string; since: number } | null
+  codeshares: { aiId: string; since: number }[]
   nextId: number
   lastTickAt: number // real ms timestamp of last simulated day
   paused: boolean
@@ -266,4 +271,28 @@ export interface Loyalty {
   name: string
   startedDay: number
   members: number
+}
+
+export interface AIRoute {
+  to: string
+  weekly: number
+  since: number
+}
+
+/** A computer airline: few, strong, each with one hub. */
+export interface AIAirline {
+  id: string
+  name: string
+  color: string
+  hub: string
+  country: string
+  strength: number // 0..1, how hard it competes
+  alliance: string | null
+  routes: AIRoute[]
+}
+
+export interface Alliance {
+  id: string
+  name: string
+  color: string
 }

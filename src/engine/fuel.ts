@@ -89,7 +89,7 @@ export const AGENTS: AgentDef[] = [
   { kind: 'fuel', minPlanes: 10, salary: [8_000, 15_000, 25_000], available: true },
   { kind: 'marketing', minPlanes: 20, salary: [10_000, 18_000, 30_000], available: false },
   { kind: 'price', minPlanes: 75, salary: [15_000, 30_000, 50_000], available: false },
-  { kind: 'alliance', minPlanes: 0, salary: [12_000, 22_000, 35_000], available: false },
+  { kind: 'alliance', minPlanes: 10, salary: [12_000, 22_000, 35_000], available: true },
 ]
 
 export function agentSalaryPerDay(s: GameState): number {
