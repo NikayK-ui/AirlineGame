@@ -416,11 +416,13 @@ export function cloneConfig(c: Config): Config {
 }
 
 /** Creates or updates a template. Returns its id. */
-export function saveTemplate(s: GameState, name: string, typeId: string, c: Config, id?: string): string {
+export function saveTemplate(s: GameState, name: string, typeId: string, c: Config, id?: string, turnaround?: number): string {
   validateConfig(s, typeId, c)
   name = name.trim() || 'Sjabloon'
   const existing = id ? s.templates.find((x) => x.id === id) : s.templates.find((x) => x.name === name && x.typeId === typeId)
-  const cfg = { ...cloneConfig(c), templateName: name }
+  const t = aircraft(typeId)
+  const turn = turnaround === undefined ? existing?.turnaround : Math.max(minTurnaround(t), Math.min(180, Math.round(turnaround)))
+  const cfg = { ...cloneConfig(c), templateName: name, turnaround: turn }
   if (existing) {
     Object.assign(existing, cfg, { name })
     return existing.id
@@ -448,6 +450,14 @@ export function applyTemplate(s: GameState, planeId: string, templateId: string)
   const tpl = s.templates.find((x) => x.id === templateId)
   if (!tpl) throw new GameError('err.gone')
   setConfig(s, planeId, { ...tpl, templateName: tpl.name })
+  // The turnaround comes along when the plane's schedule still fits; otherwise the plane keeps its own.
+  if (tpl.turnaround !== undefined) {
+    try {
+      setTurnaround(s, planeId, tpl.turnaround)
+    } catch {
+      /* schedule too full for the shorter or longer turnaround */
+    }
+  }
 }
 
 export function setReg(s: GameState, planeId: string, reg: string) {

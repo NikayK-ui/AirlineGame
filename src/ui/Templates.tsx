@@ -4,7 +4,8 @@ import { AIRCRAFT, aircraft, availableNew } from '../engine/data'
 import {
   CATERING_OPTIONS, IFE_FROM, IFE_OPTIONS, WIFI_FROM, cabinSpace, classService, defaultConfig, ifeInstallCost, wifiInstallCost, yearOf,
 } from '../engine/economy'
-import { applyTemplate, applyTemplateToPlanes, cloneConfig, configCost, deleteTemplate, saveTemplate } from '../engine/sim'
+import { applyTemplate, applyTemplateToPlanes, cloneConfig, configCost, deleteTemplate, minTurnaround, saveTemplate } from '../engine/sim'
+import { standardTurnaround } from '../engine/economy'
 import { CLASSES, type AircraftType, type ClassKey, type ClassProduct, type Config, type Plane } from '../engine/types'
 import { useUi } from './uiState'
 
@@ -264,6 +265,7 @@ function TemplateEditor({ typeId, templateId, onDone }: { typeId: string; templa
   const existing = s.templates.find((x) => x.id === templateId)
   const [c, setC] = useState<Config>(() => (existing ? cloneConfig(existing) : defaultConfig(type)))
   const [name, setName] = useState(existing?.name ?? '')
+  const [turn, setTurn] = useState(existing?.turnaround ?? standardTurnaround(type))
   const planes = s.planes.filter((p) => p.typeId === typeId)
   const [picked, setPicked] = useState<Set<string>>(new Set())
   const toggle = (id: string) => {
@@ -274,7 +276,7 @@ function TemplateEditor({ typeId, templateId, onDone }: { typeId: string; templa
   }
   const save = () => {
     let id = ''
-    const ok = act((g) => { id = saveTemplate(g, name || type.name, typeId, c, templateId) })
+    const ok = act((g) => { id = saveTemplate(g, name || type.name, typeId, c, templateId, turn) })
     if (ok) onDone(id)
     return ok ? id : null
   }
@@ -292,11 +294,18 @@ function TemplateEditor({ typeId, templateId, onDone }: { typeId: string; templa
       </label>
       <p className="muted small">{type.name} · {type.seats} {t('market.seats')}</p>
       <ConfigFields type={type} c={c} onChange={setC} />
+      <h4>{t('fleet.turnaround')}</h4>
+      <div className="row wrap">
+        <input type="range" min={minTurnaround(type)} max={180} step={5} value={turn} onChange={(e) => setTurn(Number(e.target.value))} />
+        <b>{turn} min</b>
+        <span className="muted small">{t('fleet.turnaroundHelp', { std: standardTurnaround(type), min: minTurnaround(type) })}</span>
+      </div>
+      <p className="muted small">{t('tpl.turnHelp')}</p>
       <div className="buttons">
         <button className="primary" onClick={save}>{t('tpl.save')}</button>
         {existing && (
           <>
-            <button onClick={() => { let id = ''; if (act((g) => { id = saveTemplate(g, existing.name + ' (2)', typeId, c) })) onDone(id) }}>{t('tpl.copy')}</button>
+            <button onClick={() => { let id = ''; if (act((g) => { id = saveTemplate(g, existing.name + ' (2)', typeId, c, undefined, turn) })) onDone(id) }}>{t('tpl.copy')}</button>
             <button className="danger" onClick={() => { if (act((g) => deleteTemplate(g, existing.id))) onDone(null) }}>{t('tpl.delete')}</button>
           </>
         )}

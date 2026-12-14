@@ -1,6 +1,7 @@
 import { AIRPORTS, airport } from './data'
 import { marketDemand, money2020, refFare, yearFrac } from './economy'
 import { distanceKm } from './geo'
+import { REAL_AIRLINES, SUCCESSOR, realActive, type RealAirline } from './realAirlines'
 import type { AIAirline, AIRoute, AITier, Alliance, GameState, Route } from './types'
 
 // ---------- the computer airlines ----------
@@ -139,13 +140,14 @@ function countIn(s: GameState, country: string, tier?: AITier) {
   return s.ai.filter((a) => a.country === country && (!tier || a.tier === tier)).length
 }
 
-function newAirline(s: GameState, rnd: Rnd, hub: string, tier: AITier, lowCost: boolean): AIAirline {
+function newAirline(s: GameState, rnd: Rnd, hub: string, tier: AITier, lowCost: boolean, real?: RealAirline): AIAirline {
   const def = TIERS[tier]
   const n = (s.nextAi = (s.nextAi ?? s.ai.length) + 1)
+  if (real) s.aiUsed = [...(s.aiUsed ?? []), real.name]
   const ai: AIAirline = {
     id: 'ai' + n,
-    name: uniqueName(s, tier, lowCost, rnd),
-    color: COLORS[n % COLORS.length],
+    name: real?.name ?? uniqueName(s, tier, lowCost, rnd),
+    color: real?.color ?? COLORS[n % COLORS.length],
     hub,
     country: airport(hub).country,
     tier,
@@ -174,10 +176,54 @@ function startupHub(s: GameState, rnd: Rnd, tier: AITier): string | null {
 }
 
 /** Create the computer airlines for a new world (or an old save). */
+/** Real airlines that fly in this year and have not been in this world yet. */
+function realFree(s: GameState, year: number): RealAirline[] {
+  const used = new Set([...(s.aiUsed ?? []), ...s.ai.map((a) => a.name)])
+  return REAL_AIRLINES.filter((r) => realActive(r, year) && !used.has(r.name) && airport(r.hub))
+}
+
+/** A world with real airlines: the big home airline, a low-cost one, big airlines abroad, then the rest. */
+function createRealAI(s: GameState, rnd: Rnd, homeCountry: string) {
+  const year = Math.floor(yearFrac(s))
+  const own = s.settings.homeIata
+  const take = (r: RealAirline | undefined, tier: AITier = r?.tier ?? 'small') => {
+    if (!r) return
+    // Young airlines have not grown to their later size yet.
+    if (year - r.from < 8) tier = tier === 'major' ? 'mid' : 'small'
+    if (countIn(s, airport(r.hub).country) >= COUNTRY_CAP) return
+    if (tier === 'major' && (countIn(s, airport(r.hub).country, 'major') >= (MAJOR_CAP[airport(r.hub).country] ?? 1) || s.ai.filter((a) => a.tier === 'major').length >= MAX_MAJORS)) tier = 'mid'
+    newAirline(s, rnd, r.hub, tier, !!r.lowCost, r)
+  }
+  const home = realFree(s, year).filter((r) => airport(r.hub).country === homeCountry)
+  take(home.find((r) => r.tier === 'major' && r.hub === own) ?? home.find((r) => r.tier === 'major'))
+  take(realFree(s, year).find((r) => airport(r.hub).country === homeCountry && r.lowCost) ?? realFree(s, year).find((r) => airport(r.hub).country === homeCountry))
+  const shuffled = <T,>(l: T[]) => l.map((x) => ({ x, k: rnd() })).sort((a, b) => a.k - b.k).map((o) => o.x)
+  for (const r of shuffled(realFree(s, year).filter((r) => r.tier === 'major' && airport(r.hub).country !== homeCountry))) {
+    if (s.ai.filter((a) => a.tier === 'major').length >= 12) break
+    take(r)
+  }
+  for (const r of shuffled(realFree(s, year).filter((r) => r.tier !== 'major'))) {
+    if (s.ai.length >= AI_TARGET - 4) break
+    take(r)
+  }
+}
+
 export function createAI(s: GameState, rnd: Rnd) {
   s.ai = []
   s.nextAi = 0
+  s.aiUsed = []
   const homeCountry = airport(s.settings.homeIata).country
+  if (s.settings.realAirlines) {
+    createRealAI(s, rnd, homeCountry)
+    // Too few real airlines in an early year: fill up with made-up small ones.
+    while (s.ai.length < AI_TARGET - 8) {
+      const hub = startupHub(s, rnd, 'small')
+      if (!hub) break
+      newAirline(s, rnd, hub, 'small', rnd() < 0.3)
+    }
+    finishAI(s, rnd, homeCountry)
+    return
+  }
   // 1. Your own country: one big airline, plus one low-cost airline.
   const own = s.settings.homeIata
   const homeHub = (HUB_SET.has(own) ? own : undefined) ?? HUBS.find((i) => airport(i)?.country === homeCountry) ?? AIRPORTS.find((a) => a.country === homeCountry && a.size === 'L')?.iata
@@ -201,6 +247,10 @@ export function createAI(s: GameState, rnd: Rnd) {
     if (!hub) break
     newAirline(s, rnd, hub, tier, rnd() < 0.4)
   }
+  finishAI(s, rnd, homeCountry)
+}
+
+function finishAI(s: GameState, rnd: Rnd, homeCountry: string) {
   // Alliances, each led by one of the big airlines.
   const bigs = s.ai.filter((a) => a.tier === 'major' && a.country !== homeCountry).sort(() => rnd() - 0.5)
   s.alliances = ALLIANCES.map((a, i) => ({ ...a, leader: bigs[i]?.id ?? '' }))
@@ -346,6 +396,40 @@ export function stepAI(s: GameState, rnd: Rnd): AINews[] {
     }
   }
 
+  // Real airlines: they stop in the year they stopped in history, and new ones start in their founding year.
+  if (s.settings.realAirlines) {
+    const year = Math.floor(yearFrac(s))
+    for (const ai of [...s.ai]) {
+      const real = REAL_AIRLINES.find((r) => r.name === ai.name)
+      if (real?.until !== undefined && year > real.until) {
+        const next = REAL_AIRLINES.find((r) => r.name === SUCCESSOR[real.name])
+        if (next && realActive(next, year) && !s.ai.some((x) => x.name === next.name)) {
+          // A merger or a new name: the network carries on under the new airline.
+          out.push({ key: 'news.aiRenamed', params: { name: ai.name, to: next.name }, scope: 'world' })
+          ai.name = next.name
+          ai.color = next.color
+          ai.lowCost = !!next.lowCost
+          s.aiUsed = [...(s.aiUsed ?? []), next.name]
+          continue
+        }
+        s.ai = s.ai.filter((x) => x.id !== ai.id)
+        s.codeshares = s.codeshares.filter((c) => c.aiId !== ai.id)
+        for (const al of s.alliances) if (al.leader === ai.id) al.leader = biggestMember(s, al.id)?.id ?? ''
+        out.push({ key: 'news.aiCeased', params: { name: ai.name, hub: ai.hub }, scope: 'world' })
+      }
+    }
+    for (const r of realFree(s, year)) {
+      if (r.from < year - 1 || rnd() > 0.25) continue // founded this year (or last): starts within a few months
+      if (Object.values(SUCCESSOR).includes(r.name) && !s.ai.length) continue
+      const c = airport(r.hub).country
+      if (countIn(s, c) >= COUNTRY_CAP + 1 || s.ai.length >= AI_TARGET + 8) continue
+      // Airlines that became giants (Emirates, Qatar, Ryanair) start mid-size and can grow from there.
+      const ai = newAirline(s, rnd, r.hub, r.tier === 'major' ? 'mid' : 'small', !!r.lowCost, r)
+      for (let k = 0; k < TIERS.small.routes[1]; k++) addRoute(s, ai, rnd)
+      out.push({ key: c === homeCountry ? 'news.aiStartupHome' : 'news.aiStartup', params: { name: ai.name, hub: r.hub }, scope: 'world' })
+    }
+  }
+
   // New airlines start up when the market has room. A big player at home attracts new local competition.
   const homeAirlines = s.ai.filter((a) => a.country === homeCountry).length
   if (myFleet > 60 && homeAirlines < COUNTRY_CAP && rnd() < 0.05) {
@@ -359,9 +443,13 @@ export function stepAI(s: GameState, rnd: Rnd): AINews[] {
   }
   if (s.ai.length < AI_TARGET && rnd() < 0.4) {
     const tier: AITier = rnd() < 0.3 ? 'mid' : 'small'
-    const hub = startupHub(s, rnd, tier)
+    const real = s.settings.realAirlines
+      ? realFree(s, Math.floor(yearFrac(s))).filter((r) => r.tier !== 'major' && countIn(s, airport(r.hub).country) < COUNTRY_CAP && !s.ai.some((x) => x.hub === r.hub && x.tier === 'major' && r.tier === 'major'))
+      : []
+    const pick = real.length ? real[Math.floor(rnd() * real.length)] : undefined
+    const hub = pick?.hub ?? startupHub(s, rnd, tier)
     if (hub) {
-      const ai = newAirline(s, rnd, hub, tier, rnd() < 0.5)
+      const ai = newAirline(s, rnd, hub, tier, pick ? !!pick.lowCost : rnd() < 0.5, pick)
       const n = TIERS[tier].routes[0]
       for (let k = 0; k < n; k++) addRoute(s, ai, rnd)
       out.push({ key: ai.country === homeCountry ? 'news.aiStartupHome' : 'news.aiStartup', params: { name: ai.name, hub }, scope: 'world' })

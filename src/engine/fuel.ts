@@ -82,12 +82,18 @@ export interface AgentDef {
   kind: AgentKind
   minPlanes: number
   salary: [number, number, number] // 2020 dollars per month per level
+  perPlane?: [number, number, number] // extra per plane in the fleet per month: a bigger fleet needs a bigger department
   available: boolean // built yet
 }
 
+/** Monthly salary of an agent at a level, in 2020 dollars, for the current fleet. */
+export function agentMonthly(s: GameState, d: AgentDef, level: number): number {
+  return d.salary[level - 1] + (d.perPlane ? d.perPlane[level - 1] * s.planes.length : 0)
+}
+
 export const AGENTS: AgentDef[] = [
-  { kind: 'maintenance', minPlanes: 3, salary: [5_000, 10_000, 18_000], available: true },
-  { kind: 'research', minPlanes: 0, salary: [4_000, 8_000, 14_000], available: true },
+  { kind: 'maintenance', minPlanes: 3, salary: [6_000, 20_000, 50_000], perPlane: [800, 3_000, 9_000], available: true },
+  { kind: 'research', minPlanes: 0, salary: [4_000, 15_000, 40_000], available: true },
   { kind: 'fuel', minPlanes: 10, salary: [8_000, 15_000, 25_000], available: true },
   { kind: 'marketing', minPlanes: 20, salary: [10_000, 18_000, 30_000], available: false },
   { kind: 'price', minPlanes: 75, salary: [15_000, 30_000, 50_000], available: false },
@@ -98,7 +104,7 @@ export function agentSalaryPerDay(s: GameState): number {
   let v = 0
   for (const d of AGENTS) {
     const a = s.agents[d.kind]
-    if (a) v += money2020(s, d.salary[a.level - 1]) / 30
+    if (a) v += money2020(s, agentMonthly(s, d, a.level)) / 30
   }
   return v
 }

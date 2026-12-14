@@ -71,6 +71,7 @@ export interface Template extends Config {
   id: string
   name: string
   typeId: string
+  turnaround?: number // minutes; applied with the template when the schedule allows it
 }
 
 export type PlaneStatus = 'active' | 'delivery' | 'reserve' | 'check' | 'broken' | 'convert'
@@ -200,6 +201,7 @@ export interface Settings {
   trafficRights: TrafficRights
   openSkies: boolean // EU single market, EU-US and other open skies agreements
   historicEvents: boolean // oil crises, 9/11, ash cloud, COVID, ...
+  realAirlines?: boolean // computer airlines are real airlines (KLM, Lufthansa, ...) instead of made-up ones
 }
 
 export type TrafficRights = 'realistic' | 'loose' | 'off'
@@ -260,6 +262,7 @@ export interface GameState {
   lastTickAt: number // real ms timestamp of last simulated day
   paused: boolean
   seed: number
+  aiUsed?: string[] // real airline names that have been in this world (they do not come back)
 }
 
 export type CampaignKind = 'route' | 'opening' | 'region' | 'brand' | 'sponsor'

@@ -135,6 +135,12 @@ function inFilter(p: Plane, f: FleetFilter) {
 export function Fleet({ focus, onFocus }: { focus: string | null; onFocus: (id: string | null) => void }) {
   const { s, t, date } = useRunningGame()
   const [filter, setFilter] = useState<FleetFilter>('all')
+  const [maker, setMaker] = useState('')
+  const [typeId, setTypeId] = useState('')
+  const makers = [...new Set(s.planes.map((p) => aircraft(p.typeId).maker))].sort()
+  const typesOfMaker = [...new Set(s.planes.filter((p) => !maker || aircraft(p.typeId).maker === maker).map((p) => p.typeId))]
+    .map((id) => aircraft(id)).sort((a, b) => a.name.localeCompare(b.name))
+  const byType = (p: Plane) => (!maker || aircraft(p.typeId).maker === maker) && (!typeId || p.typeId === typeId)
   const deliveries = s.planes.filter((p) => p.status === 'delivery').sort((a, b) => a.statusUntil - b.statusUntil)
   const reservesByBase = new Map<string, number>()
   for (const p of s.planes) if (p.status === 'reserve') reservesByBase.set(p.base, (reservesByBase.get(p.base) ?? 0) + 1)
@@ -173,12 +179,22 @@ export function Fleet({ focus, onFocus }: { focus: string | null; onFocus: (id: 
       <div className="seg wrap">
         {(['all', 'active', 'reserve', 'delivery', 'service'] as FleetFilter[]).map((f) => (
           <button key={f} className={filter === f ? 'on' : ''} onClick={() => setFilter(f)}>
-            {t('fleet.filter.' + f)} ({s.planes.filter((p) => inFilter(p, f)).length})
+            {t('fleet.filter.' + f)} ({s.planes.filter((p) => inFilter(p, f) && byType(p)).length})
           </button>
         ))}
       </div>
+      <div className="row wrap">
+        <select value={maker} onChange={(e) => { setMaker(e.target.value); setTypeId('') }}>
+          <option value="">{t('fleet.allMakers')}</option>
+          {makers.map((m) => <option key={m} value={m}>{m} ({s.planes.filter((p) => aircraft(p.typeId).maker === m).length})</option>)}
+        </select>
+        <select value={typeId} onChange={(e) => setTypeId(e.target.value)}>
+          <option value="">{t('fleet.allTypes')}</option>
+          {typesOfMaker.map((a) => <option key={a.id} value={a.id}>{a.name} ({s.planes.filter((p) => p.typeId === a.id).length})</option>)}
+        </select>
+      </div>
       <div className="list">
-        {s.planes.filter((p) => inFilter(p, filter)).map((p) => (
+        {s.planes.filter((p) => inFilter(p, filter) && byType(p)).map((p) => (
           <PlaneCard key={p.id} p={p} open={focus === p.id} onToggle={() => onFocus(focus === p.id ? null : p.id)} />
         ))}
       </div>

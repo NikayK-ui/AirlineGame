@@ -16,6 +16,7 @@ export function NewGame() {
   const [rights, setRights] = useState<TrafficRights>('realistic')
   const [openSkies, setOpenSkies] = useState(true)
   const [historic, setHistoric] = useState(true)
+  const [realAI, setRealAI] = useState(true)
   const ap = airport(home)
   const money = (v: number) => '€' + (v / 1e6).toFixed(1) + (lang === 'nl' ? ' mln' : 'M')
 
@@ -76,13 +77,17 @@ export function NewGame() {
           <input type="checkbox" checked={historic} onChange={(e) => setHistoric(e.target.checked)} /> {t('new.historic')}
         </label>
         <p className="muted small">{t('new.historicHelp')}</p>
+        <label className="check">
+          <input type="checkbox" checked={realAI} onChange={(e) => setRealAI(e.target.checked)} /> {t('new.realAI')}
+        </label>
+        <p className="muted small">{t('new.realAIHelp')}</p>
         <p>
           {t('new.cash')}: <b>{money(startCash(startYear, difficulty))}</b>
         </p>
         <button
           className="primary big"
           disabled={!name.trim() || startYear < 1937 || startYear > 2025 || endYear <= startYear}
-          onClick={() => start({ airlineName: name.trim(), homeIata: home, startYear, endYear, difficulty, minutesPerDay: minutes, trafficRights: rights, openSkies, historicEvents: historic })}
+          onClick={() => start({ airlineName: name.trim(), homeIata: home, startYear, endYear, difficulty, minutesPerDay: minutes, trafficRights: rights, openSkies, historicEvents: historic, realAirlines: realAI })}
         >
           {t('new.start')}
         </button>

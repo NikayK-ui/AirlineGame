@@ -718,6 +718,14 @@ const nl: Dict = {
   'event.start.volcano': 'Vulkaanuitbarsting bij {region}: aswolk, luchtruim grotendeels dicht.',
   'event.end.volcano': 'De aswolk bij {region} is verdwenen.',
   'map.ev.volcano': 'Vulkaanas',
+  'fleet.allMakers': 'Alle fabrikanten',
+  'fleet.allTypes': 'Alle types',
+  'tpl.turnHelp': 'De omdraaitijd gaat mee als je het sjabloon toepast. Past die niet in het schema van een toestel, dan houdt dat toestel zijn eigen omdraaitijd.',
+  'agent.perPlane': '(groeit met {p} per toestel)',
+  'new.realAI': 'Echte luchtvaartmaatschappijen als concurrenten',
+  'new.realAIHelp': 'KLM, Lufthansa, Pan Am, Ryanair en ruim 120 andere, elk vanaf het jaar dat ze echt begonnen. Maatschappijen die in het echt stopten (zoals Pan Am in 1991), stoppen ook in het spel. Uit: verzonnen namen.',
+  'news.aiCeased': '{name} ({hub}) houdt op te bestaan.',
+  'news.aiRenamed': '{name} gaat verder als {to}.',
 }
 
 const en: Dict = {
@@ -1433,6 +1441,14 @@ const en: Dict = {
   'event.start.volcano': 'Eruption near {region}: ash cloud, airspace mostly closed.',
   'event.end.volcano': 'The ash cloud near {region} has gone.',
   'map.ev.volcano': 'Volcanic ash',
+  'fleet.allMakers': 'All manufacturers',
+  'fleet.allTypes': 'All types',
+  'tpl.turnHelp': "The turnaround comes along when you apply the template. If it does not fit a plane's schedule, that plane keeps its own turnaround.",
+  'agent.perPlane': '(grows by {p} per plane)',
+  'new.realAI': 'Real airlines as competitors',
+  'new.realAIHelp': 'KLM, Lufthansa, Pan Am, Ryanair and over 120 more, each from the year they really started. Airlines that stopped in real life (like Pan Am in 1991) stop in the game too. Off: made-up names.',
+  'news.aiCeased': '{name} ({hub}) has ceased operations.',
+  'news.aiRenamed': '{name} carries on as {to}.',
 }
 
 const DICTS: Record<Lang, Dict> = { nl, en }

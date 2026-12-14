@@ -3,7 +3,7 @@ import { useRunningGame } from '../game'
 import { ResearchPanel } from './Research'
 import { setMaintThreshold } from '../engine/sim'
 import { money2020 } from '../engine/economy'
-import { AGENTS, CONTRACT_MONTHS, contractPrice, hedgedShare, marketFuelPrice } from '../engine/fuel'
+import { AGENTS, agentMonthly, CONTRACT_MONTHS, contractPrice, hedgedShare, marketFuelPrice } from '../engine/fuel'
 import { buyFuelContract, deliveredCount, fireAgent, hireAgent } from '../engine/sim'
 
 const pct = (v: number) => Math.round(v * 100) + '%'
@@ -36,7 +36,7 @@ export function Agents() {
                   {([1, 2, 3] as const).map((lvl) => (
                     <div key={lvl} className={'level' + (cur?.level === lvl ? ' on' : '')}>
                       <b>{t('agent.level', { n: lvl })}</b>
-                      <span className="muted small">{t('agent.salary', { p: money(money2020(s, d.salary[lvl - 1])) })}</span>
+                      <span className="muted small">{t('agent.salary', { p: money(money2020(s, agentMonthly(s, d, lvl))) + (d.perPlane ? ' ' + t('agent.perPlane', { p: money(money2020(s, d.perPlane[lvl - 1])) }) : '') })}</span>
                       <span className="small">{t('agent.lvl.' + d.kind + '.' + lvl)}</span>
                       {cur?.level === lvl ? (
                         <span className="small good">{t('agent.current')}</span>
