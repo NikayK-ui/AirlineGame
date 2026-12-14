@@ -37,16 +37,27 @@ export interface Assignment {
   weekly: number // round trips per week
 }
 
-export type Ife = 'none' | 'overhead' | 'seatback' | 'streaming'
-export type Catering = 'none' | 'snack' | 'meal' | 'premium'
+export type Ife = 'none' | 'audio' | 'overhead' | 'seatback' | 'seatbackHd' | 'streaming'
+export type Catering = 'none' | 'water' | 'drinks' | 'snack' | 'sandwich' | 'hotMeal' | 'multiCourse' | 'chef'
+
+/** What one cabin class gets on board. "Free" means included in the ticket, otherwise passengers buy it. */
+export interface ClassProduct {
+  catering: Catering
+  cateringFree: boolean
+  ifeFree: boolean
+  wifiFree: boolean
+  newspapers: boolean
+  amenityKit: boolean
+}
 
 /** Cabin layout plus on-board product. Used by planes and by templates. */
 export interface Config {
   cabin: Cabin
-  ife: Ife
-  catering: Catering
-  newspapers: boolean
+  ife: Ife // installed system, the same for the whole plane
   wifi: boolean
+  dutyFree: boolean // buy-on-board shop (watches, perfume, ...)
+  product: Record<ClassKey, ClassProduct>
+  templateName?: string
 }
 
 export interface Template extends Config {
@@ -92,6 +103,8 @@ export interface RouteStats {
   onTime: number // 0..1
   cancelled: number
   service?: number // on-board product score
+  transfer?: number // connecting passengers per day, both directions
+  missed?: number // passengers who missed a connection
 }
 
 export interface Base {
@@ -100,10 +113,11 @@ export interface Base {
   runwayBonus: number // meters added by upgrades
   extraRunways: number
   terminal: boolean
+  hub: boolean
   upgrade: null | { kind: UpgradeKind; readyDay: number }
 }
 
-export type UpgradeKind = 'runway' | 'extraRunway' | 'terminal'
+export type UpgradeKind = 'runway' | 'extraRunway' | 'terminal' | 'hub'
 
 export interface UsedOffer {
   id: string
@@ -140,6 +154,8 @@ export interface LedgerDay {
   fees: number
   gates: number
   service: number
+  onboardSales: number
+  compensation?: number
   leases: number
   overhead: number
   interest: number

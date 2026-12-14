@@ -1,0 +1,156 @@
+import { useEffect, useRef, useState } from 'react'
+import type { AircraftType } from '../engine/types'
+import { useRunningGame } from '../game'
+import { AircraftArt } from './AircraftArt'
+
+/**
+ * Real photo of an aircraft type, loaded in the player's browser from Wikipedia/Wikimedia Commons.
+ * Only files hosted on Commons (freely licensed) are used, always with the author and licence shown.
+ * Falls back to the drawn side view when nothing suitable is found or the network is unavailable.
+ */
+
+interface Photo {
+  url: string
+  page: string // Commons file page
+  author: string
+  license: string
+}
+
+const CACHE_KEY = 'airline-game-photos-v1'
+const cache: Record<string, Photo | null> = (() => {
+  try {
+    return JSON.parse(localStorage.getItem(CACHE_KEY) ?? '{}')
+  } catch {
+    return {}
+  }
+})()
+const pending = new Map<string, Promise<Photo | null>>()
+
+function saveCache() {
+  try {
+    localStorage.setItem(CACHE_KEY, JSON.stringify(cache))
+  } catch {
+    // storage full: photos are simply fetched again next time
+  }
+}
+
+/** Search terms per type; most names work as they are. */
+function searchTerm(t: AircraftType): string {
+  const name = t.name.replace(/\s*\(.*\)\s*/g, ' ').trim()
+  return name.toLowerCase().includes(t.maker.toLowerCase()) ? name : t.maker + ' ' + name
+}
+
+function stripHtml(html: string): string {
+  const d = document.createElement('div')
+  d.innerHTML = html
+  return (d.textContent ?? '').replace(/\s+/g, ' ').trim()
+}
+
+// A few requests at a time, so a long market list does not flood Wikipedia.
+let running = 0
+const queue: (() => void)[] = []
+async function limited<T>(fn: () => Promise<T>): Promise<T> {
+  if (running >= 3) await new Promise<void>((r) => queue.push(r))
+  running++
+  try {
+    return await fn()
+  } finally {
+    running--
+    queue.shift()?.()
+  }
+}
+
+async function fetchJson(url: string) {
+  const r = await fetch(url)
+  if (!r.ok) throw new Error(String(r.status))
+  return r.json()
+}
+
+async function lookup(t: AircraftType): Promise<Photo | null> {
+  const q = encodeURIComponent(searchTerm(t))
+  const wiki = await fetchJson(
+    `https://en.wikipedia.org/w/api.php?action=query&format=json&origin=*&generator=search&gsrnamespace=0&gsrlimit=3&gsrsearch=${q}&prop=pageimages&piprop=name`,
+  )
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  const pages: any[] = Object.values(wiki?.query?.pages ?? {}).sort((a: any, b: any) => a.index - b.index)
+  for (const p of pages) {
+    if (!p.pageimage || /\.svg$/i.test(p.pageimage)) continue
+    const file = encodeURIComponent('File:' + p.pageimage)
+    const info = await fetchJson(
+      `https://commons.wikimedia.org/w/api.php?action=query&format=json&origin=*&titles=${file}&prop=imageinfo&iiprop=url|extmetadata&iiurlwidth=640`,
+    )
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    const page: any = Object.values(info?.query?.pages ?? {})[0]
+    const ii = page?.imageinfo?.[0]
+    if (!ii || page.missing !== undefined) continue // not on Commons, so not freely licensed
+    const meta = ii.extmetadata ?? {}
+    return {
+      url: ii.thumburl ?? ii.url,
+      page: ii.descriptionurl,
+      author: stripHtml(meta.Artist?.value ?? '') || 'Wikimedia Commons',
+      license: meta.LicenseShortName?.value ?? '',
+    }
+  }
+  return null
+}
+
+function getPhoto(t: AircraftType): Promise<Photo | null> {
+  if (t.id in cache) return Promise.resolve(cache[t.id])
+  let p = pending.get(t.id)
+  if (!p) {
+    p = limited(() => lookup(t))
+      .then((photo) => {
+        cache[t.id] = photo
+        saveCache()
+        return photo
+      })
+      .catch(() => null) // offline or blocked: try again next session
+    pending.set(t.id, p)
+  }
+  return p
+}
+
+export function AircraftPhoto({ type, width = 220 }: { type: AircraftType; width?: number }) {
+  const { t } = useRunningGame()
+  const [photo, setPhoto] = useState<Photo | null | undefined>(cache[type.id])
+  const [broken, setBroken] = useState(false)
+  const ref = useRef<HTMLDivElement>(null)
+
+  useEffect(() => {
+    setPhoto(cache[type.id])
+    setBroken(false)
+    if (type.id in cache) return
+    const el = ref.current
+    if (!el) return
+    let alive = true
+    const io = new IntersectionObserver((entries) => {
+      if (!entries.some((e) => e.isIntersecting)) return
+      io.disconnect()
+      getPhoto(type).then((p) => alive && setPhoto(p))
+    })
+    io.observe(el)
+    return () => {
+      alive = false
+      io.disconnect()
+    }
+  }, [type])
+
+  if (photo && !broken) {
+    return (
+      <figure className="photo" style={{ width }}>
+        <img src={photo.url} alt={type.name} loading="lazy" onError={() => setBroken(true)} />
+        <figcaption>
+          <a href={photo.page} target="_blank" rel="noreferrer">
+            {t('market.photoBy', { who: photo.author })}
+            {photo.license ? ' · ' + photo.license : ''}
+          </a>
+        </figcaption>
+      </figure>
+    )
+  }
+  return (
+    <div ref={ref} style={{ width }}>
+      <AircraftArt type={type} width={width} />
+    </div>
+  )
+}

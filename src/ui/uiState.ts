@@ -9,9 +9,10 @@ export interface RangeCircle {
 export interface UiState {
   range: RangeCircle | null
   setRange: (r: RangeCircle | null) => void
+  openTemplate: (typeId: string, templateId?: string) => void
 }
 
-export const UiContext = createContext<UiState>({ range: null, setRange: () => {} })
+export const UiContext = createContext<UiState>({ range: null, setRange: () => {}, openTemplate: () => {} })
 
 export function useUi() {
   return useContext(UiContext)

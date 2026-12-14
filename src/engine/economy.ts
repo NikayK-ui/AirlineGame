@@ -1,5 +1,5 @@
 import { airport } from './data'
-import type { AircraftType, Airport, Cabin, Catering, ClassKey, Config, GameState, Ife } from './types'
+import { CLASSES, type AircraftType, type Airport, type Cabin, type Catering, type ClassKey, type ClassProduct, type Config, type GameState, type Ife } from './types'
 
 /** Approximate US consumer price index relative to 2020 (=1). */
 const CPI: [number, number][] = [
@@ -54,53 +54,156 @@ export function defaultCabin(t: AircraftType): Cabin {
   return { Y: t.seats, W: 0, J: 0, F: 0 }
 }
 
+export function defaultClassProduct(): ClassProduct {
+  return { catering: 'none', cateringFree: true, ifeFree: true, wifiFree: true, newspapers: false, amenityKit: false }
+}
+
 export function defaultConfig(t: AircraftType): Config {
-  return { cabin: defaultCabin(t), ife: 'none', catering: 'none', newspapers: false, wifi: false }
+  return {
+    cabin: defaultCabin(t),
+    ife: 'none',
+    wifi: false,
+    dutyFree: false,
+    product: { Y: defaultClassProduct(), W: defaultClassProduct(), J: defaultClassProduct(), F: defaultClassProduct() },
+  }
 }
 
 // ---------- on-board product ----------
 
-export const IFE_FROM: Record<Ife, number> = { none: 0, overhead: 1965, seatback: 1990, streaming: 2012 }
+export const IFE_OPTIONS: Ife[] = ['none', 'audio', 'overhead', 'seatback', 'seatbackHd', 'streaming']
+export const IFE_FROM: Record<Ife, number> = { none: 0, audio: 1960, overhead: 1965, seatback: 1990, seatbackHd: 2005, streaming: 2012 }
+const IFE_SCORE: Record<Ife, number> = { none: 0, audio: 0.08, overhead: 0.15, seatback: 0.32, seatbackHd: 0.4, streaming: 0.28 }
+const IFE_FEE: Record<Ife, number> = { none: 0, audio: 3, overhead: 4, seatback: 6, seatbackHd: 8, streaming: 5 }
 export const WIFI_FROM = 2005
-export const IFE_OPTIONS: Ife[] = ['none', 'overhead', 'seatback', 'streaming']
-export const CATERING_OPTIONS: Catering[] = ['none', 'snack', 'meal', 'premium']
+
+export const CATERING_OPTIONS: Catering[] = ['none', 'water', 'drinks', 'snack', 'sandwich', 'hotMeal', 'multiCourse', 'chef']
+const CATERING_SCORE: Record<Catering, number> = { none: 0, water: 0.03, drinks: 0.08, snack: 0.14, sandwich: 0.2, hotMeal: 0.32, multiCourse: 0.42, chef: 0.5 }
+
+/** Cost of one serving in 2020 dollars. */
+function cateringCost(c: Catering, hours: number): number {
+  switch (c) {
+    case 'water': return 0.3
+    case 'drinks': return 1.5
+    case 'snack': return 3
+    case 'sandwich': return 5
+    case 'hotMeal': return 8 + 2 * hours
+    case 'multiCourse': return 18 + 4 * hours
+    case 'chef': return 35 + 6 * hours
+    default: return 0
+  }
+}
+
+/** Share of passengers that buys something when it is not free. */
+const TAKE_RATE: Record<ClassKey, number> = { Y: 0.35, W: 0.3, J: 0.2, F: 0.15 }
 
 /** One-off installation cost in current-year dollars. */
 export function ifeInstallCost(s: GameState, ife: Ife, seats: number): number {
-  if (ife === 'overhead') return money2020(s, 60_000)
-  if (ife === 'seatback') return money2020(s, 2_500 * seats)
-  if (ife === 'streaming') return money2020(s, 250_000)
-  return 0
+  switch (ife) {
+    case 'audio': return money2020(s, 20_000)
+    case 'overhead': return money2020(s, 60_000)
+    case 'seatback': return money2020(s, 2_500 * seats)
+    case 'seatbackHd': return money2020(s, 4_000 * seats)
+    case 'streaming': return money2020(s, 250_000)
+    default: return 0
+  }
 }
 
 export function wifiInstallCost(s: GameState): number {
   return money2020(s, 300_000)
 }
 
-/** Service cost per passenger per flight in current-year dollars. */
-export function serviceCostPerPax(s: GameState, c: Config, hours: number): number {
-  let v = 0
-  if (c.catering === 'snack') v += 3
-  if (c.catering === 'meal') v += 8 + 2 * hours
-  if (c.catering === 'premium') v += 16 + 4 * hours
-  if (c.newspapers) v += 1
-  if (c.wifi) v += 2
-  if (c.ife !== 'none') v += 0.5 * hours
-  return money2020(s, v)
+export interface ClassService {
+  score: number // 0..1, can be negative when expectations are not met
+  cost: number // per passenger, current-year dollars
+  revenue: number // per passenger from paid items, current-year dollars
 }
 
-/** Quality of the on-board product from 0 (nothing) to about 1, taking flight length into account. */
-export function serviceScore(c: Config, hours: number): number {
-  let v = 0
-  v += { none: 0, overhead: 0.15, seatback: 0.35, streaming: 0.3 }[c.ife]
-  v += { none: 0, snack: 0.15, meal: 0.35, premium: 0.45 }[c.catering]
-  if (c.newspapers) v += 0.05
-  if (c.wifi) v += 0.15
-  // Passengers expect more on long flights.
-  if (hours > 3 && (c.catering === 'none' || c.catering === 'snack')) v -= 0.25
-  if (hours > 6 && c.ife === 'none') v -= 0.2
-  if (hours < 1.5) v = Math.min(v, 0.5)
-  return Math.max(-0.4, Math.min(1, v))
+/** What the on-board product of one class is worth to passengers, and what it costs and earns per passenger. */
+export function classService(s: GameState, c: Config, cls: ClassKey, hours: number): ClassService {
+  const p = c.product[cls]
+  const take = TAKE_RATE[cls]
+  let score = 0
+  let cost = 0
+  let revenue = 0
+  // Food and drink
+  const cc = cateringCost(p.catering, hours)
+  if (p.catering !== 'none') {
+    if (p.cateringFree) {
+      score += CATERING_SCORE[p.catering]
+      cost += cc
+    } else {
+      score += CATERING_SCORE[p.catering] * 0.35
+      cost += cc * take * 1.15 // what is sold plus some waste
+      revenue += cc * 1.8 * take
+    }
+  }
+  // Entertainment
+  if (c.ife !== 'none') {
+    cost += 0.5 * hours
+    if (p.ifeFree) score += IFE_SCORE[c.ife]
+    else {
+      score += IFE_SCORE[c.ife] * 0.4
+      revenue += IFE_FEE[c.ife] * take
+    }
+  }
+  if (c.wifi) {
+    if (p.wifiFree) {
+      score += 0.15
+      cost += 2
+    } else {
+      score += 0.05
+      revenue += 8 * take * 0.5
+    }
+  }
+  if (p.newspapers) {
+    score += 0.04
+    cost += 1
+  }
+  if (p.amenityKit) {
+    score += cls === 'Y' ? 0.03 : 0.07
+    cost += cls === 'Y' ? 3 : 8
+  }
+  // Expectations grow with flight length and class.
+  const freeFood = p.cateringFree ? CATERING_SCORE[p.catering] : CATERING_SCORE[p.catering] * 0.35
+  if (hours > 3 && freeFood < 0.14) score -= 0.2
+  if (hours > 6 && c.ife === 'none') score -= 0.2
+  if ((cls === 'J' || cls === 'F') && hours > 2 && !(p.cateringFree && CATERING_SCORE[p.catering] >= 0.32)) score -= 0.25
+  if (cls === 'F' && !(p.cateringFree && CATERING_SCORE[p.catering] >= 0.42)) score -= 0.2
+  if (hours < 1.5) score = Math.min(score, 0.5)
+  return { score: Math.max(-0.5, Math.min(1, score)), cost: money2020(s, cost), revenue: money2020(s, revenue) }
+}
+
+/** Seat-weighted service score and costs of a whole configuration. */
+export function configService(s: GameState, c: Config, hours: number): ClassService {
+  let seats = 0
+  const out = { score: 0, cost: 0, revenue: 0 }
+  for (const k of CLASSES) {
+    const n = c.cabin[k]
+    if (n <= 0) continue
+    const v = classService(s, c, k, hours)
+    out.score += v.score * n
+    out.cost += v.cost * n
+    out.revenue += v.revenue * n
+    seats += n
+  }
+  if (seats) {
+    out.score /= seats
+    out.cost /= seats
+    out.revenue /= seats
+  }
+  return out
+}
+
+const HOLIDAY = new Set(['ES', 'PT', 'GR', 'TR', 'HR', 'CY', 'MT', 'EG', 'TN', 'MA', 'MX', 'DO', 'CU', 'JM', 'BS', 'BB', 'AW', 'CW', 'TH', 'MV', 'MU', 'SC', 'CV', 'BG', 'ME', 'AL'])
+
+export function isHolidayAirport(a: Airport): boolean {
+  return HOLIDAY.has(a.country)
+}
+
+/** Duty-free margin per passenger: more on holiday flights and longer flights. */
+export function dutyFreePerPax(s: GameState, holiday: boolean, hours: number): number {
+  const sales = (holiday ? 14 : 5) * Math.min(1, hours / 2)
+  return money2020(s, sales * 0.45)
 }
 
 /** Standard turnaround for a type in minutes; bigger aircraft need longer on the ground. */

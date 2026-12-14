@@ -1,8 +1,8 @@
 import { AIRCRAFT, AIRPORTS, aircraft, airport, availableNew } from './data'
 import {
-  DAYS_PER_YEAR, IFE_FROM, WIFI_FROM, blockHours, cabinSpace, commonalityDiscount, defaultConfig, defaultPrices, fuelPricePerKg,
+  CATERING_OPTIONS, DAYS_PER_YEAR, IFE_FROM, IFE_OPTIONS, defaultClassProduct, WIFI_FROM, blockHours, cabinSpace, commonalityDiscount, defaultConfig, defaultPrices, fuelPricePerKg,
   gateFee, ifeInstallCost, inRegion, maintPerHour, marketDemand, marketShare, money2020, newPrice, refFare, revenueMultiplier,
-  runwayOf, serviceCostPerPax, serviceScore, standardTurnaround, startCash, typeBaseMaintPerDay, weeklySlots, wifiInstallCost,
+  runwayOf, classService, dutyFreePerPax, isHolidayAirport, standardTurnaround, startCash, typeBaseMaintPerDay, weeklySlots, wifiInstallCost,
   yearFrac, yearOf,
 } from './economy'
 import { distanceKm } from './geo'
@@ -11,7 +11,7 @@ import {
   type LedgerDay, type NewsItem, type Plane, type Route, type Settings, type UpgradeKind,
 } from './types'
 
-export const SAVE_VERSION = 2
+export const SAVE_VERSION = 3
 
 // ---------- helpers ----------
 
@@ -147,7 +147,7 @@ export function newGame(settings: Settings): GameState {
     reputation: 50,
     planes: [],
     routes: [],
-    bases: [{ iata: settings.homeIata, openedDay: 0, runwayBonus: 0, extraRunways: 0, terminal: false, upgrade: null }],
+    bases: [{ iata: settings.homeIata, openedDay: 0, runwayBonus: 0, extraRunways: 0, terminal: false, hub: false, upgrade: null }],
     usedMarket: [],
     events: [],
     news: [],
@@ -224,19 +224,27 @@ export function deliveryDays(s: GameState, typeId: string): number {
   return last - s.day + DAYS_PER_DELIVERY
 }
 
-function order(s: GameState, typeId: string, base: string, owned: boolean, templateId?: string): Plane {
+/** Small discount for ordering several aircraft of one type at once. */
+export function bulkDiscount(count: number): number {
+  if (count >= 10) return 0.06
+  if (count >= 5) return 0.04
+  if (count >= 2) return 0.02
+  return 0
+}
+
+function order(s: GameState, typeId: string, base: string, owned: boolean, templateId?: string, discount = 0): Plane {
   const t = aircraft(typeId)
   if (!availableNew(t, yearOf(s))) throw new GameError('err.notAvailable')
   const days = deliveryDays(s, typeId)
   let p: Plane
   if (owned) {
-    const price = buyPrice(s, typeId)
+    const price = s.firstPlaneDeal ? buyPrice(s, typeId) : buyPrice(s, typeId) * (1 - discount)
     assertCanSpend(s, price)
     s.cash -= price
     p = makePlane(s, typeId, base, s.day + days, true, price, 0, days)
     if (s.firstPlaneDeal) news(s, 'news.firstDeal')
   } else {
-    const monthly = leaseMonthly(s, typeId)
+    const monthly = leaseMonthly(s, typeId) * (1 - discount)
     assertCanSpend(s, monthly * 2)
     s.cash -= monthly * 2 // deposit
     p = makePlane(s, typeId, base, s.day + days, false, 0, monthly, days)
@@ -246,7 +254,7 @@ function order(s: GameState, typeId: string, base: string, owned: boolean, templ
   const tpl = templateId ? s.templates.find((x) => x.id === templateId && x.typeId === typeId) : undefined
   if (tpl) {
     try {
-      setConfig(s, p.id, tpl)
+      setConfig(s, p.id, { ...tpl, templateName: tpl.name })
     } catch {
       // keep the default layout if the template cannot be paid or is not available yet
     }
@@ -255,12 +263,24 @@ function order(s: GameState, typeId: string, base: string, owned: boolean, templ
   return p
 }
 
-export function buyNew(s: GameState, typeId: string, base: string, templateId?: string) {
-  return order(s, typeId, base, true, templateId)
+/** Total price of ordering `count` new aircraft at once, including the bulk discount. */
+export function orderTotal(s: GameState, typeId: string, count: number): number {
+  const d = bulkDiscount(count)
+  let total = 0
+  for (let i = 0; i < count; i++) total += i === 0 && s.firstPlaneDeal ? buyPrice(s, typeId) : newPrice(aircraft(typeId), yearFrac(s)) * (1 - d)
+  return total
 }
 
-export function leaseNew(s: GameState, typeId: string, base: string, templateId?: string) {
-  return order(s, typeId, base, false, templateId)
+export function buyNew(s: GameState, typeId: string, base: string, templateId?: string, count = 1) {
+  if (orderTotal(s, typeId, count) > s.cash) throw new GameError('err.noCash')
+  const d = bulkDiscount(count)
+  for (let i = 0; i < count; i++) order(s, typeId, base, true, templateId, d)
+}
+
+export function leaseNew(s: GameState, typeId: string, base: string, templateId?: string, count = 1) {
+  const d = bulkDiscount(count)
+  if (leaseMonthly(s, typeId) * (1 - d) * 2 * count > s.cash) throw new GameError('err.noCash')
+  for (let i = 0; i < count; i++) order(s, typeId, base, false, templateId, d)
 }
 
 export function buyUsed(s: GameState, offerId: string, base: string) {
@@ -346,15 +366,43 @@ export function setConfig(s: GameState, planeId: string, c: Config) {
     assertCanSpend(s, cost)
     s.cash -= cost
   }
-  p.config = { cabin: { ...c.cabin }, ife: c.ife, catering: c.catering, newspapers: c.newspapers, wifi: c.wifi }
+  p.config = cloneConfig(c)
 }
 
-export function saveTemplate(s: GameState, name: string, typeId: string, c: Config) {
+export function cloneConfig(c: Config): Config {
+  return {
+    cabin: { ...c.cabin },
+    ife: c.ife,
+    wifi: c.wifi,
+    dutyFree: c.dutyFree,
+    product: { Y: { ...c.product.Y }, W: { ...c.product.W }, J: { ...c.product.J }, F: { ...c.product.F } },
+    templateName: c.templateName,
+  }
+}
+
+/** Creates or updates a template. Returns its id. */
+export function saveTemplate(s: GameState, name: string, typeId: string, c: Config, id?: string): string {
   validateConfig(s, typeId, c)
-  const existing = s.templates.find((x) => x.name === name && x.typeId === typeId)
-  const cfg = { cabin: { ...c.cabin }, ife: c.ife, catering: c.catering, newspapers: c.newspapers, wifi: c.wifi }
-  if (existing) Object.assign(existing, cfg)
-  else s.templates.push({ id: nid(s, 't'), name: name.trim() || 'Sjabloon', typeId, ...cfg })
+  name = name.trim() || 'Sjabloon'
+  const existing = id ? s.templates.find((x) => x.id === id) : s.templates.find((x) => x.name === name && x.typeId === typeId)
+  const cfg = { ...cloneConfig(c), templateName: name }
+  if (existing) {
+    Object.assign(existing, cfg, { name })
+    return existing.id
+  }
+  const tid = nid(s, 't')
+  s.templates.push({ id: tid, name, typeId, ...cfg })
+  return tid
+}
+
+/** Applies a template to several planes; returns how many succeeded. */
+export function applyTemplateToPlanes(s: GameState, templateId: string, planeIds: string[]): number {
+  let n = 0
+  for (const id of planeIds) {
+    applyTemplate(s, id, templateId)
+    n++
+  }
+  return n
 }
 
 export function deleteTemplate(s: GameState, id: string) {
@@ -364,7 +412,7 @@ export function deleteTemplate(s: GameState, id: string) {
 export function applyTemplate(s: GameState, planeId: string, templateId: string) {
   const tpl = s.templates.find((x) => x.id === templateId)
   if (!tpl) throw new GameError('err.gone')
-  setConfig(s, planeId, tpl)
+  setConfig(s, planeId, { ...tpl, templateName: tpl.name })
 }
 
 export function setReg(s: GameState, planeId: string, reg: string) {
@@ -495,18 +543,35 @@ export function openBase(s: GameState, iata: string) {
   const cost = baseCost(s, iata)
   assertCanSpend(s, cost)
   s.cash -= cost
-  s.bases.push({ iata, openedDay: s.day, runwayBonus: 0, extraRunways: 0, terminal: false, upgrade: null })
+  s.bases.push({ iata, openedDay: s.day, runwayBonus: 0, extraRunways: 0, terminal: false, hub: false, upgrade: null })
   news(s, 'news.baseOpened', { iata })
+}
+
+/** Planes you need before you can open a hub. */
+export const HUB_MIN_PLANES = 40
+
+export function deliveredCount(s: GameState): number {
+  return s.planes.filter((p) => p.status !== 'delivery').length
+}
+
+/** A hub costs about ten days of profit, with a minimum. */
+export function hubCost(s: GameState, iata: string): number {
+  const days = s.ledger.slice(-30)
+  const profit = days.length ? days.reduce((v, l) => v + ledgerIncome(l) - ledgerCosts(l), 0) / days.length : 0
+  const min = money2020(s, airport(iata).size === 'L' ? 40e6 : 15e6)
+  return Math.max(min, profit * 10)
 }
 
 export function upgradeCost(s: GameState, kind: UpgradeKind, iata: string): number {
   const big = airport(iata).size === 'L'
+  if (kind === 'hub') return hubCost(s, iata)
   if (kind === 'runway') return money2020(s, big ? 300e6 : 180e6)
   if (kind === 'terminal') return money2020(s, big ? 450e6 : 90e6)
   return money2020(s, big ? 900e6 : 600e6)
 }
 
 export function upgradeDays(kind: UpgradeKind): number {
+  if (kind === 'hub') return 90
   return kind === 'extraRunway' ? 4 * DAYS_PER_YEAR : 2 * DAYS_PER_YEAR
 }
 
@@ -522,6 +587,8 @@ export function startUpgrade(s: GameState, iata: string, kind: UpgradeKind) {
   if (kind === 'runway' && b.runwayBonus >= 1000) throw new GameError('err.maxUpgrade')
   if (kind === 'extraRunway' && b.extraRunways >= 2) throw new GameError('err.maxUpgrade')
   if (kind === 'terminal' && b.terminal) throw new GameError('err.maxUpgrade')
+  if (kind === 'hub' && b.hub) throw new GameError('err.maxUpgrade')
+  if (kind === 'hub' && deliveredCount(s) < HUB_MIN_PLANES) throw new GameError('err.hubPlanes', { n: HUB_MIN_PLANES })
   const cost = upgradeCost(s, kind, iata)
   assertCanSpend(s, cost)
   s.cash -= cost
@@ -645,6 +712,7 @@ export function simulateDay(s: GameState) {
     if (b.upgrade && s.day >= b.upgrade.readyDay) {
       if (b.upgrade.kind === 'runway') b.runwayBonus += 500
       else if (b.upgrade.kind === 'terminal') b.terminal = true
+      else if (b.upgrade.kind === 'hub') b.hub = true
       else b.extraRunways += 1
       news(s, 'news.upgradeDone', { iata: b.iata })
       b.upgrade = null
@@ -677,16 +745,34 @@ export function simulateDay(s: GameState) {
 
   const fuelPrice = fuelPricePerKg(s)
   const revMult = revenueMultiplier(s)
-  const L: LedgerDay = { day: s.day, revenue: 0, fuel: 0, maintenance: 0, crew: 0, fees: 0, gates: 0, service: 0, leases: 0, overhead: 0, interest: 0, pax: 0 }
-  type Agg = { seats: Cabin; weekly: number; quality: number; qn: number; service: number; serviceCost: number; sn: number; delayP: number; cancelled: number; flights: number; cost: number }
+  const L: LedgerDay = { day: s.day, revenue: 0, fuel: 0, maintenance: 0, crew: 0, fees: 0, gates: 0, service: 0, onboardSales: 0, compensation: 0, leases: 0, overhead: 0, interest: 0, pax: 0 }
+  type Agg = {
+    seats: Cabin // per direction per day
+    weekly: number
+    quality: number
+    qn: number
+    score: Cabin // seat-weighted service score per class
+    svcCost: Cabin // seat-weighted service cost per pax per class
+    svcRev: Cabin // seat-weighted paid-item revenue per pax per class
+    dutyFree: number // seats on planes with a shop
+    hours: number
+    delayP: number
+    cancelled: number
+    flights: number
+    cost: number
+  }
+  const zero = (): Cabin => ({ Y: 0, W: 0, J: 0, F: 0 })
   const routeAgg = new Map<string, Agg>()
-  for (const r of s.routes) routeAgg.set(r.id, { seats: { Y: 0, W: 0, J: 0, F: 0 }, weekly: 0, quality: 0, qn: 0, service: 0, serviceCost: 0, sn: 0, delayP: 0, cancelled: 0, flights: 0, cost: 0 })
+  for (const r of s.routes) {
+    routeAgg.set(r.id, { seats: zero(), weekly: 0, quality: 0, qn: 0, score: zero(), svcCost: zero(), svcRev: zero(), dutyFree: 0, hours: 0, delayP: 0, cancelled: 0, flights: 0, cost: 0 })
+  }
 
   let cancelledTotal = 0
   let flightsTotal = 0
   let delayedTotal = 0
   let serviceRep = 0
   let serviceRepN = 0
+  let missedTotal = 0
 
   // Maintenance: a fixed cost per type in the fleet, plus a per-plane cost that drops with fleet commonality.
   const typeCount = countByType(s)
@@ -721,19 +807,24 @@ export function simulateDay(s: GameState) {
       cancelledTotal += flightsToday * (1 - opShare)
       const flown = flightsToday * opShare
       agg.flights += flown
-      for (const c of CLASSES) agg.seats[c] += (a.weekly / 7) * opShare * p.config.cabin[c]
+      const bh = blockHours(t, r.distance)
+      agg.hours = bh
+      for (const c of CLASSES) {
+        const seatsC = (a.weekly / 7) * opShare * p.config.cabin[c]
+        if (seatsC <= 0) continue
+        agg.seats[c] += seatsC
+        const sv = classService(s, p.config, c, bh)
+        agg.score[c] += sv.score * seatsC
+        agg.svcCost[c] += sv.cost * seatsC
+        agg.svcRev[c] += sv.revenue * seatsC
+        serviceRep += sv.score * seatsC
+        serviceRepN += seatsC
+        if (p.config.dutyFree) agg.dutyFree += seatsC
+      }
       agg.weekly += a.weekly * opShare
       const q = (1 - Math.min(0.35, age * 0.012)) * (0.8 + (0.2 * p.condition) / 100)
       agg.quality += q * flown
       agg.qn += flown
-      const bh = blockHours(t, r.distance)
-      const seatsFlown = flown * (p.config.cabin.Y + p.config.cabin.W + p.config.cabin.J + p.config.cabin.F)
-      const sc = serviceScore(p.config, bh)
-      agg.service += sc * seatsFlown
-      agg.serviceCost += serviceCostPerPax(s, p.config, bh) * seatsFlown
-      agg.sn += seatsFlown
-      serviceRep += sc * flown
-      serviceRepN += flown
       const dp = Math.min(0.95, delayChance(s, p) + (storm ? 0.4 : 0))
       agg.delayP += dp * flown
       delayedTotal += dp * flown
@@ -755,49 +846,146 @@ export function simulateDay(s: GameState) {
     }
   }
 
+  // 1. Local passengers: travel only on this route.
+  const carried = new Map<string, Cabin>() // per direction per day
+  const left = new Map<string, Cabin>()
+  const ticketRev = new Map<string, number>()
+  const onTime = new Map<string, number>()
+  const cancelShare = new Map<string, number>()
+  const quality = new Map<string, number>()
+  const avgScore = (agg: Agg, c: (typeof CLASSES)[number]) => (agg.seats[c] > 0 ? agg.score[c] / agg.seats[c] : 0)
   for (const r of s.routes) {
     const agg = routeAgg.get(r.id)!
-    const quality = agg.qn ? agg.quality / agg.qn : 1
-    const service = agg.sn ? agg.service / agg.sn : 0
-    let pax = 0
-    let seats = 0
-    let revenue = 0
+    const q = agg.qn ? agg.quality / agg.qn : 1
+    quality.set(r.id, q)
+    const got = zero()
+    const rest = zero()
+    let rev = 0
     for (const c of CLASSES) {
       const perDir = agg.seats[c]
-      seats += perDir * 2
       if (perDir <= 0) continue
       const demand = marketDemand(s, r.from, r.to, r.distance, c)
-      const share = marketShare(s, r.prices[c], refFare(s, r.distance, c), c, quality, agg.weekly, service)
-      const carried = Math.min(perDir, demand * share) * 2
-      pax += carried
-      revenue += carried * r.prices[c] * revMult
+      const share = marketShare(s, r.prices[c], refFare(s, r.distance, c), c, q, agg.weekly, avgScore(agg, c))
+      got[c] = Math.min(perDir, demand * share)
+      rest[c] = perDir - got[c]
+      rev += got[c] * 2 * r.prices[c] * revMult
     }
+    carried.set(r.id, got)
+    left.set(r.id, rest)
+    ticketRev.set(r.id, rev)
+    onTime.set(r.id, agg.flights ? 1 - agg.delayP / agg.flights : 1)
+    cancelShare.set(r.id, agg.cancelled / Math.max(1e-9, agg.flights + agg.cancelled))
+  }
+
+  // 2. Transfer passengers: only through your hubs, using seats left over on both legs.
+  const transfer = new Map<string, number>()
+  const missed = new Map<string, number>()
+  for (const hub of s.bases.filter((b) => b.hub)) {
+    const legs = s.routes.filter((r) => (r.from === hub.iata || r.to === hub.iata) && routeAgg.get(r.id)!.flights > 0)
+    for (let i = 0; i < legs.length; i++) {
+      for (let j = i + 1; j < legs.length; j++) {
+        const r1 = legs[i]
+        const r2 = legs[j]
+        const A = r1.from === hub.iata ? r1.to : r1.from
+        const B = r2.from === hub.iata ? r2.to : r2.from
+        if (A === B) continue
+        const a = airport(A)
+        const b = airport(B)
+        const dAB = distanceKm(a.lat, a.lon, b.lat, b.lon)
+        if (dAB < 300) continue
+        const detour = (r1.distance + r2.distance) / dAB
+        if (detour > 1.8) continue
+        const hasDirect = s.routes.some((r) => (r.from === A && r.to === B) || (r.from === B && r.to === A))
+        const factor = Math.max(0, 1 - (detour - 1) * 1.1) * (hasDirect ? 0.3 : 0.6)
+        const agg1 = routeAgg.get(r1.id)!
+        const agg2 = routeAgg.get(r2.id)!
+        const l1 = left.get(r1.id)!
+        const l2 = left.get(r2.id)!
+        const q = (quality.get(r1.id)! + quality.get(r2.id)!) / 2
+        let paxConn = 0
+        for (const c of CLASSES) {
+          if (l1[c] <= 0 || l2[c] <= 0) continue
+          const fare = refFare(s, dAB, c) * 0.9 // through fare, a bit cheaper than flying direct
+          const svc = (avgScore(agg1, c) + avgScore(agg2, c)) / 2
+          const share = marketShare(s, fare, refFare(s, dAB, c), c, q * 0.9, Math.min(agg1.weekly, agg2.weekly), svc)
+          const pax = Math.min(marketDemand(s, A, B, dAB, c) * factor * share, l1[c], l2[c])
+          if (pax <= 0) continue
+          l1[c] -= pax
+          l2[c] -= pax
+          carried.get(r1.id)![c] += pax
+          carried.get(r2.id)![c] += pax
+          const rev = pax * 2 * fare * revMult
+          const w1 = r1.distance / (r1.distance + r2.distance)
+          ticketRev.set(r1.id, ticketRev.get(r1.id)! + rev * w1)
+          ticketRev.set(r2.id, ticketRev.get(r2.id)! + rev * (1 - w1))
+          paxConn += pax * 2
+        }
+        if (paxConn <= 0) continue
+        transfer.set(r1.id, (transfer.get(r1.id) ?? 0) + paxConn)
+        transfer.set(r2.id, (transfer.get(r2.id) ?? 0) + paxConn)
+        // A late or cancelled first flight means a missed second flight.
+        const missRate = Math.min(1, (1 - Math.min(onTime.get(r1.id)!, onTime.get(r2.id)!)) * 0.3 + cancelShare.get(r1.id)! + cancelShare.get(r2.id)!)
+        const m = paxConn * missRate
+        missed.set(r1.id, (missed.get(r1.id) ?? 0) + m / 2)
+        missed.set(r2.id, (missed.get(r2.id) ?? 0) + m / 2)
+        missedTotal += m
+      }
+    }
+  }
+
+  // 3. Totals per route: tickets, on-board sales and service, fees.
+  for (const r of s.routes) {
+    const agg = routeAgg.get(r.id)!
+    const got = carried.get(r.id)!
+    let pax = 0
+    let seats = 0
+    let svcCost = 0
+    let svcRev = 0
+    for (const c of CLASSES) {
+      seats += agg.seats[c] * 2
+      const n = got[c] * 2
+      pax += n
+      if (agg.seats[c] > 0) {
+        svcCost += n * (agg.svcCost[c] / agg.seats[c])
+        svcRev += n * (agg.svcRev[c] / agg.seats[c])
+      }
+    }
+    const seatsAll = agg.seats.Y + agg.seats.W + agg.seats.J + agg.seats.F
+    const shopShare = seatsAll ? agg.dutyFree / seatsAll : 0
+    const holiday = isHolidayAirport(airport(r.from)) || isHolidayAirport(airport(r.to))
+    const shop = pax * shopShare * dutyFreePerPax(s, holiday, agg.hours)
     const paxFees = pax * money2020(s, 6)
-    const serviceCost = agg.sn ? (agg.serviceCost / agg.sn) * pax : 0
+    const miss = missed.get(r.id) ?? 0
+    const compensation = agg.cancelled * (seats / Math.max(1, agg.flights + agg.cancelled)) * 0.7 * money2020(s, 120) + miss * money2020(s, 200)
+    const tickets = ticketRev.get(r.id)!
     L.fees += paxFees
-    L.service += serviceCost
-    const onTime = agg.flights ? 1 - agg.delayP / agg.flights : 1
-    const compensation = agg.cancelled * (seats / Math.max(1, agg.flights + agg.cancelled)) * 0.7 * money2020(s, 120)
-    L.fees += compensation
-    r.stats = { pax, seats, revenue, cost: agg.cost + paxFees + compensation + serviceCost, onTime, cancelled: agg.cancelled, service }
-    L.revenue += revenue
+    L.service += svcCost
+    L.compensation = (L.compensation ?? 0) + compensation
+    L.onboardSales += svcRev + shop
+    r.stats = {
+      pax, seats, revenue: tickets + svcRev + shop, cost: agg.cost + paxFees + compensation + svcCost,
+      onTime: onTime.get(r.id)!, cancelled: agg.cancelled, service: seatsAll ? (agg.score.Y + agg.score.W + agg.score.J + agg.score.F) / seatsAll : 0,
+      transfer: transfer.get(r.id) ?? 0, missed: miss,
+    }
+    L.revenue += tickets
     L.pax += pax
   }
 
   const delivered = s.planes.filter((p) => p.status !== 'delivery').length
   const extraBases = s.bases.filter((b) => b.iata !== s.settings.homeIata).length
-  L.overhead = delivered * money2020(s, 900) + extraBases * money2020(s, 3000)
+  L.overhead = delivered * money2020(s, 900) + extraBases * money2020(s, 3000) + s.bases.filter((b) => b.hub).length * money2020(s, 20000)
   L.interest = (s.loan * 0.15) / DAYS_PER_YEAR
-  s.cash += L.revenue - ledgerCosts(L)
+  s.cash += L.revenue + L.onboardSales - ledgerCosts(L)
   s.ledger.push(L)
   if (s.ledger.length > 400) s.ledger.shift()
 
   // reputation
   if (flightsTotal > 0) {
-    const onTime = 1 - delayedTotal / Math.max(1, flightsTotal - cancelledTotal)
+    const onTimeAll = 1 - delayedTotal / Math.max(1, flightsTotal - cancelledTotal)
     const cancelRate = cancelledTotal / flightsTotal
     const service = serviceRepN ? serviceRep / serviceRepN : 0
-    const target = Math.max(0, Math.min(100, 25 + 65 * onTime - 200 * cancelRate + 15 * service))
+    const missRate = L.pax ? missedTotal / L.pax : 0
+    const target = Math.max(0, Math.min(100, 25 + 65 * onTimeAll - 200 * cancelRate + 15 * service - 100 * missRate))
     s.reputation += (target - s.reputation) * 0.03
   }
 
@@ -832,7 +1020,12 @@ export function dayFraction(s: GameState, now: number): number {
 }
 
 export function ledgerCosts(L: LedgerDay): number {
-  return L.fuel + L.maintenance + L.crew + L.fees + L.gates + L.service + L.leases + L.overhead + L.interest
+  return L.fuel + L.maintenance + L.crew + L.fees + L.gates + L.service + (L.compensation ?? 0) + L.leases + L.overhead + L.interest
+}
+
+/** Ticket revenue plus on-board sales. */
+export function ledgerIncome(L: LedgerDay): number {
+  return L.revenue + (L.onboardSales ?? 0)
 }
 
 /** Delivered planes per type. */
@@ -865,6 +1058,31 @@ export function migrate(raw: any): GameState | null {
     raw.regCounter = 0
     raw.templates = []
     raw.version = 2
+  }
+  if (raw.version === 2) {
+    // Round 2: on-board product per class, duty free and hubs.
+    const conv = (c: any) => {
+      const oldCat: Record<string, string> = { snack: 'snack', meal: 'hotMeal', premium: 'multiCourse' }
+      const prod = { ...defaultClassProduct(), catering: oldCat[c.catering] ?? 'none', newspapers: !!c.newspapers }
+      if (!CATERING_OPTIONS.includes(prod.catering as never)) prod.catering = 'none'
+      const ife = IFE_OPTIONS.includes(c.ife) ? c.ife : 'none'
+      return {
+        cabin: c.cabin,
+        ife,
+        wifi: !!c.wifi,
+        dutyFree: false,
+        product: { Y: { ...prod }, W: { ...prod }, J: { ...prod }, F: { ...prod } },
+        templateName: c.templateName,
+      }
+    }
+    for (const p of raw.planes ?? []) p.config = conv(p.config)
+    raw.templates = (raw.templates ?? []).map((t: any) => ({ id: t.id, name: t.name, typeId: t.typeId, ...conv(t), templateName: t.name }))
+    for (const b of raw.bases ?? []) b.hub = false
+    for (const l of raw.ledger ?? []) {
+      l.onboardSales = 0
+      l.compensation = 0
+    }
+    raw.version = 3
   }
   return raw.version === SAVE_VERSION ? (raw as GameState) : null
 }

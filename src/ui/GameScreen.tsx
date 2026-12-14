@@ -3,10 +3,11 @@ import { useRunningGame } from '../game'
 import { setRegPrefix } from '../engine/sim'
 import { MapView } from './MapView'
 import { Airports, Finance, Fleet, Maintenance, Market, News, Overview, Routes } from './Panels'
+import { Templates } from './Templates'
 import { UiContext, type RangeCircle } from './uiState'
 
-type Tab = 'overview' | 'fleet' | 'routes' | 'market' | 'maintenance' | 'airports' | 'news' | 'finance'
-const TABS: Tab[] = ['overview', 'fleet', 'routes', 'market', 'maintenance', 'airports', 'news', 'finance']
+type Tab = 'overview' | 'fleet' | 'templates' | 'routes' | 'market' | 'maintenance' | 'airports' | 'news' | 'finance'
+const TABS: Tab[] = ['overview', 'fleet', 'templates', 'routes', 'market', 'maintenance', 'airports', 'news', 'finance']
 type Layout = 'map' | 'split' | 'panel'
 
 export function GameScreen() {
@@ -19,7 +20,18 @@ export function GameScreen() {
   const [range, setRange] = useState<RangeCircle | null>(null)
   const [layout, setLayout] = useState<Layout>(() => (localStorage.getItem('airline-game-layout') as Layout) || 'split')
   const [prefix, setPrefix] = useState(s.regPrefix)
-  const ui = useMemo(() => ({ range, setRange }), [range])
+  const [tplFocus, setTplFocus] = useState<{ typeId?: string; templateId?: string }>({})
+  const ui = useMemo(
+    () => ({
+      range,
+      setRange,
+      openTemplate: (typeId: string, templateId?: string) => {
+        setTplFocus({ typeId, templateId })
+        setTab('templates')
+      },
+    }),
+    [range],
+  )
   const changeLayout = (l: Layout) => {
     localStorage.setItem('airline-game-layout', l)
     setLayout(l)
@@ -82,13 +94,14 @@ export function GameScreen() {
         <aside className="panel">
           <nav className="tabs">
             {TABS.map((k) => (
-              <button key={k} className={tab === k ? 'on' : ''} onClick={() => { setTab(k); if (k !== 'fleet' && k !== 'routes' && k !== 'market') setRange(null) }}>{t('tab.' + k)}</button>
+              <button key={k} className={tab === k ? 'on' : ''} onClick={() => { setTab(k); if (k === 'templates') setTplFocus({}); if (k !== 'fleet' && k !== 'routes' && k !== 'market') setRange(null) }}>{t('tab.' + k)}</button>
             ))}
           </nav>
           <div className="panel-body">
             {tab === 'overview' && <Overview />}
             {tab === 'fleet' && <Fleet focus={planeSel} onFocus={setPlaneSel} />}
             {tab === 'routes' && <Routes focus={routeSel} onFocus={setRouteSel} />}
+            {tab === 'templates' && <Templates focusType={tplFocus.typeId} focusTemplate={tplFocus.templateId} />}
             {tab === 'market' && <Market />}
             {tab === 'maintenance' && <Maintenance />}
             {tab === 'airports' && <Airports selected={airportSel} onSelect={setAirportSel} />}
