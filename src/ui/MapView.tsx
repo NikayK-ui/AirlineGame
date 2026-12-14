@@ -9,6 +9,7 @@ import { AIRPORTS, airport } from '../engine/data'
 import { greatCircle } from '../engine/geo'
 import { dayFraction } from '../engine/sim'
 import { routeRightsProblem } from '../engine/rules'
+import { partnerIds } from '../engine/ai'
 import type { GameState } from '../engine/types'
 import type { RangeCircle } from './uiState'
 import { useGame } from '../game'
@@ -173,14 +174,16 @@ function eventsGeo(s: GameState, on: boolean) {
   return { type: 'FeatureCollection' as const, features }
 }
 
-/** Routes of the computer airlines, thin and in their own colours. */
-function rivalsGeo(s: GameState, on: boolean) {
+/** Routes of the computer airlines: all of them, your partners, or one chosen airline. */
+function rivalsGeo(s: GameState, all: boolean, allies: boolean, focus: string | null) {
   const features: GeoJSON.Feature[] = []
-  if (on) {
-    for (const ai of s.ai) {
-      for (const r of ai.routes) {
-        features.push({ type: 'Feature', geometry: { type: 'LineString', coordinates: path(ai.hub, r.to) }, properties: { color: ai.color } })
-      }
+  const partners = partnerIds(s)
+  for (const ai of s.ai) {
+    const kind = ai.id === focus ? 'focus' : allies && partners.has(ai.id) ? 'ally' : all && !focus ? 'rival' : null
+    if (!kind) continue
+    const color = kind === 'ally' ? s.alliances.find((a) => a.id === ai.alliance)?.color ?? ai.color : ai.color
+    for (const r of ai.routes) {
+      features.push({ type: 'Feature', geometry: { type: 'LineString', coordinates: path(ai.hub, r.to) }, properties: { color, kind } })
     }
   }
   return { type: 'FeatureCollection' as const, features }
@@ -237,13 +240,16 @@ interface Props {
   selectedRoute: string | null
   onAirport: (iata: string) => void
   onRoute: (id: string) => void
+  focusAirline: string | null
+  onFocusAirline: (id: string | null) => void
 }
 
-export function MapView({ s, tick, range, selectedRoute, onAirport, onRoute }: Props) {
+export function MapView({ s, tick, range, selectedRoute, onAirport, onRoute, focusAirline, onFocusAirline }: Props) {
   const el = useRef<HTMLDivElement>(null)
   const map = useRef<maplibregl.Map | null>(null)
   const { t, date } = useGame()
   const [showRivals, setShowRivals] = useState(() => localStorage.getItem('airline-game-rivals') === '1')
+  const [showAllies, setShowAllies] = useState(() => localStorage.getItem('airline-game-allies') === '1')
   const [showEvents, setShowEvents] = useState(() => localStorage.getItem('airline-game-events') !== '0')
   const evText = (geo: ReturnType<typeof eventsGeo>) => {
     for (const f of geo.features) {
@@ -271,11 +277,11 @@ export function MapView({ s, tick, range, selectedRoute, onAirport, onRoute }: P
       m.addSource('airports', { type: 'geojson', data: airportsGeo(s) })
       m.addSource('planes', { type: 'geojson', data: planesGeo(s) })
       m.addSource('range', { type: 'geojson', data: circleGeo(range) })
-      m.addSource('rivals', { type: 'geojson', data: rivalsGeo(s, showRivals) })
+      m.addSource('rivals', { type: 'geojson', data: rivalsGeo(s, showRivals, showAllies, focusAirline) })
       m.addSource('events', { type: 'geojson', data: evText(eventsGeo(s, showEvents)) })
       m.addLayer({ id: 'events-fill', type: 'fill', source: 'events', filter: ['==', ['geometry-type'], 'Polygon'], paint: { 'fill-color': ['get', 'color'], 'fill-opacity': 0.15 } })
       m.addLayer({ id: 'events-line', type: 'line', source: 'events', filter: ['==', ['geometry-type'], 'Polygon'], paint: { 'line-color': ['get', 'color'], 'line-width': 1.5, 'line-dasharray': [3, 2] } })
-      m.addLayer({ id: 'rivals', type: 'line', source: 'rivals', paint: { 'line-color': ['get', 'color'], 'line-width': 1, 'line-opacity': 0.35 } })
+      m.addLayer({ id: 'rivals', type: 'line', source: 'rivals', paint: { 'line-color': ['get', 'color'], 'line-width': ['match', ['get', 'kind'], 'focus', 2.5, 'ally', 1.5, 1], 'line-opacity': ['match', ['get', 'kind'], 'focus', 0.9, 'ally', 0.6, 0.35] } })
       m.addLayer({ id: 'range-fill', type: 'fill', source: 'range', filter: ['==', ['geometry-type'], 'Polygon'], paint: { 'fill-color': '#f08c00', 'fill-opacity': 0.08 } })
       m.addLayer({ id: 'range-line', type: 'line', source: 'range', filter: ['==', ['geometry-type'], 'LineString'], paint: { 'line-color': '#f08c00', 'line-width': 2, 'line-dasharray': [2, 2] } })
       m.addLayer({
@@ -350,11 +356,12 @@ export function MapView({ s, tick, range, selectedRoute, onAirport, onRoute }: P
     const m = map.current
     localStorage.setItem('airline-game-rivals', showRivals ? '1' : '0')
     localStorage.setItem('airline-game-events', showEvents ? '1' : '0')
+    localStorage.setItem('airline-game-allies', showAllies ? '1' : '0')
     if (!m || !ready.current) return
-    ;(m.getSource('rivals') as GeoJSONSource).setData(rivalsGeo(s, showRivals))
+    ;(m.getSource('rivals') as GeoJSONSource).setData(rivalsGeo(s, showRivals, showAllies, focusAirline))
     ;(m.getSource('events') as GeoJSONSource).setData(evText(eventsGeo(s, showEvents)))
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [showRivals, showEvents, s.day, s.events.length, s.ai.length])
+  }, [showRivals, showAllies, focusAirline, showEvents, s.day, s.events.length, s.ai.length])
 
   useEffect(() => {
     const m = map.current
@@ -366,6 +373,16 @@ export function MapView({ s, tick, range, selectedRoute, onAirport, onRoute }: P
       m.easeTo({ center: [a.lon, a.lat], zoom, duration: 600 })
     }
   }, [range])
+
+  // Fly to the hub of the airline you pick.
+  useEffect(() => {
+    const m = map.current
+    const ai = s.ai.find((a) => a.id === focusAirline)
+    if (!m || !ai) return
+    const h = airport(ai.hub)
+    m.easeTo({ center: [h.lon, h.lat], zoom: 2.2, duration: 800 })
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [focusAirline])
 
   // Resize the map when the layout changes.
   useEffect(() => {
@@ -382,6 +399,11 @@ export function MapView({ s, tick, range, selectedRoute, onAirport, onRoute }: P
         <div className="map-legend-bar" style={{ background: `linear-gradient(90deg, ${FREQ_STOPS.map(([, c]) => c).join(', ')})` }} />
         <div className="map-legend-scale"><span>1</span><span>14</span><span>70+</span></div>
         <label className="map-toggle"><input type="checkbox" checked={showRivals} onChange={(e) => setShowRivals(e.target.checked)} /> {t('map.rivals')}</label>
+        <label className="map-toggle"><input type="checkbox" checked={showAllies} onChange={(e) => setShowAllies(e.target.checked)} /> {t('map.allies')}</label>
+        <select className="map-select" value={focusAirline ?? ''} onChange={(e) => onFocusAirline(e.target.value || null)}>
+          <option value="">{t('map.oneAirline')}</option>
+          {[...s.ai].sort((a, b) => a.name.localeCompare(b.name)).map((a) => <option key={a.id} value={a.id}>{a.name} ({a.hub})</option>)}
+        </select>
         <label className="map-toggle"><input type="checkbox" checked={showEvents} onChange={(e) => setShowEvents(e.target.checked)} /> {t('map.events')}</label>
         {s.settings.trafficRights === 'realistic' && <div className="map-legend-scale"><span>● {t('map.forbidden')}</span></div>}
       </div>

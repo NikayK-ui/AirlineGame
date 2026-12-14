@@ -25,17 +25,20 @@ export function GameScreen() {
   const [range, setRange] = useState<RangeCircle | null>(null)
   const [layout, setLayout] = useState<Layout>(() => (localStorage.getItem('airline-game-layout') as Layout) || 'split')
   const [prefix, setPrefix] = useState(s.regPrefix)
+  const [focusAirline, setFocusAirline] = useState<string | null>(null)
   const [tplFocus, setTplFocus] = useState<{ typeId?: string; templateId?: string }>({})
   const ui = useMemo(
     () => ({
       range,
       setRange,
+      focusAirline,
+      setFocusAirline,
       openTemplate: (typeId: string, templateId?: string) => {
         setTplFocus({ typeId, templateId })
         setTab('templates')
       },
     }),
-    [range],
+    [range, focusAirline],
   )
   const changeLayout = (l: Layout) => {
     localStorage.setItem('airline-game-layout', l)
@@ -93,6 +96,8 @@ export function GameScreen() {
           tick={tick}
           selectedRoute={routeSel}
           range={range}
+          focusAirline={focusAirline}
+          onFocusAirline={setFocusAirline}
           onAirport={(iata) => { setAirportSel(iata); setTab('airports') }}
           onRoute={(id) => { setRouteSel(id); setTab('routes') }}
         />

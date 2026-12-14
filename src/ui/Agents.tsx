@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import { useRunningGame } from '../game'
+import { ResearchPanel } from './Research'
 import { money2020 } from '../engine/economy'
 import { AGENTS, CONTRACT_MONTHS, contractPrice, hedgedShare, marketFuelPrice } from '../engine/fuel'
 import { buyFuelContract, deliveredCount, fireAgent, hireAgent } from '../engine/sim'
@@ -45,6 +46,7 @@ export function Agents() {
                   ))}
                 </div>
                 {cur && <button className="danger" onClick={() => act((g) => fireAgent(g, d.kind))}>{t('agent.fire')}</button>}
+                {d.kind === 'research' && <ResearchPanel />}
               </>
             )}
           </div>

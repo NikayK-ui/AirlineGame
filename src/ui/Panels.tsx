@@ -10,7 +10,7 @@ import {
   HUB_MIN_PLANES, USED_MARKET_FROM_DAY, assign, bulkDiscount, deliveredCount, baseCost, baseOf, buyNew, buyPrice, buyUsed, checkCost, closeRoute,
   companyValue, countByType, delayChance, deliveryDays, effectiveRunway, firstPlaneCap, gateFactor,
   isOver, leaseMonthly, leaseNew, ledgerCosts, ledgerIncome, orderTotal, maxExtraWeekly, minTurnaround, openBase, openRoute, planeAgeYears,
-  convertPlane, planeHoursPerWeek, repayLoan, setCargoPrice, routeProblem, sellPlane, setPrices, setReg, setReserve,
+  convertPlane, staffCount, planeHoursPerWeek, repayLoan, setCargoPrice, routeProblem, sellPlane, setPrices, setReg, setReserve,
   setTurnaround, slotsAt, slotsUsed, startCheck, startUpgrade, upgradeCost,
 } from '../engine/sim'
 import { CLASSES, type AircraftType, type LedgerDay, type Plane, type Route } from '../engine/types'
@@ -21,6 +21,7 @@ import { AirportSearch } from './AirportSearch'
 import { useUi } from './uiState'
 import { bellyKg, conversionInfo, flightCargoKg, isFreighter, refCargoRate, routeCargoRate } from '../engine/cargo'
 import { rate, tonnes } from './Cargo'
+import { DemandBox } from './Research'
 import { competitionFactor, rivalsOn } from '../engine/ai'
 
 const pct = (v: number) => Math.round(v * 100) + '%'
@@ -431,6 +432,7 @@ function OpenRoute({ presetTo }: { presetTo?: string }) {
         </button>
       </div>
       {rights && <div className="alert warn small">{t(rights.key, rights.params)}</div>}
+      {to && from && to !== from && !rights && <DemandBox from={from} to={to} />}
       {fleetTypes.length > 0 && (
         <div className="row wrap small">
           <span className="muted">{t('route.showRange')}:</span>
@@ -480,6 +482,7 @@ function RouteCard({ r, open, onToggle }: { r: Route; open: boolean; onToggle: (
             {rivals.length > 0 && <span>{t('route.rivals')}: {rivals.map((x) => `${x.ai.name} ${x.weekly}/${t('fleet.wk')}`).join(', ')} ({t('comp.shareLoss', { pct: pct(1 - competitionFactor(s, r)) })})</span>}
             {(r.stats.cargoCap ?? 0) > 0 && <span>{t('route.cargo')}: {tonnes(r.stats.cargo ?? 0)} / {tonnes(r.stats.cargoCap ?? 0)} · {money(r.stats.cargoRevenue ?? 0)}</span>}
           </div>
+          <DemandBox from={r.from} to={r.to} />
           <h4>{t('route.planes')}</h4>
           {planes.length === 0 ? (
             <p className="muted small">{t('route.none')}</p>
@@ -798,7 +801,7 @@ export function Finance() {
       <table className="fin">
         <tbody>
           {rows.map(([k, v]) => (
-            <tr key={k}><td>{t(k)}</td><td className={v < 0 ? 'bad' : ''}>{money(v)}</td></tr>
+            <tr key={k}><td>{t(k, { n: staffCount(s).toLocaleString() })}</td><td className={v < 0 ? 'bad' : ''}>{money(v)}</td></tr>
           ))}
           <tr className="total"><td>{t('fin.result')}</td><td className={m.result < 0 ? 'bad' : 'good'}>{money(m.result)}</td></tr>
         </tbody>

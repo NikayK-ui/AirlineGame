@@ -211,7 +211,7 @@ export interface FuelContract {
   byAgent?: boolean
 }
 
-export type AgentKind = 'fuel' | 'marketing' | 'price' | 'alliance'
+export type AgentKind = 'research' | 'fuel' | 'marketing' | 'price' | 'alliance'
 
 export interface Agent {
   level: 1 | 2 | 3
@@ -247,6 +247,7 @@ export interface GameState {
   loyalty: Loyalty | null
   cargoDivision: { name: string; openedDay: number } | null
   ai: AIAirline[]
+  studies: Study[]
   nextAi?: number
   alliances: Alliance[]
   playerAlliance: { id: string; since: number } | null
@@ -312,4 +313,17 @@ export interface Alliance {
   leader: string // 'player' or an AI id
   fee?: 'low' | 'normal' | 'high' // set by a player leader
   rule?: 'free' | 'noCompete' // noCompete: members stay off each other's hub routes
+}
+
+/** A market study of one city pair by the research agent. Numbers are passengers per day per direction. */
+export interface Study {
+  id: string
+  from: string
+  to: string
+  startDay: number
+  readyDay: number
+  level: number
+  result?: Cabin // whole market
+  expect?: Cabin // what you could expect at the normal price
+  error?: number // accuracy, e.g. 0.15 = within about 15%
 }

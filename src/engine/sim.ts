@@ -7,6 +7,7 @@ import {
 } from './economy'
 import { distanceKm } from './geo'
 import { AGENTS, agentSalaryPerDay, contractProblem, effectiveFuelPrice, runFuelAgent, settleContracts, signContract, stepFuelMarket } from './fuel'
+import { newStudy, stepResearch, studyProblem } from './research'
 import { ALLIANCE_MIN_PLANES, FOUND_MIN_PLANES, FOUND_MIN_REP, allianceDailyIncome, allianceFoundCost, foundProblem, homeRival, inviteProblem, membersOf, allianceDailyFee, allianceJoinCost, allianceProblem, codeshareCost, codeshareProblem, competitionFactor, createAI, partnerFeed, partnerIds, stepAI } from './ai'
 import { CARGO_DIVISION_PLANES, cargoDemand, cargoDivisionCost, cargoHandling, cargoShare, conversionInfo, flightCargoKg, isFreighter, refCargoRate, routeCargoRate, sizeOf } from './cargo'
 import { campaignBoost, campaignProblem, loungeBuildCost, loungeDailyCost, loungeLevel, loyaltyDay, loyaltyLaunchCost, loyaltyShareFactor, loyaltyStrength, newCampaign, reputationBoost } from './marketing'
@@ -16,7 +17,7 @@ import {
   type AgentKind, type CampaignKind, type LedgerDay, type NewsItem, type Plane, type Route, type Settings, type UpgradeKind,
 } from './types'
 
-export const SAVE_VERSION = 8
+export const SAVE_VERSION = 9
 export const TAX_RATE = 0.25
 
 // ---------- helpers ----------
@@ -174,6 +175,7 @@ export function newGame(settings: Settings): GameState {
     alliances: [],
     playerAlliance: null,
     codeshares: [],
+    studies: [],
     nextId: 1,
     lastTickAt: Date.now(),
     paused: false,
@@ -791,6 +793,7 @@ export function simulateDay(s: GameState) {
 
   stepFuelMarket(s, () => rng(s))
   for (const n of stepAI(s, () => rng(s))) news(s, n.key, n.params, n.scope)
+  for (const st of stepResearch(s, () => rng(s))) news(s, 'news.studyDone', { from: st.from, to: st.to })
   for (const c of runFuelAgent(s, () => nid(s, 'f'))) {
     news(s, 'news.fuelAgent', { pct: Math.round(c.share * 100), months: Math.round((c.endDay - c.startDay) / 30.4) })
   }
@@ -1098,10 +1101,9 @@ export function simulateDay(s: GameState) {
     L.pax += pax
   }
 
-  const delivered = s.planes.filter((p) => p.status !== 'delivery').length
   const extraBases = s.bases.filter((b) => b.iata !== s.settings.homeIata).length
-  // Overhead per aircraft grows with the size of the company: a big airline needs a big organisation.
-  L.overhead = delivered * money2020(s, 1500) * (1 + delivered / 40) + extraBases * money2020(s, 3000) + s.bases.filter((b) => b.hub).length * money2020(s, 20000)
+  // Organisation: office, sales, IT and ground staff. A bigger airline needs more people per aircraft.
+  L.overhead = staffCount(s) * money2020(s, STAFF_COST_PER_DAY) + extraBases * money2020(s, 3000) + s.bases.filter((b) => b.hub).length * money2020(s, 20000)
   L.interest = (s.loan * 0.15) / DAYS_PER_YEAR
   L.agents = agentSalaryPerDay(s)
   const loyaltyToday = loyaltyDay(s, L.pax, L.revenue)
@@ -1260,6 +1262,10 @@ export function migrate(raw: any): GameState | null {
     raw.codeshares = []
     raw.playerAlliance = had && !allianceProblemIgnoringSize(raw as GameState, had.id) ? had : null
     raw.version = 8
+  }
+  if (raw.version === 8) {
+    raw.studies = []
+    raw.version = 9
   }
   return raw.version === SAVE_VERSION ? (raw as GameState) : null
 }
@@ -1459,4 +1465,23 @@ export function renameAlliance(s: GameState, name: string) {
 /** Leaving your own alliance hands it to the biggest member, or ends it. */
 export function allianceMembers(s: GameState, id: string) {
   return membersOf(s, id)
+}
+
+// ---------- organisation ----------
+
+export const STAFF_COST_PER_DAY = 165 // 2020 dollars per employee
+
+/** Office and ground staff (not crew): grows faster than the fleet, because a big airline needs departments. */
+export function staffCount(s: GameState): number {
+  const n = deliveredCount(s)
+  if (n === 0) return 0
+  return Math.round(5 + 8 * n * (1 + n / 35))
+}
+
+// ---------- market research ----------
+
+export function startStudy(s: GameState, from: string, to: string) {
+  const problem = studyProblem(s, from, to)
+  if (problem) throw new GameError(problem)
+  s.studies.push(newStudy(s, nid(s, 'st'), from, to))
 }

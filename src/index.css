@@ -192,3 +192,4 @@ table.product tr.preview td { background: #f8f9fa; }
 .rank td.num { text-align: right; }
 .map-toggle input { width: auto; margin: 0; flex: none; }
 .map-legend label.map-toggle { display: flex; flex-direction: row; justify-content: flex-start; align-items: center; gap: 6px; text-align: left; }
+.map-select { width: 100%; margin-top: 4px; font-size: 11px; padding: 2px; }
