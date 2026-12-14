@@ -4,10 +4,11 @@ import { setRegPrefix } from '../engine/sim'
 import { MapView } from './MapView'
 import { Airports, Finance, Fleet, Maintenance, Market, News, Overview, Routes } from './Panels'
 import { Templates } from './Templates'
+import { Agents } from './Agents'
 import { UiContext, type RangeCircle } from './uiState'
 
-type Tab = 'overview' | 'fleet' | 'templates' | 'routes' | 'market' | 'maintenance' | 'airports' | 'news' | 'finance'
-const TABS: Tab[] = ['overview', 'fleet', 'templates', 'routes', 'market', 'maintenance', 'airports', 'news', 'finance']
+type Tab = 'overview' | 'fleet' | 'templates' | 'routes' | 'market' | 'maintenance' | 'airports' | 'agents' | 'news' | 'finance'
+const TABS: Tab[] = ['overview', 'fleet', 'templates', 'routes', 'market', 'maintenance', 'airports', 'agents', 'news', 'finance']
 type Layout = 'map' | 'split' | 'panel'
 
 export function GameScreen() {
@@ -105,6 +106,7 @@ export function GameScreen() {
             {tab === 'market' && <Market />}
             {tab === 'maintenance' && <Maintenance />}
             {tab === 'airports' && <Airports selected={airportSel} onSelect={setAirportSel} />}
+            {tab === 'agents' && <Agents />}
             {tab === 'news' && <News />}
             {tab === 'finance' && <Finance />}
           </div>

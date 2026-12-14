@@ -3,6 +3,7 @@ import { useGame } from '../game'
 import { airport } from '../engine/data'
 import { startCash } from '../engine/economy'
 import { AirportSearch } from './AirportSearch'
+import type { TrafficRights } from '../engine/types'
 
 export function NewGame() {
   const { t, start, lang, setLang } = useGame()
@@ -12,6 +13,9 @@ export function NewGame() {
   const [endYear, setEndYear] = useState(2030)
   const [difficulty, setDifficulty] = useState(5)
   const [minutes, setMinutes] = useState(15)
+  const [rights, setRights] = useState<TrafficRights>('realistic')
+  const [openSkies, setOpenSkies] = useState(true)
+  const [historic, setHistoric] = useState(true)
   const ap = airport(home)
   const money = (v: number) => '$' + (v / 1e6).toFixed(1) + (lang === 'nl' ? ' mln' : 'M')
 
@@ -56,13 +60,29 @@ export function NewGame() {
           {t('new.speed')}: <b>{minutes}</b>
           <input type="range" min={5} max={30} value={minutes} onChange={(e) => setMinutes(Number(e.target.value))} />
         </label>
+        <h3>{t('new.world')}</h3>
+        <label>
+          {t('new.rights')}
+          <select value={rights} onChange={(e) => setRights(e.target.value as TrafficRights)}>
+            {(['realistic', 'loose', 'off'] as TrafficRights[]).map((r) => <option key={r} value={r}>{t('new.rights.' + r)}</option>)}
+          </select>
+          <span className="muted small">{t('new.rightsHelp.' + rights)}</span>
+        </label>
+        <label className="inline">
+          <input type="checkbox" checked={openSkies} onChange={(e) => setOpenSkies(e.target.checked)} /> {t('new.openSkies')}
+        </label>
+        <p className="muted small">{t('new.openSkiesHelp')}</p>
+        <label className="inline">
+          <input type="checkbox" checked={historic} onChange={(e) => setHistoric(e.target.checked)} /> {t('new.historic')}
+        </label>
+        <p className="muted small">{t('new.historicHelp')}</p>
         <p>
           {t('new.cash')}: <b>{money(startCash(startYear, difficulty))}</b>
         </p>
         <button
           className="primary big"
           disabled={!name.trim() || startYear < 1937 || startYear > 2025 || endYear <= startYear}
-          onClick={() => start({ airlineName: name.trim(), homeIata: home, startYear, endYear, difficulty, minutesPerDay: minutes })}
+          onClick={() => start({ airlineName: name.trim(), homeIata: home, startYear, endYear, difficulty, minutesPerDay: minutes, trafficRights: rights, openSkies, historicEvents: historic })}
         >
           {t('new.start')}
         </button>

@@ -136,7 +136,7 @@ export interface ActiveEvent {
   factor: number
 }
 
-export type EventKind = 'fuelCrisis' | 'recession' | 'storm' | 'boom' | 'strike'
+export type EventKind = 'fuelCrisis' | 'recession' | 'storm' | 'boom' | 'strike' | 'closure'
 
 export interface NewsItem {
   day: number
@@ -156,6 +156,7 @@ export interface LedgerDay {
   service: number
   onboardSales: number
   compensation?: number
+  agents?: number
   leases: number
   overhead: number
   interest: number
@@ -171,6 +172,28 @@ export interface Settings {
   endYear: number
   difficulty: number // 0..10
   minutesPerDay: number // 5..30
+  trafficRights: TrafficRights
+  openSkies: boolean // EU single market, EU-US and other open skies agreements
+  historicEvents: boolean // oil crises, 9/11, ash cloud, COVID, ...
+}
+
+export type TrafficRights = 'realistic' | 'loose' | 'off'
+
+export interface FuelContract {
+  id: string
+  startDay: number
+  endDay: number
+  share: number // 0..1 of daily fuel use
+  price: number // USD per kg, fixed
+  result: number // money saved (+) or lost (-) so far versus the market price
+  byAgent?: boolean
+}
+
+export type AgentKind = 'fuel' | 'marketing' | 'price' | 'alliance'
+
+export interface Agent {
+  level: 1 | 2 | 3
+  since: number
 }
 
 export interface GameState {
@@ -193,6 +216,11 @@ export interface GameState {
   regPrefix: string
   regCounter: number
   templates: Template[]
+  fuelIndex: number // market fuel price multiplier, wanders around 1
+  fuelHistory: number[] // market price per kg, last 365 days
+  fuelContracts: FuelContract[]
+  agents: Partial<Record<AgentKind, Agent>>
+  historicDone: string[]
   nextId: number
   lastTickAt: number // real ms timestamp of last simulated day
   paused: boolean

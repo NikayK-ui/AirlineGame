@@ -289,7 +289,7 @@ export function marketDemand(s: GameState, fromIata: string, toIata: string, dis
   let d = 0.3 * weight(a, year) * weight(b, year) * distanceFactor(distance) * growth(year)
   d *= season(s.day % DAYS_PER_YEAR, a, b)
   for (const e of s.events) {
-    if (e.kind === 'recession') d *= cls === 'Y' ? e.factor : e.factor * 0.85
+    if (e.kind === 'recession' && (!e.region || inRegion(a, e.region) || inRegion(b, e.region))) d *= cls === 'Y' ? e.factor : e.factor * 0.85
     if (e.kind === 'boom' && e.region) {
       if (inRegion(a, e.region) || inRegion(b, e.region)) d *= e.factor
     }
@@ -321,7 +321,7 @@ export function revenueMultiplier(s: GameState): number {
 }
 
 export function fuelPricePerKg(s: GameState): number {
-  let p = money2020(s, 0.6)
+  let p = money2020(s, 0.6) * (s.fuelIndex ?? 1)
   for (const e of s.events) if (e.kind === 'fuelCrisis') p *= e.factor
   return p
 }

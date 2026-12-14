@@ -5,6 +5,7 @@ import {
   blockHours, commonalityDiscount, gateFee, maintPerHour, newPrice, refFare, standardTurnaround, typeBaseMaintPerDay, yearFrac, yearOf,
 } from '../engine/economy'
 import { distanceKm } from '../engine/geo'
+import { baseProblem, routeRightsProblem } from '../engine/rules'
 import {
   HUB_MIN_PLANES, USED_MARKET_FROM_DAY, assign, bulkDiscount, deliveredCount, baseCost, baseOf, buyNew, buyPrice, buyUsed, checkCost, closeRoute,
   companyValue, countByType, delayChance, deliveryDays, effectiveRunway, firstPlaneCap, gateFactor,
@@ -15,13 +16,14 @@ import {
 import { CLASSES, type AircraftType, type LedgerDay, type Plane, type Route } from '../engine/types'
 import { AircraftPhoto } from './AircraftPhoto'
 import { PlaneProduct } from './Templates'
+import { FuelPanel } from './Agents'
 import { AirportSearch } from './AirportSearch'
 import { useUi } from './uiState'
 
 const pct = (v: number) => Math.round(v * 100) + '%'
 
 function sumLedger(days: LedgerDay[]) {
-  const z = { revenue: 0, fuel: 0, maintenance: 0, crew: 0, fees: 0, gates: 0, service: 0, onboardSales: 0, compensation: 0, leases: 0, overhead: 0, interest: 0, pax: 0 }
+  const z = { revenue: 0, fuel: 0, maintenance: 0, crew: 0, fees: 0, gates: 0, service: 0, onboardSales: 0, compensation: 0, agents: 0, leases: 0, overhead: 0, interest: 0, pax: 0 }
   for (const d of days) for (const k of Object.keys(z) as (keyof typeof z)[]) z[k] += d[k] ?? 0
   const L = { day: 0, ...z }
   const costs = ledgerCosts(L)
@@ -379,6 +381,7 @@ function OpenRoute({ presetTo }: { presetTo?: string }) {
   const [to, setTo] = useState(presetTo ?? '')
   const fleetTypes = [...new Set(s.planes.map((p) => p.typeId))].map(aircraft)
   const dist = to && from && to !== from ? Math.round(distKm(from, to)) : null
+  const rights = to && from && to !== from ? routeRightsProblem(s, from, to) : null
   return (
     <div className="card">
       <h4>{t('route.open')}</h4>
@@ -400,10 +403,11 @@ function OpenRoute({ presetTo }: { presetTo?: string }) {
           </>
         )}
         {dist !== null && <span className="muted">{dist.toLocaleString()} km</span>}
-        <button className="primary" disabled={!to} onClick={() => act((g) => { openRoute(g, from, to); setTo(presetTo ?? '') })}>
+        <button className="primary" disabled={!to || !!rights} onClick={() => act((g) => { openRoute(g, from, to); setTo(presetTo ?? '') })}>
           {t('route.open')}
         </button>
       </div>
+      {rights && <div className="alert warn small">{t(rights.key, rights.params)}</div>}
       {fleetTypes.length > 0 && (
         <div className="row wrap small">
           <span className="muted">{t('route.showRange')}:</span>
@@ -655,6 +659,7 @@ function AirportCard({ iata }: { iata: string }) {
   const { s, t, money, date, act } = useRunningGame()
   const a = airport(iata)
   const b = baseOf(s, iata)
+  const baseRights = b ? null : baseProblem(s, iata)
   return (
     <div className="card">
       <h3>{a.iata} · {a.city}</h3>
@@ -690,7 +695,11 @@ function AirportCard({ iata }: { iata: string }) {
         </>
       ) : (
         <>
-          <button onClick={() => act((g) => openBase(g, iata))}>{t('ap.openBase', { cost: money(baseCost(s, iata)) })}</button>
+          {baseRights ? (
+            <div className="alert warn small">{t(baseRights.key, baseRights.params)}</div>
+          ) : (
+            <button onClick={() => act((g) => openBase(g, iata))}>{t('ap.openBase', { cost: money(baseCost(s, iata)) })}</button>
+          )}
           <OpenRoute key={iata} presetTo={iata} />
         </>
       )}
@@ -728,7 +737,7 @@ export function Finance() {
   const m = sumLedger(s.ledger.slice(-30))
   const rows: [string, number][] = [
     ['fin.revenue', m.revenue], ['fin.onboardSales', m.onboardSales], ['fin.fuel', -m.fuel], ['fin.maintenance', -m.maintenance], ['fin.crew', -m.crew],
-    ['fin.service', -m.service], ['fin.gates', -m.gates], ['fin.fees', -m.fees], ['fin.compensation', -m.compensation], ['fin.leases', -m.leases],
+    ['fin.service', -m.service], ['fin.gates', -m.gates], ['fin.fees', -m.fees], ['fin.compensation', -m.compensation], ['fin.agents', -m.agents], ['fin.leases', -m.leases],
     ['fin.overhead', -m.overhead], ['fin.interest', -m.interest],
   ]
   return (
@@ -743,6 +752,7 @@ export function Finance() {
         </tbody>
       </table>
       <CashChart />
+      <FuelPanel />
       {s.loan > 0 && (
         <div className="card">
           <p>{t('ov.loan')}: <b>{money(s.loan)}</b></p>

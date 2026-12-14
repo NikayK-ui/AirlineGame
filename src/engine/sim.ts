@@ -1,17 +1,19 @@
 import { AIRCRAFT, AIRPORTS, aircraft, airport, availableNew } from './data'
 import {
-  CATERING_OPTIONS, DAYS_PER_YEAR, IFE_FROM, IFE_OPTIONS, defaultClassProduct, WIFI_FROM, blockHours, cabinSpace, commonalityDiscount, defaultConfig, defaultPrices, fuelPricePerKg,
+  CATERING_OPTIONS, DAYS_PER_YEAR, IFE_FROM, IFE_OPTIONS, defaultClassProduct, WIFI_FROM, blockHours, cabinSpace, commonalityDiscount, defaultConfig, defaultPrices,
   gateFee, ifeInstallCost, inRegion, maintPerHour, marketDemand, marketShare, money2020, newPrice, refFare, revenueMultiplier,
   runwayOf, classService, dutyFreePerPax, isHolidayAirport, standardTurnaround, startCash, typeBaseMaintPerDay, weeklySlots, wifiInstallCost,
   yearFrac, yearOf,
 } from './economy'
 import { distanceKm } from './geo'
+import { AGENTS, agentSalaryPerDay, contractProblem, effectiveFuelPrice, runFuelAgent, settleContracts, signContract, stepFuelMarket } from './fuel'
+import { baseProblem, historicActive, routeRightsProblem, runHistoric, skipPastHistoric } from './rules'
 import {
   CLASSES, type ActiveEvent, type AircraftType, type Airport, type Base, type Cabin, type Config, type EventKind, type GameState,
-  type LedgerDay, type NewsItem, type Plane, type Route, type Settings, type UpgradeKind,
+  type AgentKind, type LedgerDay, type NewsItem, type Plane, type Route, type Settings, type UpgradeKind,
 } from './types'
 
-export const SAVE_VERSION = 3
+export const SAVE_VERSION = 4
 
 // ---------- helpers ----------
 
@@ -156,11 +158,17 @@ export function newGame(settings: Settings): GameState {
     regPrefix: defaultRegPrefix(airport(settings.homeIata).country),
     regCounter: 0,
     templates: [],
+    fuelIndex: 1,
+    fuelHistory: [],
+    fuelContracts: [],
+    agents: {},
+    historicDone: [],
     nextId: 1,
     lastTickAt: Date.now(),
     paused: false,
     seed: Math.floor(Math.random() * 2 ** 31),
   }
+  skipPastHistoric(s)
   news(s, 'news.founded', { name: settings.airlineName, iata: settings.homeIata }, 'world')
   return s
 }
@@ -470,6 +478,8 @@ export function checkCost(s: GameState, p: Plane): number {
 export function openRoute(s: GameState, from: string, to: string): Route {
   if (from === to) throw new GameError('err.sameAirport')
   if (!baseOf(s, from)) throw new GameError('err.needBase')
+  const rights = routeRightsProblem(s, from, to)
+  if (rights) throw new GameError(rights.key, rights.params)
   if (s.routes.some((r) => (r.from === from && r.to === to) || (r.from === to && r.to === from))) throw new GameError('err.routeExists')
   const a = airport(from)
   const b = airport(to)
@@ -540,6 +550,8 @@ export function baseCost(s: GameState, iata: string): number {
 
 export function openBase(s: GameState, iata: string) {
   if (baseOf(s, iata)) return
+  const rights = baseProblem(s, iata)
+  if (rights) throw new GameError(rights.key, rights.params)
   const cost = baseCost(s, iata)
   assertCanSpend(s, cost)
   s.cash -= cost
@@ -641,7 +653,7 @@ function checkFinances(s: GameState) {
 
 // ---------- events ----------
 
-const EVENT_CHANCE: Record<EventKind, number> = { fuelCrisis: 1 / 2500, recession: 1 / 3500, storm: 1 / 60, boom: 1 / 120, strike: 1 / 900 }
+const EVENT_CHANCE: Record<EventKind, number> = { fuelCrisis: 1 / 2500, recession: 1 / 3500, storm: 1 / 60, boom: 1 / 120, strike: 1 / 900, closure: 0 }
 
 function maybeEvents(s: GameState) {
   s.events = s.events.filter((e) => {
@@ -651,7 +663,11 @@ function maybeEvents(s: GameState) {
     }
     return true
   })
+  runHistoric(s, (prefix) => nid(s, prefix), (key, params) => news(s, key, params, 'world'))
   for (const kind of Object.keys(EVENT_CHANCE) as EventKind[]) {
+    if (EVENT_CHANCE[kind] === 0) continue
+    // With real history switched on, the big crises come from history instead of chance.
+    if (historicActive(s) && (kind === 'fuelCrisis' || kind === 'recession')) continue
     if (s.events.some((e) => e.kind === kind && kind !== 'storm' && kind !== 'boom')) continue
     if (rng(s) > EVENT_CHANCE[kind]) continue
     const big = AIRPORTS.filter((a) => a.size === 'L')
@@ -670,6 +686,8 @@ function maybeEvents(s: GameState) {
       case 'boom':
         e = { id: nid(s, 'e'), kind, startDay: s.day, endDay: s.day + 5 + Math.floor(rng(s) * 10), factor: 1.4 + rng(s) * 0.4, region: { lat: center.lat, lon: center.lon, radius: 150, name: center.city } }
         break
+      case 'closure':
+        continue
       case 'strike':
         if (s.planes.length < 3) continue
         e = { id: nid(s, 'e'), kind, startDay: s.day, endDay: s.day + 2 + Math.floor(rng(s) * 5), factor: 0.25 }
@@ -743,7 +761,11 @@ export function simulateDay(s: GameState) {
     }
   }
 
-  const fuelPrice = fuelPricePerKg(s)
+  stepFuelMarket(s, () => rng(s))
+  for (const c of runFuelAgent(s, () => nid(s, 'f'))) {
+    news(s, 'news.fuelAgent', { pct: Math.round(c.share * 100), months: Math.round((c.endDay - c.startDay) / 30.4) })
+  }
+  const fuelPrice = effectiveFuelPrice(s)
   const revMult = revenueMultiplier(s)
   const L: LedgerDay = { day: s.day, revenue: 0, fuel: 0, maintenance: 0, crew: 0, fees: 0, gates: 0, service: 0, onboardSales: 0, compensation: 0, leases: 0, overhead: 0, interest: 0, pax: 0 }
   type Agg = {
@@ -802,6 +824,7 @@ export function simulateDay(s: GameState) {
       if (strike) opShare -= strike.factor
       const storm = s.events.find((e) => e.kind === 'storm' && e.region && (inRegion(airport(r.from), e.region) || inRegion(airport(r.to), e.region)))
       if (storm) opShare -= 0.3
+      if (s.events.some((e) => e.kind === 'closure' && e.region && (inRegion(airport(r.from), e.region) || inRegion(airport(r.to), e.region)))) opShare = 0
       opShare = Math.max(0, opShare)
       agg.cancelled += flightsToday * (1 - opShare)
       cancelledTotal += flightsToday * (1 - opShare)
@@ -975,6 +998,8 @@ export function simulateDay(s: GameState) {
   const extraBases = s.bases.filter((b) => b.iata !== s.settings.homeIata).length
   L.overhead = delivered * money2020(s, 900) + extraBases * money2020(s, 3000) + s.bases.filter((b) => b.hub).length * money2020(s, 20000)
   L.interest = (s.loan * 0.15) / DAYS_PER_YEAR
+  L.agents = agentSalaryPerDay(s)
+  if (fuelPrice > 0) settleContracts(s, L.fuel / fuelPrice)
   s.cash += L.revenue + L.onboardSales - ledgerCosts(L)
   s.ledger.push(L)
   if (s.ledger.length > 400) s.ledger.shift()
@@ -1020,7 +1045,7 @@ export function dayFraction(s: GameState, now: number): number {
 }
 
 export function ledgerCosts(L: LedgerDay): number {
-  return L.fuel + L.maintenance + L.crew + L.fees + L.gates + L.service + (L.compensation ?? 0) + L.leases + L.overhead + L.interest
+  return L.fuel + L.maintenance + L.crew + L.fees + L.gates + L.service + (L.compensation ?? 0) + (L.agents ?? 0) + L.leases + L.overhead + L.interest
 }
 
 /** Ticket revenue plus on-board sales. */
@@ -1084,5 +1109,42 @@ export function migrate(raw: any): GameState | null {
     }
     raw.version = 3
   }
+  if (raw.version === 3) {
+    // Round 3, block A: traffic rights, historic events, fuel market and agents.
+    raw.settings.trafficRights = 'off' // existing worlds keep their freedom; new worlds choose
+    raw.settings.openSkies = true
+    raw.settings.historicEvents = false
+    raw.fuelIndex = 1
+    raw.fuelHistory = []
+    raw.fuelContracts = []
+    raw.agents = {}
+    raw.historicDone = []
+    raw.version = 4
+  }
   return raw.version === SAVE_VERSION ? (raw as GameState) : null
+}
+
+// ---------- fuel contracts and agents ----------
+
+export function buyFuelContract(s: GameState, share: number, months: number) {
+  const problem = contractProblem(s, share)
+  if (problem) throw new GameError(problem)
+  signContract(s, share, months, nid(s, 'f'))
+  news(s, 'news.fuelContract', { pct: Math.round(share * 100), months })
+}
+
+export function hireAgent(s: GameState, kind: AgentKind, level: 1 | 2 | 3) {
+  const def = AGENTS.find((a) => a.kind === kind)
+  if (!def || !def.available) throw new GameError('err.notAvailable')
+  if (deliveredCount(s) < def.minPlanes) throw new GameError('err.agentPlanes', { n: def.minPlanes })
+  if (s.financeState === 'administration' || s.financeState === 'bankrupt') throw new GameError('err.administration')
+  const had = s.agents[kind]
+  s.agents[kind] = { level, since: had?.since ?? s.day }
+  news(s, had ? 'news.agentLevel' : 'news.agentHired', { agent: kind, level })
+}
+
+export function fireAgent(s: GameState, kind: AgentKind) {
+  if (!s.agents[kind]) return
+  delete s.agents[kind]
+  news(s, 'news.agentFired', { agent: kind })
 }

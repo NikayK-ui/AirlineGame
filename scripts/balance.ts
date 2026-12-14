@@ -4,7 +4,7 @@ import { yearOf } from '../src/engine/economy'
 import { AIRCRAFT } from '../src/engine/data'
 
 function run(startYear: number, typeName: string, dests: string[], difficulty = 5, product = false) {
-  const s = newGame({ airlineName: 'Test', homeIata: 'AMS', startYear, endYear: startYear + 30, difficulty, minutesPerDay: 15 })
+  const s = newGame({ airlineName: 'Test', homeIata: 'AMS', startYear, endYear: startYear + 30, difficulty, minutesPerDay: 15, trafficRights: 'realistic', openSkies: true, historicEvents: false })
   const t = AIRCRAFT.find((a) => a.name === typeName)!
   const start = s.cash
   buyNew(s, t.id, 'AMS')
