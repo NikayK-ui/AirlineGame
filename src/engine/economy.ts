@@ -208,7 +208,7 @@ export function dutyFreePerPax(s: GameState, holiday: boolean, hours: number): n
 
 /** Standard turnaround for a type in minutes; bigger aircraft need longer on the ground. */
 export function standardTurnaround(t: AircraftType): number {
-  return Math.min(150, Math.max(30, Math.round((25 + t.seats * 0.14) / 5) * 5))
+  return Math.min(150, Math.max(30, Math.round((25 + (t.seats || (t.payload ?? 0) / 100) * 0.14) / 5) * 5))
 }
 
 /** Gate fee per departure in current-year dollars, before terminal discount. */
@@ -218,7 +218,7 @@ export function gateFee(s: GameState, a: Airport, seats: number): number {
 
 /** Fixed maintenance cost per day for having a type in the fleet (spares, tooling, trained engineers). */
 export function typeBaseMaintPerDay(s: GameState, t: AircraftType): number {
-  return money2020(s, 1000 + t.seats * 8)
+  return money2020(s, 1000 + (t.seats || (t.payload ?? 0) / 100) * 8)
 }
 
 /** Per-plane maintenance discount for fleet commonality: up to 30% with 10+ of a type. */

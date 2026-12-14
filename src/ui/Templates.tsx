@@ -202,7 +202,7 @@ export function Templates({ focusType, focusTemplate }: { focusType?: string; fo
   const year = yearOf(s)
   const owned = new Set(s.planes.map((p) => p.typeId))
   const types = useMemo(
-    () => AIRCRAFT.filter((a) => owned.has(a.id) || availableNew(a, year)).sort((a, b) => Number(owned.has(b.id)) - Number(owned.has(a.id)) || a.name.localeCompare(b.name)),
+    () => AIRCRAFT.filter((a) => !a.freighter && (owned.has(a.id) || availableNew(a, year))).sort((a, b) => Number(owned.has(b.id)) - Number(owned.has(a.id)) || a.name.localeCompare(b.name)),
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [year, s.planes.length],
   )

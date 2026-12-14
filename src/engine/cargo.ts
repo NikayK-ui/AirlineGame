@@ -1,0 +1,100 @@
+import { aircraft } from './data'
+import { CLASSES, type AircraftType, type GameState, type Plane, type Route } from './types'
+import { inRegion, marketDemand, money2020 } from './economy'
+import { airport } from './data'
+
+// Assumptions, also used for the researched table in /mnt/project-files/data/vracht_buik.xlsx
+const PAX_KG = 100 // passenger with checked bag
+const BAG_M3 = 0.06 // hold volume taken by bags per passenger
+const LOADABLE = 0.7 // share of a hold you can actually fill
+const DENSITY = 160 // kg per m3 of average air cargo
+
+/** "Seat equivalent" size of a type, so freighters can use the same cost formulas. */
+export function sizeOf(t: AircraftType): number {
+  return t.seats || Math.round((t.payload ?? 0) / 100)
+}
+
+export function isFreighter(p: Plane): boolean {
+  return !!p.freighter || !!aircraft(p.typeId).freighter
+}
+
+function fuelKg(t: AircraftType, km: number): number {
+  return t.fuel * (km / t.speed + 0.75)
+}
+
+/** Belly cargo (kg) one passenger flight can carry with all its seats filled, without passing the MTOW. */
+export function bellyKg(t: AircraftType, seats: number, km: number): number {
+  if (!t.hold || !t.mtow || !t.oew) return 0
+  const vol = Math.max(0, t.hold - BAG_M3 * seats) * LOADABLE * DENSITY
+  const weight = t.mtow - t.oew - seats * PAX_KG - fuelKg(t, km)
+  return Math.max(0, Math.min(vol, weight))
+}
+
+/** Cargo (kg) one flight of this plane can carry over this distance. */
+export function flightCargoKg(p: Plane, km: number): number {
+  const t = aircraft(p.typeId)
+  if (t.freighter) return t.payload ?? 0
+  if (p.freighter) {
+    const conv = t.convert
+    return conv ? Math.min(conv.payload, conv.volume * LOADABLE * DENSITY) : 0
+  }
+  const seats = CLASSES.reduce((v, c) => v + p.config.cabin[c], 0)
+  return bellyKg(t, seats, km)
+}
+
+/** Daily cargo demand in kg per direction between two airports. Long routes and big cities carry more freight. */
+export function cargoDemand(s: GameState, from: string, to: string, distance: number): number {
+  let pax = 0
+  for (const c of CLASSES) pax += marketDemand(s, from, to, distance, c)
+  let kg = pax * 60 * Math.min(1, 0.1 + distance / 2500) * (1 + distance / 3000)
+  // Recessions hit freight harder than passengers.
+  for (const e of s.events) {
+    if (e.kind === 'recession' && (!e.region || inRegion(airport(from), e.region) || inRegion(airport(to), e.region))) kg *= e.factor
+  }
+  return kg
+}
+
+/** Market rate per kg. */
+export function refCargoRate(s: GameState, distance: number): number {
+  return money2020(s, 0.4 + 0.00025 * distance)
+}
+
+/** Share of the freight market you win: price, frequency and punctuality count, service does not. */
+export function cargoShare(s: GameState, price: number, ref: number, weekly: number, onTime: number): number {
+  const priceFactor = Math.pow(ref / Math.max(0.01, price), 1.3)
+  const freq = Math.min(1.2, 0.55 + 0.45 * Math.log10(1 + weekly))
+  const competition = 0.6 - 0.03 * s.settings.difficulty
+  return Math.min(1, competition * priceFactor * freq * (0.6 + 0.4 * onTime))
+}
+
+/** Handling cost per kg. */
+export function cargoHandling(s: GameState): number {
+  return money2020(s, 0.12)
+}
+
+// ---------- cargo division ----------
+
+export const CARGO_DIVISION_PLANES = 25
+
+export function cargoDivisionCost(s: GameState): number {
+  return money2020(s, 5_000_000)
+}
+
+/** Conversion of an old passenger plane to a freighter: cost, days, or the reason it cannot be done. */
+export function conversionInfo(s: GameState, p: Plane, year: number, ageYears: number): { cost: number; days: number; problem: string | null } {
+  const t = aircraft(p.typeId)
+  const c = t.convert
+  if (!c || t.freighter) return { cost: 0, days: 0, problem: 'err.noConversion' }
+  const cost = money2020(s, c.cost * 1e6)
+  let problem: string | null = null
+  if (p.freighter) problem = 'err.alreadyFreighter'
+  else if (!s.cargoDivision) problem = 'err.needCargoDivision'
+  else if (year < c.from) problem = 'err.conversionFrom'
+  else if (ageYears < 10) problem = 'err.conversionAge'
+  else if (p.status !== 'active' && p.status !== 'reserve') problem = 'err.notActive'
+  return { cost, days: c.days, problem }
+}
+
+export function routeCargoRate(s: GameState, r: Route): number {
+  return r.cargoPrice ?? refCargoRate(s, r.distance)
+}

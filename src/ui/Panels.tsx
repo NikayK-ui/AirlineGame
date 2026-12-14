@@ -10,7 +10,7 @@ import {
   HUB_MIN_PLANES, USED_MARKET_FROM_DAY, assign, bulkDiscount, deliveredCount, baseCost, baseOf, buyNew, buyPrice, buyUsed, checkCost, closeRoute,
   companyValue, countByType, delayChance, deliveryDays, effectiveRunway, firstPlaneCap, gateFactor,
   isOver, leaseMonthly, leaseNew, ledgerCosts, ledgerIncome, orderTotal, maxExtraWeekly, minTurnaround, openBase, openRoute, planeAgeYears,
-  planeHoursPerWeek, repayLoan, routeProblem, sellPlane, setPrices, setReg, setReserve,
+  convertPlane, planeHoursPerWeek, repayLoan, setCargoPrice, routeProblem, sellPlane, setPrices, setReg, setReserve,
   setTurnaround, slotsAt, slotsUsed, startCheck, startUpgrade, upgradeCost,
 } from '../engine/sim'
 import { CLASSES, type AircraftType, type LedgerDay, type Plane, type Route } from '../engine/types'
@@ -19,11 +19,13 @@ import { PlaneProduct } from './Templates'
 import { FuelPanel } from './Agents'
 import { AirportSearch } from './AirportSearch'
 import { useUi } from './uiState'
+import { bellyKg, conversionInfo, flightCargoKg, isFreighter, refCargoRate, routeCargoRate } from '../engine/cargo'
+import { rate, tonnes } from './Cargo'
 
 const pct = (v: number) => Math.round(v * 100) + '%'
 
 function sumLedger(days: LedgerDay[]) {
-  const z = { revenue: 0, fuel: 0, maintenance: 0, crew: 0, fees: 0, gates: 0, service: 0, onboardSales: 0, pointsSales: 0, compensation: 0, agents: 0, marketing: 0, loyalty: 0, lounges: 0, leases: 0, overhead: 0, interest: 0, pax: 0 }
+  const z = { revenue: 0, fuel: 0, maintenance: 0, crew: 0, fees: 0, gates: 0, service: 0, onboardSales: 0, pointsSales: 0, compensation: 0, agents: 0, marketing: 0, loyalty: 0, lounges: 0, cargoRevenue: 0, cargoCosts: 0, leases: 0, overhead: 0, interest: 0, pax: 0 }
   for (const d of days) for (const k of Object.keys(z) as (keyof typeof z)[]) z[k] += d[k] ?? 0
   const L = { day: 0, ...z }
   const costs = ledgerCosts(L)
@@ -117,7 +119,7 @@ type FleetFilter = 'all' | 'active' | 'reserve' | 'delivery' | 'service'
 
 function inFilter(p: Plane, f: FleetFilter) {
   if (f === 'all') return true
-  if (f === 'service') return p.status === 'check' || p.status === 'broken'
+  if (f === 'service') return p.status === 'check' || p.status === 'broken' || p.status === 'convert'
   return p.status === f
 }
 
@@ -181,6 +183,7 @@ function PlaneCard({ p, open, onToggle }: { p: Plane; open: boolean; onToggle: (
   const type = aircraft(p.typeId)
   const hours = planeHoursPerWeek(s, p)
   const [reg, setRegInput] = useState(p.reg)
+  const conv = type.convert && !isFreighter(p) ? conversionInfo(s, p, yearOf(s), planeAgeYears(s, p)) : null
   useEffect(() => {
     if (open) setRange({ iata: p.base, km: type.range, label: type.name })
   }, [open, p.base, type, setRange])
@@ -214,7 +217,14 @@ function PlaneCard({ p, open, onToggle }: { p: Plane; open: boolean; onToggle: (
             </label>
             <button disabled={reg === p.reg} onClick={() => act((g) => setReg(g, p.id, reg))}>{t('fleet.saveReg')}</button>
           </div>
-          <PlaneProduct p={p} />
+          {isFreighter(p) ? (
+            <p className="small">{t('cargo.payload')}: <b>{tonnes(flightCargoKg(p, 1000))}</b></p>
+          ) : (
+            <>
+              <PlaneProduct p={p} />
+              {type.hold ? <p className="muted small">{t('cargo.bellyPlane', { kg: tonnes(flightCargoKg(p, 1000)) })}</p> : null}
+            </>
+          )}
           <Turnaround p={p} />
           <h4>{t('fleet.schedule')}</h4>
           <p className="muted small">{t('fleet.hours', { h: hours.toFixed(0) })}</p>
@@ -232,6 +242,9 @@ function PlaneCard({ p, open, onToggle }: { p: Plane; open: boolean; onToggle: (
             )
           })}
           {p.status !== 'reserve' && <AssignRow p={p} />}
+          {conv && conv.problem && conv.problem !== 'err.alreadyFreighter' && (
+            <p className="muted small">{t('cargo.convertNo')}: {t(conv.problem, { year: type.convert?.from ?? 0 })}</p>
+          )}
           <div className="buttons">
             {p.status === 'reserve' ? (
               <button onClick={() => act((g) => setReserve(g, p.id, false))}>{t('fleet.endReserve')}</button>
@@ -239,6 +252,9 @@ function PlaneCard({ p, open, onToggle }: { p: Plane; open: boolean; onToggle: (
               <button disabled={p.status !== 'active'} onClick={() => act((g) => setReserve(g, p.id, true))}>{t('fleet.makeReserve')}</button>
             )}
             <button onClick={() => act((g) => startCheck(g, p.id))}>{t('fleet.check', { cost: money(checkCost(s, p)) })}</button>
+            {conv && !conv.problem && (
+              <button onClick={() => act((g) => convertPlane(g, p.id))}>{t('cargo.convert', { cost: money(conv.cost) })}</button>
+            )}
             <button className="danger" onClick={() => act((g) => sellPlane(g, p.id))}>
               {p.owned ? t('fleet.sell', { value: money(p.value * 0.9) }) : t('fleet.return', { fee: money(p.leaseMonthly * 3) })}
             </button>
@@ -429,6 +445,7 @@ function OpenRoute({ presetTo }: { presetTo?: string }) {
 function RouteCard({ r, open, onToggle }: { r: Route; open: boolean; onToggle: () => void }) {
   const { s, t, money, act } = useRunningGame()
   const [prices, setP] = useState(r.prices)
+  const [cargoP, setCargoP] = useState(Number(routeCargoRate(s, r).toFixed(2)))
   const load = r.stats.seats ? r.stats.pax / r.stats.seats : 0
   const profit = r.stats.revenue - r.stats.cost
   const planes = s.planes.filter((p) => p.schedule.some((a) => a.routeId === r.id))
@@ -452,6 +469,7 @@ function RouteCard({ r, open, onToggle }: { r: Route; open: boolean; onToggle: (
             {r.stats.service !== undefined && <span>{t('route.service')}: {Math.round(r.stats.service * 100)}</span>}
             {(r.stats.transfer ?? 0) > 0 && <span>{t('route.transfer')}: {Math.round(r.stats.transfer ?? 0)}</span>}
             {(r.stats.missed ?? 0) >= 0.5 && <span className="bad">{t('route.missed')}: {Math.round(r.stats.missed ?? 0)}</span>}
+            {(r.stats.cargoCap ?? 0) > 0 && <span>{t('route.cargo')}: {tonnes(r.stats.cargo ?? 0)} / {tonnes(r.stats.cargoCap ?? 0)} · {money(r.stats.cargoRevenue ?? 0)}</span>}
           </div>
           <h4>{t('route.planes')}</h4>
           {planes.length === 0 ? (
@@ -480,8 +498,15 @@ function RouteCard({ r, open, onToggle }: { r: Route; open: boolean; onToggle: (
               </label>
             ))}
           </div>
+          <div className="row wrap">
+            <label className="inline">
+              {t('route.cargoPrice')}
+              <input type="number" className="num" min={0.01} step={0.05} value={cargoP} onChange={(e) => setCargoP(Number(e.target.value))} />
+            </label>
+            <span className="muted small">{t('route.suggested', { p: rate(refCargoRate(s, r.distance)) })}/kg</span>
+          </div>
           <div className="buttons">
-            <button onClick={() => act((g) => setPrices(g, r.id, prices))}>{t('route.save')}</button>
+            <button onClick={() => act((g) => { setPrices(g, r.id, prices); setCargoPrice(g, r.id, cargoP) })}>{t('route.save')}</button>
             <button className="danger" onClick={() => act((g) => closeRoute(g, r.id))}>{t('route.close')}</button>
           </div>
         </div>
@@ -525,11 +550,12 @@ export function Market() {
   const { setRange } = useUi()
   const [tab, setTab] = useState<'new' | 'used'>('new')
   const [q, setQ] = useState('')
+  const [kind, setKind] = useState<'pax' | 'cargo'>('pax')
   const [base, setBase] = useState(s.bases[0]?.iata ?? '')
   const year = yearOf(s)
   const list = useMemo(
-    () => AIRCRAFT.filter((a) => availableNew(a, year) && (!q || a.name.toLowerCase().includes(q.toLowerCase()))).sort((a, b) => a.seats - b.seats),
-    [year, q],
+    () => AIRCRAFT.filter((a) => availableNew(a, year) && !!a.freighter === (kind === 'cargo') && (!q || a.name.toLowerCase().includes(q.toLowerCase()))).sort((a, b) => a.seats - b.seats || (a.payload ?? 0) - (b.payload ?? 0)),
+    [year, q, kind],
   )
   return (
     <div>
@@ -548,6 +574,11 @@ export function Market() {
       {s.firstPlaneDeal && <div className="alert info">{t('market.deal', { p: money(firstPlaneCap(s)) })}</div>}
       {tab === 'new' && (
         <>
+          <div className="seg">
+            <button className={kind === 'pax' ? 'on' : ''} onClick={() => setKind('pax')}>{t('market.pax')}</button>
+            <button className={kind === 'cargo' ? 'on' : ''} onClick={() => setKind('cargo')}>{t('market.cargo')}</button>
+          </div>
+          {kind === 'cargo' && !s.cargoDivision && <div className="alert warn small">{t('market.cargoNeedDivision')}</div>}
           <input placeholder={t('market.filter')} value={q} onChange={(e) => setQ(e.target.value)} className="full" />
           <p className="muted small">{t('market.deliveryHelp')}</p>
           <div className="market-grid">
@@ -571,7 +602,7 @@ export function Market() {
                     <span className="muted small">{t('market.age', { n: Math.round((s.day - o.builtDay) / 365) })} · {o.condition}%</span>
                   </div>
                   <div className="facts small">
-                    <span>{a.seats} {t('market.seats')}</span>
+                    {a.freighter ? <span>{t('cargo.payload')} {tonnes(a.payload ?? 0)}</span> : <span>{a.seats} {t('market.seats')}</span>}
                     <span>{t('market.range')} {a.range.toLocaleString()} km</span>
                     <span>{t('market.runway')} {a.runway} m</span>
                     <span className="muted">{t('market.new')}: {money(newPrice(a, yearFrac(s)))}</span>
@@ -602,9 +633,10 @@ function TypeCard({ a, base, onRange }: { a: AircraftType; base: string; onRange
         <span className="muted small">{a.maker}</span>
       </div>
       <div className="facts small">
-        <span>{a.seats} {t('market.seats')}</span>
+        {a.freighter ? <span>{t('cargo.payload')} {tonnes(a.payload ?? 0)} · {a.volume ?? 0} m³</span> : <span>{a.seats} {t('market.seats')}</span>}
         <span>{t('market.range')} {a.range.toLocaleString()} km</span>
         <span>{a.speed} km/h</span>
+        {!a.freighter && a.hold ? <span>{t('market.belly', { kg: tonnes(bellyKg(a, a.seats, 1000)) })}</span> : null}
         <span>{t('market.runway')} {a.runway} m</span>
         <span>{t('market.fuel')} {a.fuel.toLocaleString()} kg/h</span>
       </div>
@@ -746,8 +778,8 @@ export function Finance() {
   const { s, t, money, act } = useRunningGame()
   const m = sumLedger(s.ledger.slice(-30))
   const rows: [string, number][] = [
-    ['fin.revenue', m.revenue], ['fin.onboardSales', m.onboardSales], ['fin.pointsSales', m.pointsSales], ['fin.fuel', -m.fuel], ['fin.maintenance', -m.maintenance], ['fin.crew', -m.crew],
-    ['fin.service', -m.service], ['fin.gates', -m.gates], ['fin.fees', -m.fees], ['fin.compensation', -m.compensation], ['fin.agents', -m.agents], ['fin.marketing', -m.marketing], ['fin.loyalty', -m.loyalty], ['fin.lounges', -m.lounges], ['fin.leases', -m.leases],
+    ['fin.revenue', m.revenue], ['fin.cargoRevenue', m.cargoRevenue], ['fin.onboardSales', m.onboardSales], ['fin.pointsSales', m.pointsSales], ['fin.fuel', -m.fuel], ['fin.maintenance', -m.maintenance], ['fin.crew', -m.crew],
+    ['fin.service', -m.service], ['fin.gates', -m.gates], ['fin.fees', -m.fees], ['fin.compensation', -m.compensation], ['fin.agents', -m.agents], ['fin.marketing', -m.marketing], ['fin.loyalty', -m.loyalty], ['fin.lounges', -m.lounges], ['fin.cargoCosts', -m.cargoCosts], ['fin.leases', -m.leases],
     ['fin.overhead', -m.overhead], ['fin.interest', -m.interest],
   ]
   return (

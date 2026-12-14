@@ -1,4 +1,5 @@
 import type { AircraftType } from '../engine/types'
+import { sizeOf } from '../engine/cargo'
 
 type Layout = 'prop' | 'rear' | 'wide' | 'jumbo' | 'superjumbo' | 'tri' | 'super' | 'narrow' | 'highwing'
 
@@ -13,7 +14,7 @@ function layout(t: AircraftType): Layout {
   if (has(t, 'DC-9', 'MD-8', 'MD-90', '717', '727', 'BAC 1-11', 'F-28', 'F 100', 'F 70', 'CRJ', 'ERJ-1', 'Caravelle', 'Tu-134', 'Tu-154', 'Il-62', 'VC10', 'Yak-4', 'Trident', '328 JET', 'ARJ21'))
     return 'rear'
   if (t.speed < 700) return 'prop'
-  if (t.seats >= 240 && !has(t, '757')) return 'wide'
+  if (sizeOf(t) >= 240 && !has(t, '757')) return 'wide'
   return 'narrow'
 }
 
@@ -39,7 +40,7 @@ export function AircraftArt({ type, color = '#1c7ed6', width = 220 }: Props) {
   const l = layout(type)
   const n = engines(type, l)
   // Fuselage length grows with seats, within the drawing.
-  const len = Math.min(200, 110 + Math.sqrt(type.seats) * 4.2)
+  const len = Math.min(200, 110 + Math.sqrt(sizeOf(type)) * 4.2)
   const x0 = (220 - len) / 2
   const x1 = x0 + len
   const big = l === 'wide' || l === 'jumbo' || l === 'tri' || l === 'superjumbo'

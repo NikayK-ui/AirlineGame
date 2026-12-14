@@ -17,6 +17,13 @@ export interface AircraftType {
   price: number // mln USD, price level of `from` year
   maint: number // USD per flight hour, price level of `from` year
   note: string
+  oew?: number // kg
+  mtow?: number // kg
+  hold?: number // m3 lower deck
+  freighter?: boolean
+  payload?: number // kg, freighters
+  volume?: number // m3, freighters
+  convert?: { payload: number; volume: number; cost: number; days: number; from: number } // passenger-to-freighter conversion
 }
 
 export type AirportSize = 'L' | 'M'
@@ -66,7 +73,7 @@ export interface Template extends Config {
   typeId: string
 }
 
-export type PlaneStatus = 'active' | 'delivery' | 'reserve' | 'check' | 'broken'
+export type PlaneStatus = 'active' | 'delivery' | 'reserve' | 'check' | 'broken' | 'convert'
 
 export interface Plane {
   id: string
@@ -83,6 +90,7 @@ export interface Plane {
   statusUntil: number // game day the status ends (delivery, check, broken)
   base: string // IATA of base airport
   schedule: Assignment[]
+  freighter?: boolean // converted to a freighter
 }
 
 export interface Route {
@@ -91,6 +99,7 @@ export interface Route {
   to: string
   distance: number // km
   prices: Cabin // USD one way
+  cargoPrice?: number // USD per kg
   openedDay: number
   stats: RouteStats
 }
@@ -105,6 +114,9 @@ export interface RouteStats {
   service?: number // on-board product score
   transfer?: number // connecting passengers per day, both directions
   missed?: number // passengers who missed a connection
+  cargo?: number // kg per day, both directions
+  cargoCap?: number // kg capacity per day, both directions
+  cargoRevenue?: number
 }
 
 export interface Base {
@@ -162,6 +174,8 @@ export interface LedgerDay {
   loyalty?: number
   lounges?: number
   pointsSales?: number
+  cargoRevenue?: number
+  cargoCosts?: number
   leases: number
   overhead: number
   interest: number
@@ -228,6 +242,7 @@ export interface GameState {
   historicDone: string[]
   campaigns: Campaign[]
   loyalty: Loyalty | null
+  cargoDivision: { name: string; openedDay: number } | null
   nextId: number
   lastTickAt: number // real ms timestamp of last simulated day
   paused: boolean

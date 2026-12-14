@@ -277,6 +277,20 @@ if len(sys.argv) > 2 and sys.argv[2] == "--json":
                      "name": name, "maker": maker, "group": grp, "from": yr, "until": pe,
                      "seats": seats, "range": rng, "speed": spd, "fuel": fuel, "runway": rwy,
                      "price": price, "maint": maint(price, seats), "note": note})
+    sys.path.insert(0, __file__.rsplit("/", 1)[0])
+    from cargo_data import D, FREIGHTERS, CONVERSIONS
+    for d in data:
+        oew, mtow, hold, _src = D[d["name"]]
+        d.update({"oew": oew, "mtow": mtow, "hold": hold})
+        if d["name"] in CONVERSIONS:
+            pl, vol, cost, days, since = CONVERSIONS[d["name"]]
+            d["convert"] = {"payload": pl, "volume": vol, "cost": cost, "days": days, "from": since}
+    for (name, maker, yr, until, pl, vol, rng, spd, fuel, rwy, price, mtow, note) in FREIGHTERS:
+        data.append({"id": name.lower().replace(" ", "-").replace("/", "-").replace("(", "").replace(")", "").replace(".", ""),
+                     "name": name, "maker": maker, "group": "Vracht", "from": yr, "until": until,
+                     "seats": 0, "range": rng, "speed": spd, "fuel": fuel, "runway": rwy,
+                     "price": price, "maint": maint(price, pl // 100), "note": note,
+                     "freighter": True, "payload": pl, "volume": vol, "mtow": mtow, "oew": 0, "hold": 0})
     with open(out, "w", encoding="utf-8") as f:
         json.dump(data, f, ensure_ascii=False, separators=(",", ":"))
     print(len(data), "types ->", out)
