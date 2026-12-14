@@ -1,10 +1,10 @@
 import { useState } from 'react'
 import { useRunningGame } from '../game'
 import { ResearchPanel } from './Research'
-import { setMaintThreshold } from '../engine/sim'
+import { setMaintThreshold } from '../engine/actions'
 import { money2020 } from '../engine/economy'
 import { AGENTS, agentMonthly, CONTRACT_MONTHS, contractPrice, hedgedShare, marketFuelPrice } from '../engine/fuel'
-import { buyFuelContract, deliveredCount, fireAgent, hireAgent } from '../engine/sim'
+import { buyFuelContract, deliveredCount, fireAgent, hireAgent } from '../engine/actions'
 
 const pct = (v: number) => Math.round(v * 100) + '%'
 

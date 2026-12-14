@@ -4,7 +4,7 @@ import { AIRCRAFT, aircraft, availableNew } from '../engine/data'
 import {
   CATERING_OPTIONS, IFE_FROM, IFE_OPTIONS, WIFI_FROM, cabinSpace, classService, defaultConfig, ifeInstallCost, wifiInstallCost, yearOf,
 } from '../engine/economy'
-import { applyTemplate, applyTemplateToPlanes, cloneConfig, configCost, deleteTemplate, minTurnaround, saveTemplate } from '../engine/sim'
+import { applyTemplate, applyTemplateToPlanes, cloneConfig, configCost, deleteTemplate, minTurnaround, saveTemplate } from '../engine/actions'
 import { standardTurnaround } from '../engine/economy'
 import { CLASSES, type AircraftType, type ClassKey, type ClassProduct, type Config, type Plane } from '../engine/types'
 import { useUi } from './uiState'

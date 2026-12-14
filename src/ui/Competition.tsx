@@ -5,11 +5,12 @@ import {
   ALLIANCE_MIN_PLANES, ALLIANCE_MIN_REP, CODESHARE_MIN_PLANES, FEE_PER_MEMBER, FOUND_MIN_PLANES, FOUND_MIN_REP, allianceDailyFee, allianceDailyIncome,
   allianceFoundCost, allianceJoinCost, allianceProblem, codeshareCost, codeshareProblem, competitionFactor, foundProblem, homeRival, inviteProblem,
   maxCodeshares, membersOf, partnerIds, rivalsOn,
+  ME,
 } from '../engine/ai'
 import {
   deliveredCount, endCodeshare, expelFromAlliance, foundAlliance, inviteToAlliance, joinAlliance, leaveAlliance, renameAlliance, setAllianceFee,
   setAllianceRule, signCodeshare,
-} from '../engine/sim'
+} from '../engine/actions'
 import { money2020 } from '../engine/economy'
 import type { AIAirline, AITier } from '../engine/types'
 import { useUi } from './uiState'
@@ -32,8 +33,8 @@ function AllianceCard() {
   const have = deliveredCount(s)
   const [name, setName] = useState(s.settings.airlineName + ' Alliance')
   const mine = s.playerAlliance ? s.alliances.find((a) => a.id === s.playerAlliance!.id) : null
-  if (mine && mine.leader === 'player') return <LeaderCard />
-  const rivals = s.alliances.filter((a) => a.leader !== 'player')
+  if (mine && mine.leader === ME(s)) return <LeaderCard />
+  const rivals = s.alliances.filter((a) => a.leader !== ME(s))
   const found = foundProblem(s, have)
   return (
     <div className="card">
@@ -88,7 +89,7 @@ function AllianceCard() {
 
 function LeaderCard() {
   const { s, t, money, date, act } = useRunningGame()
-  const al = s.alliances.find((a) => a.leader === 'player')!
+  const al = s.alliances.find((a) => a.leader === ME(s))!
   const [name, setName] = useState(al.name)
   const have = deliveredCount(s)
   const members = membersOf(s, al.id)

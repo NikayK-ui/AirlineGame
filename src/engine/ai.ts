@@ -4,6 +4,11 @@ import { distanceKm } from './geo'
 import { REAL_AIRLINES, SUCCESSOR, realActive, type RealAirline } from './realAirlines'
 import type { AIAirline, AIRoute, AITier, Alliance, GameState, Route } from './types'
 
+/** Who the player is as an alliance leader: 'player' in single player, the user id in multiplayer. */
+export function ME(s: GameState): string {
+  return s.playerId ?? 'player'
+}
+
 // ---------- the computer airlines ----------
 // A living market: a few big network airlines, more mid-size and small ones (some low-cost).
 // They earn and lose money, fight price wars (with you and with each other), go bankrupt, and new ones start up.
@@ -459,14 +464,14 @@ export function stepAI(s: GameState, rnd: Rnd): AINews[] {
   // Unaligned airlines now and then join an alliance led by a computer airline.
   for (const ai of s.ai) {
     if (ai.alliance || ai.tier === 'small' || rnd() > 0.02) continue
-    const al = s.alliances.find((a) => a.leader !== 'player' && a.leader && !s.ai.some((m) => m.alliance === a.id && m.country === ai.country) && membersOf(s, a.id).length < 6)
+    const al = s.alliances.find((a) => s.ai.some((x) => x.id === a.leader && !x.human) && !s.ai.some((m) => m.alliance === a.id && m.country === ai.country) && membersOf(s, a.id).length < 6)
     if (!al) continue
     ai.alliance = al.id
     out.push({ key: 'news.aiJoined', params: { name: ai.name, alliance: al.name }, scope: 'world' })
   }
 
   // Members of a player-led alliance may leave when the fee is high.
-  const mine = s.alliances.find((a) => a.leader === 'player')
+  const mine = s.alliances.find((a) => a.leader === ME(s))
   if (mine) {
     const chance = mine.fee === 'high' ? 0.08 : mine.fee === 'low' ? 0 : 0.015
     for (const m of membersOf(s, mine.id)) {
@@ -564,14 +569,14 @@ export function allianceFoundCost(s: GameState): number {
 /** What you pay per day as a member (nothing as the leader). */
 export function allianceDailyFee(s: GameState): number {
   if (!s.playerAlliance) return 0
-  if (s.alliances.find((a) => a.id === s.playerAlliance!.id)?.leader === 'player') return 0
+  if (s.alliances.find((a) => a.id === s.playerAlliance!.id)?.leader === ME(s)) return 0
   const lvl = s.agents.alliance?.level ?? 0
   return (money(s, 2_000_000) / 365) * (1 - 0.15 * lvl)
 }
 
 /** What the members of your own alliance pay you per day. */
 export function allianceDailyIncome(s: GameState): number {
-  const al = s.alliances.find((a) => a.leader === 'player')
+  const al = s.alliances.find((a) => a.leader === ME(s))
   if (!al) return 0
   return (membersOf(s, al.id).length * money(s, FEE_PER_MEMBER[al.fee ?? 'normal'])) / 365
 }
@@ -605,7 +610,7 @@ export function foundProblem(s: GameState, delivered: number): string | null {
 
 /** Whether a computer airline accepts your invitation, and why not. */
 export function inviteProblem(s: GameState, aiId: string, delivered: number): string | null {
-  const al = s.alliances.find((a) => a.leader === 'player')
+  const al = s.alliances.find((a) => a.leader === ME(s))
   const ai = s.ai.find((a) => a.id === aiId)
   if (!al || !ai) return 'err.gone'
   if (ai.alliance === al.id) return 'err.alreadyMember'
@@ -622,6 +627,7 @@ export function inviteProblem(s: GameState, aiId: string, delivered: number): st
 export function codeshareProblem(s: GameState, aiId: string, delivered: number): string | null {
   const ai = s.ai.find((a) => a.id === aiId)
   if (!ai) return 'err.gone'
+  if (ai.human) return 'err.codeshareHuman'
   if (s.codeshares.some((c) => c.aiId === aiId)) return 'err.codeshareExists'
   if (s.playerAlliance && ai.alliance === s.playerAlliance.id) return 'err.codeshareMember'
   if (homeRival(s)?.id === aiId) return 'err.codeshareRival'

@@ -8,7 +8,7 @@ import {
 import { distanceKm } from './geo'
 import { AGENTS, agentSalaryPerDay, contractProblem, effectiveFuelPrice, runFuelAgent, settleContracts, signContract, stepFuelMarket } from './fuel'
 import { newStudy, stepResearch, studyProblem } from './research'
-import { ALLIANCE_MIN_PLANES, FOUND_MIN_PLANES, FOUND_MIN_REP, allianceDailyIncome, allianceFoundCost, foundProblem, homeRival, inviteProblem, membersOf, allianceDailyFee, allianceJoinCost, allianceProblem, codeshareCost, codeshareProblem, competitionFactor, createAI, partnerFeed, partnerIds, stepAI } from './ai'
+import { ME, ALLIANCE_MIN_PLANES, FOUND_MIN_PLANES, FOUND_MIN_REP, allianceDailyIncome, allianceFoundCost, foundProblem, homeRival, inviteProblem, membersOf, allianceDailyFee, allianceJoinCost, allianceProblem, codeshareCost, codeshareProblem, competitionFactor, createAI, partnerFeed, partnerIds, stepAI } from './ai'
 import { CARGO_DIVISION_PLANES, cargoDemand, cargoDivisionCost, cargoHandling, cargoShare, conversionInfo, flightCargoKg, isFreighter, refCargoRate, routeCargoRate, sizeOf } from './cargo'
 import { campaignBoost, campaignProblem, loungeBuildCost, loungeDailyCost, loungeLevel, loyaltyDay, loyaltyLaunchCost, loyaltyShareFactor, loyaltyStrength, newCampaign, reputationBoost } from './marketing'
 import { WEATHER_IMPACT, monthOf, rollWeather, weatherOf } from './weather'
@@ -108,7 +108,7 @@ export function slotsUsed(s: GameState, iata: string): number {
       if (r && (r.from === iata || r.to === iata)) n += isFreighter(p) ? a.weekly / 2 : a.weekly
     }
   }
-  return n
+  return n + (s.otherSlots?.[iata] ?? 0)
 }
 
 export function planeHoursPerWeek(s: GameState, p: Plane): number {
@@ -782,8 +782,9 @@ function maybeEvents(s: GameState) {
 
 // ---------- the daily simulation ----------
 
-export function simulateDay(s: GameState) {
-  if (s.financeState === 'bankrupt') return
+/** The part of a day that belongs to the whole world: the calendar, events, weather, fuel market, used market and the
+ *  computer airlines. In multiplayer the server runs this once on the world and then each airline's day. */
+export function worldDay(s: GameState) {
   const prevYear = yearOf(s)
   s.day++
   const year = yearOf(s)
@@ -799,6 +800,12 @@ export function simulateDay(s: GameState) {
     if (was === 0 && s.usedMarket.length > 0) news(s, 'news.usedOpen', undefined, 'world')
   }
   maybeEvents(s)
+}
+
+/** One game day. With world = false only the airline's own day runs (multiplayer: the server did the world part). */
+export function simulateDay(s: GameState, world = true) {
+  if (s.financeState === 'bankrupt') return
+  if (world) worldDay(s)
 
   // statuses
   for (const p of s.planes) {
@@ -855,8 +862,10 @@ export function simulateDay(s: GameState) {
     }
   }
 
-  stepFuelMarket(s, () => rng(s))
-  for (const n of stepAI(s, () => rng(s))) news(s, n.key, n.params, n.scope)
+  if (world) {
+    stepFuelMarket(s, () => rng(s))
+    for (const n of stepAI(s, () => rng(s))) news(s, n.key, n.params, n.scope)
+  }
   for (const st of stepResearch(s, () => rng(s))) news(s, 'news.studyDone', { from: st.from, to: st.to })
   runMaintAgent(s)
   for (const c of runFuelAgent(s, () => nid(s, 'f'))) {
@@ -1451,7 +1460,7 @@ export function leaveAlliance(s: GameState) {
   if (!s.playerAlliance) return
   const al = s.alliances.find((a) => a.id === s.playerAlliance!.id)
   s.playerAlliance = null
-  if (al && al.leader === 'player') {
+  if (al && al.leader === ME(s)) {
     const next = membersOf(s, al.id).sort((a, b) => b.routes.length - a.routes.length)[0]
     if (next) al.leader = next.id
     else s.alliances = s.alliances.filter((a) => a.id !== al.id)
@@ -1487,7 +1496,7 @@ export function foundAlliance(s: GameState, name: string) {
   s.cash -= cost
   bookAlliance(s, cost)
   const id = nid(s, 'al')
-  const al = { id, name: name.trim() || s.settings.airlineName + ' Alliance', color: '#2b8a3e', leader: 'player', fee: 'normal' as const, rule: 'free' as const }
+  const al = { id, name: name.trim() || s.settings.airlineName + ' Alliance', color: '#2b8a3e', leader: ME(s), fee: 'normal' as const, rule: 'free' as const }
   s.alliances.push(al)
   s.playerAlliance = { id, since: s.day }
   // Codeshare partners without an alliance become members straight away.
@@ -1500,7 +1509,7 @@ export function foundAlliance(s: GameState, name: string) {
 }
 
 function myAlliance(s: GameState) {
-  const al = s.alliances.find((a) => a.leader === 'player')
+  const al = s.alliances.find((a) => a.leader === ME(s))
   if (!al) throw new GameError('err.notLeader')
   return al
 }

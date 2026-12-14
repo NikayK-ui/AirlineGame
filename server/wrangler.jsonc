@@ -1,0 +1,14 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "airline-game-server",
+  "main": "src/index.ts",
+  "compatibility_date": "2026-11-01",
+  "durable_objects": {
+    "bindings": [
+      { "name": "ACCOUNTS", "class_name": "Accounts" },
+      { "name": "WORLDS", "class_name": "WorldRoom" }
+    ]
+  },
+  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["Accounts", "WorldRoom"] }],
+  "vars": { "ALLOWED_ORIGINS": "https://nikayk-ui.github.io,http://localhost:5173,http://localhost:4173" }
+}

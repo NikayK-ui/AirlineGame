@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { useRunningGame } from '../game'
 import { airport } from '../engine/data'
-import { companyValue, deliveredCount } from '../engine/sim'
+import { companyValue, deliveredCount } from '../engine/actions'
 import { distanceKm } from '../engine/geo'
 import type { AIAirline, GameState } from '../engine/types'
 

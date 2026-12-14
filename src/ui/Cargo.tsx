@@ -3,7 +3,7 @@ import { useRunningGame } from '../game'
 import { aircraft } from '../engine/data'
 import { yearOf } from '../engine/economy'
 import { CARGO_DIVISION_PLANES, cargoDivisionCost, conversionInfo, flightCargoKg, isFreighter, refCargoRate, routeCargoRate } from '../engine/cargo'
-import { convertPlane, deliveredCount, openCargoDivision, planeAgeYears } from '../engine/sim'
+import { convertPlane, deliveredCount, openCargoDivision, planeAgeYears } from '../engine/actions'
 
 const pct = (v: number) => Math.round(v * 100) + '%'
 export const rate = (v: number) => '€' + v.toFixed(2)

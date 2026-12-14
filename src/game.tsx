@@ -1,7 +1,9 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { DEFAULT_LANG, formatDate, formatMoney, translate, type Lang } from './i18n'
 import { GameError, catchUp, migrate, newGame, simulateDay } from './engine/sim'
+import { record } from './engine/actions'
 import type { GameState, Settings } from './engine/types'
+import { getLastWorld, setLastWorld, wsUrl, type OnlineWorld } from './online'
 
 const SAVE_KEY = 'airline-game-save'
 const LANG_KEY = 'airline-game-lang'
@@ -30,32 +32,53 @@ interface Ctx {
   nextDay: () => void
   toast: string | null
   tick: number
+  /** Set while playing in an online world. */
+  online: OnlineWorld | null
+  conn: 'off' | 'connecting' | 'open' | 'lost'
+  enterWorld: (id: string) => void
+  leaveWorld: () => void
+  sendPause: (on: boolean) => void
+  sendSpeed: (minutes: number) => void
+  showToast: (msg: string) => void
+  /** The online screens (login, lobby) are open instead of a game. */
+  lobby: boolean
+  openLobby: () => void
+  closeLobby: () => void
 }
 
 const GameContext = createContext<Ctx | null>(null)
 
 export function GameProvider({ children }: { children: ReactNode }) {
-  const ref = useRef<GameState | null>(load())
+  const [worldId, setWorldId] = useState(getLastWorld)
+  const ref = useRef<GameState | null>(worldId ? null : load())
+  const [online, setOnline] = useState<OnlineWorld | null>(null)
+  const [conn, setConn] = useState<'off' | 'connecting' | 'open' | 'lost'>('off')
+  const wsRef = useRef<WebSocket | null>(null)
+  const nextMsg = useRef(1)
+  const [lobby, setLobby] = useState(false)
   const [tick, setTick] = useState(0)
   const [lang, setLangState] = useState<Lang>(() => (localStorage.getItem(LANG_KEY) as Lang) || DEFAULT_LANG)
   const [toast, setToast] = useState<string | null>(null)
   const bump = useCallback(() => setTick((n) => n + 1), [])
 
   const save = useCallback(() => {
-    if (ref.current) localStorage.setItem(SAVE_KEY, JSON.stringify(ref.current))
-  }, [])
+    // Online the server keeps the game; the page only keeps a solo game.
+    if (ref.current && !worldId) localStorage.setItem(SAVE_KEY, JSON.stringify(ref.current))
+  }, [worldId])
 
-  // Real-time clock: simulate the days that passed.
+  // Real-time clock: simulate the days that passed (solo), or just redraw for the moving planes (online).
   useEffect(() => {
     const id = setInterval(() => {
       const s = ref.current
       if (!s) return
-      const n = catchUp(s, Date.now())
-      if (n > 0) save()
+      if (!worldId) {
+        const n = catchUp(s, Date.now())
+        if (n > 0) save()
+      }
       bump()
     }, 1000)
     return () => clearInterval(id)
-  }, [bump, save])
+  }, [bump, save, worldId])
 
   const t = useCallback((key: string, params?: Record<string, string | number>) => translate(lang, key, params), [lang])
 
@@ -64,12 +87,89 @@ export function GameProvider({ children }: { children: ReactNode }) {
     setTimeout(() => setToast((m) => (m === msg ? null : m)), 3500)
   }, [])
 
+  // The live connection to an online world. It reconnects by itself when the line drops.
+  useEffect(() => {
+    if (!worldId) return
+    let stop = false
+    let retry = 0
+    let timer: ReturnType<typeof setTimeout> | undefined
+    let ping: ReturnType<typeof setInterval> | undefined
+    let opened = false
+    const connect = () => {
+      setConn('connecting')
+      const ws = new WebSocket(wsUrl(worldId))
+      wsRef.current = ws
+      ws.onopen = () => {
+        retry = 0
+        opened = true
+        setConn('open')
+        ping = setInterval(() => ws.readyState === WebSocket.OPEN && ws.send(JSON.stringify({ t: 'ping' })), 60_000)
+      }
+      ws.onmessage = (e) => {
+        const m = JSON.parse(e.data as string)
+        if (m.t === 'state') {
+          ref.current = migrate(m.s)
+          setOnline(m.world)
+          bump()
+        } else if (m.t === 'players') {
+          setOnline((o) => (o ? { ...o, players: m.players } : o))
+        } else if (m.t === 'ack' && m.err) {
+          showToast(translate(lang, m.err.key, m.err.params))
+        }
+      }
+      ws.onclose = () => {
+        clearInterval(ping)
+        if (wsRef.current === ws) wsRef.current = null
+        if (stop) return
+        // A refused connection (not in this world, server gone) closes before it ever opened: give up after a few tries.
+        if (!opened && retry >= 3) {
+          setLastWorld('')
+          setWorldId('')
+          setOnline(null)
+          ref.current = null
+          setLobby(true)
+          showToast(translate(lang, 'mp.cantConnect'))
+          bump()
+          return
+        }
+        setConn('lost')
+        retry++
+        timer = setTimeout(connect, Math.min(30_000, 1000 * 2 ** Math.min(retry, 5)))
+      }
+    }
+    connect()
+    return () => {
+      stop = true
+      clearTimeout(timer)
+      clearInterval(ping)
+      wsRef.current?.close()
+      wsRef.current = null
+      setConn('off')
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [worldId])
+
+  const send = useCallback((msg: Record<string, unknown>) => {
+    const ws = wsRef.current
+    if (!ws || ws.readyState !== WebSocket.OPEN) {
+      showToast(translate(lang, 'mp.offline'))
+      return false
+    }
+    ws.send(JSON.stringify({ ...msg, id: nextMsg.current++ }))
+    return true
+  }, [lang, showToast])
+
   const act = useCallback(
     (fn: (s: GameState) => void) => {
       const s = ref.current
       if (!s) return false
       try {
-        fn(s)
+        if (worldId) {
+          // Run it here at once so the screen responds, and send the same actions to the server, which has the final say.
+          if (!wsRef.current || wsRef.current.readyState !== WebSocket.OPEN) throw new GameError('mp.offline')
+          const calls = record(() => fn(s))
+          if (calls.length) send({ t: 'act', calls })
+        } else fn(s)
         save()
         bump()
         return true
@@ -79,7 +179,7 @@ export function GameProvider({ children }: { children: ReactNode }) {
         return false
       }
     },
-    [bump, lang, save, showToast],
+    [bump, lang, save, showToast, worldId, send],
   )
 
   const value = useMemo<Ctx>(
@@ -106,7 +206,7 @@ export function GameProvider({ children }: { children: ReactNode }) {
       },
       nextDay: () => {
         const s = ref.current
-        if (!s) return
+        if (!s || worldId) return
         simulateDay(s)
         s.lastTickAt = Date.now()
         save()
@@ -114,9 +214,37 @@ export function GameProvider({ children }: { children: ReactNode }) {
       },
       toast,
       tick,
+      online: worldId ? online : null,
+      conn,
+      enterWorld: (id) => {
+        setLobby(false)
+        setLastWorld(id)
+        ref.current = null
+        setOnline(null)
+        setWorldId(id)
+      },
+      leaveWorld: () => {
+        setLastWorld('')
+        setWorldId('')
+        setOnline(null)
+        ref.current = null
+        setLobby(true)
+      },
+      lobby,
+      openLobby: () => {
+        ref.current = null
+        setLobby(true)
+      },
+      closeLobby: () => {
+        ref.current = load()
+        setLobby(false)
+      },
+      sendPause: (on) => void send({ t: 'pause', on }),
+      sendSpeed: (minutes) => void send({ t: 'speed', minutes }),
+      showToast,
     }),
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [lang, t, act, toast, tick],
+    [lang, t, act, toast, tick, online, conn, worldId, send, lobby],
   )
 
   return <GameContext.Provider value={value}>{children}</GameContext.Provider>

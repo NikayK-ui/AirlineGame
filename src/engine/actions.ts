@@ -1,0 +1,99 @@
+import * as S from './sim'
+import type { GameState } from './types'
+
+// ---------- player actions ----------
+// Every change a player makes goes through one of these functions. In multiplayer the page runs the action at once
+// (so the screen responds without waiting) and records its name and arguments; the server then runs the same action
+// on the real world. The UI imports these from here instead of from sim.
+
+type Action = (s: GameState, ...args: never[]) => unknown
+
+const LIST = {
+  applyTemplate: S.applyTemplate, applyTemplateToPlanes: S.applyTemplateToPlanes, assign: S.assign, buyFuelContract: S.buyFuelContract,
+  buyNew: S.buyNew, buyUsed: S.buyUsed, closeRoute: S.closeRoute, convertPlane: S.convertPlane, deleteTemplate: S.deleteTemplate,
+  endCodeshare: S.endCodeshare, expelFromAlliance: S.expelFromAlliance, fireAgent: S.fireAgent, foundAlliance: S.foundAlliance,
+  hireAgent: S.hireAgent, inviteToAlliance: S.inviteToAlliance, joinAlliance: S.joinAlliance, launchLoyalty: S.launchLoyalty,
+  leaseNew: S.leaseNew, leaveAlliance: S.leaveAlliance, openBase: S.openBase, openCargoDivision: S.openCargoDivision, openRoute: S.openRoute,
+  renameAlliance: S.renameAlliance, repayLoan: S.repayLoan, saveTemplate: S.saveTemplate, sellPlane: S.sellPlane,
+  setAllianceFee: S.setAllianceFee, setAllianceRule: S.setAllianceRule, setCargoPrice: S.setCargoPrice, setConfig: S.setConfig,
+  setMaintThreshold: S.setMaintThreshold, setPrices: S.setPrices, setReg: S.setReg, setRegPrefix: S.setRegPrefix, setReserve: S.setReserve,
+  setTurnaround: S.setTurnaround, signCodeshare: S.signCodeshare, startCampaign: S.startCampaign, startCheck: S.startCheck,
+  startStudy: S.startStudy, startUpgrade: S.startUpgrade,
+}
+
+export const ACTIONS: Record<string, Action> = LIST as unknown as Record<string, Action>
+
+export interface RecordedAction {
+  name: string
+  args: unknown[]
+}
+
+let recorder: RecordedAction[] | null = null
+let depth = 0
+
+/** Runs fn and returns the actions it called (only the outermost ones). */
+export function record(fn: () => void): RecordedAction[] {
+  const prev = recorder
+  recorder = []
+  try {
+    fn()
+    return recorder
+  } finally {
+    recorder = prev
+  }
+}
+
+function wrap<F extends (s: GameState, ...args: never[]) => unknown>(name: string, f: F): F {
+  return ((s: GameState, ...args: never[]) => {
+    if (recorder && depth === 0) recorder.push({ name, args: JSON.parse(JSON.stringify(args)) })
+    depth++
+    try {
+      return f(s, ...args)
+    } finally {
+      depth--
+    }
+  }) as F
+}
+
+export * from './sim'
+export const applyTemplate = wrap('applyTemplate', S.applyTemplate)
+export const applyTemplateToPlanes = wrap('applyTemplateToPlanes', S.applyTemplateToPlanes)
+export const assign = wrap('assign', S.assign)
+export const buyFuelContract = wrap('buyFuelContract', S.buyFuelContract)
+export const buyNew = wrap('buyNew', S.buyNew)
+export const buyUsed = wrap('buyUsed', S.buyUsed)
+export const closeRoute = wrap('closeRoute', S.closeRoute)
+export const convertPlane = wrap('convertPlane', S.convertPlane)
+export const deleteTemplate = wrap('deleteTemplate', S.deleteTemplate)
+export const endCodeshare = wrap('endCodeshare', S.endCodeshare)
+export const expelFromAlliance = wrap('expelFromAlliance', S.expelFromAlliance)
+export const fireAgent = wrap('fireAgent', S.fireAgent)
+export const foundAlliance = wrap('foundAlliance', S.foundAlliance)
+export const hireAgent = wrap('hireAgent', S.hireAgent)
+export const inviteToAlliance = wrap('inviteToAlliance', S.inviteToAlliance)
+export const joinAlliance = wrap('joinAlliance', S.joinAlliance)
+export const launchLoyalty = wrap('launchLoyalty', S.launchLoyalty)
+export const leaseNew = wrap('leaseNew', S.leaseNew)
+export const leaveAlliance = wrap('leaveAlliance', S.leaveAlliance)
+export const openBase = wrap('openBase', S.openBase)
+export const openCargoDivision = wrap('openCargoDivision', S.openCargoDivision)
+export const openRoute = wrap('openRoute', S.openRoute)
+export const renameAlliance = wrap('renameAlliance', S.renameAlliance)
+export const repayLoan = wrap('repayLoan', S.repayLoan)
+export const saveTemplate = wrap('saveTemplate', S.saveTemplate)
+export const sellPlane = wrap('sellPlane', S.sellPlane)
+export const setAllianceFee = wrap('setAllianceFee', S.setAllianceFee)
+export const setAllianceRule = wrap('setAllianceRule', S.setAllianceRule)
+export const setCargoPrice = wrap('setCargoPrice', S.setCargoPrice)
+export const setConfig = wrap('setConfig', S.setConfig)
+export const setMaintThreshold = wrap('setMaintThreshold', S.setMaintThreshold)
+export const setPrices = wrap('setPrices', S.setPrices)
+export const setReg = wrap('setReg', S.setReg)
+export const setRegPrefix = wrap('setRegPrefix', S.setRegPrefix)
+export const setReserve = wrap('setReserve', S.setReserve)
+export const setTurnaround = wrap('setTurnaround', S.setTurnaround)
+export const signCodeshare = wrap('signCodeshare', S.signCodeshare)
+export const startCampaign = wrap('startCampaign', S.startCampaign)
+export const startCheck = wrap('startCheck', S.startCheck)
+export const startStudy = wrap('startStudy', S.startStudy)
+export const startUpgrade = wrap('startUpgrade', S.startUpgrade)

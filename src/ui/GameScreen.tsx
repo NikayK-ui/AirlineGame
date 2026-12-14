@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react'
 import { useRunningGame } from '../game'
-import { setRegPrefix } from '../engine/sim'
+import { setRegPrefix } from '../engine/actions'
 import { MapView } from './MapView'
 import { Airports, Finance, Fleet, Maintenance, Market, News, Overview, Routes } from './Panels'
 import { Templates } from './Templates'
@@ -16,7 +16,7 @@ const TABS: Tab[] = ['overview', 'fleet', 'templates', 'routes', 'market', 'mark
 type Layout = 'map' | 'split' | 'panel'
 
 export function GameScreen() {
-  const { s, t, money, date, act, nextDay, tick, lang, setLang, reset } = useRunningGame()
+  const { s, t, money, date, act, nextDay, tick, lang, setLang, reset, online, conn, sendPause, sendSpeed, leaveWorld, openLobby } = useRunningGame()
   const [tab, setTab] = useState<Tab>('overview')
   const [airportSel, setAirportSel] = useState<string | null>(null)
   const [routeSel, setRouteSel] = useState<string | null>(null)
@@ -54,8 +54,12 @@ export function GameScreen() {
         <div className={'stat' + (s.cash < 0 ? ' bad' : '')}>{t('top.cash')}: {money(s.cash)}</div>
         <div className="stat">{t('top.rep')}: {Math.round(s.reputation)}</div>
         <div className="spacer" />
-        <button onClick={() => act((g) => { g.paused = !g.paused; g.lastTickAt = Date.now() })}>{s.paused ? '▶ ' + t('top.play') : '⏸ ' + t('top.pause')}</button>
-        <button onClick={nextDay} title="Test">{t('top.nextDay')}</button>
+        {online && conn !== 'open' && <div className="stat bad">⚠ {t('mp.reconnecting')}</div>}
+        {online && <div className="stat" title={online.players.map((p) => p.airline + (p.online ? ' ●' : '')).join('\n')}>🌐 {online.name} · {online.players.filter((p) => p.online).length}/{online.players.length}</div>}
+        {!online && <button onClick={() => act((g) => { g.paused = !g.paused; g.lastTickAt = Date.now() })}>{s.paused ? '▶ ' + t('top.play') : '⏸ ' + t('top.pause')}</button>}
+        {online?.admin && <button onClick={() => sendPause(!s.paused)}>{s.paused ? '▶ ' + t('top.play') : '⏸ ' + t('top.pause')}</button>}
+        {online && !online.admin && s.paused && <div className="stat bad">⏸ {t('mp.pausedByAdmin')}</div>}
+        {!online && <button onClick={nextDay} title="Test">{t('top.nextDay')}</button>}
         <div className="seg dark">
           {(['map', 'split', 'panel'] as Layout[]).map((l) => (
             <button key={l} className={layout === l ? 'on' : ''} onClick={() => changeLayout(l)} title={t('layout.' + l)}>
@@ -75,7 +79,8 @@ export function GameScreen() {
             </label>
             <label>
               {t('menu.speed')}: <b>{s.settings.minutesPerDay}</b>
-              <input type="range" min={5} max={30} value={s.settings.minutesPerDay} onChange={(e) => act((g) => { g.settings.minutesPerDay = Number(e.target.value) })} />
+              <input type="range" min={5} max={30} value={s.settings.minutesPerDay} disabled={!!online && !online.admin} onChange={(e) => { const v = Number(e.target.value); if (online) sendSpeed(v); else act((g) => { g.settings.minutesPerDay = v }) }} />
+              {online && !online.admin && <span className="muted small">{t('mp.adminOnly')}</span>}
             </label>
             <label>
               {t('menu.regPrefix')}
@@ -84,9 +89,34 @@ export function GameScreen() {
                 <button className="plain-btn" onClick={() => act((g) => setRegPrefix(g, prefix))}>{t('menu.savePrefix')}</button>
               </span>
             </label>
-            <button className="danger" onClick={() => { if ((prompt(t('menu.confirm')) ?? '').trim().toUpperCase() === (lang === 'nl' ? 'JA' : 'YES')) reset() }}>
-              {t('menu.newGame')}
-            </button>
+            {online ? (
+              <>
+                <div className="mp-box">
+                  <b>🌐 {online.name}</b>
+                  {online.invite && (
+                    <div>
+                      {t('mp.inviteCode')}: <code className="invite">{online.invite}</code>
+                      <div className="muted small">{t('mp.inviteShare')}</div>
+                    </div>
+                  )}
+                  <ul className="mp-players">
+                    {online.players.map((p) => (
+                      <li key={p.user}>
+                        <span className={p.online ? 'dot on' : 'dot'} /> {p.airline} <span className="muted small">({p.user}, {p.home}){p.autopilot ? ' · ' + t('mp.autopilot') : ''}{p.bankrupt ? ' · ' + t('mp.bankrupt') : ''}</span>
+                      </li>
+                    ))}
+                  </ul>
+                </div>
+                <button className="ok" onClick={leaveWorld}>{t('mp.leave')}</button>
+              </>
+            ) : (
+              <>
+                <button className="ok" onClick={openLobby}>🌐 {t('mp.playOnline')}</button>
+                <button className="danger" onClick={() => { if ((prompt(t('menu.confirm')) ?? '').trim().toUpperCase() === (lang === 'nl' ? 'JA' : 'YES')) reset() }}>
+                  {t('menu.newGame')}
+                </button>
+              </>
+            )}
           </div>
         )}
       </header>

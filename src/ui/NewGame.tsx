@@ -3,11 +3,21 @@ import { useGame } from '../game'
 import { airport } from '../engine/data'
 import { startCash } from '../engine/economy'
 import { AirportSearch } from './AirportSearch'
-import type { TrafficRights } from '../engine/types'
+import type { Settings, TrafficRights } from '../engine/types'
+import { SERVER_URL } from '../online'
 
-export function NewGame() {
+interface Props {
+  /** Opens the online part (login, lobby). Only on the solo screen. */
+  onOnline?: () => void
+  /** Set when this form makes a new online world instead of a solo game. */
+  world?: { onSubmit: (settings: Settings, worldName: string, maxPlayers: number) => void; onBack: () => void; busy?: boolean }
+}
+
+export function NewGame({ onOnline, world }: Props) {
   const { t, start, lang, setLang } = useGame()
   const [name, setName] = useState('')
+  const [worldName, setWorldName] = useState('')
+  const [maxPlayers, setMaxPlayers] = useState(8)
   const [home, setHome] = useState('AMS')
   const [startYear, setStartYear] = useState(1970)
   const [endYear, setEndYear] = useState(2030)
@@ -30,7 +40,25 @@ export function NewGame() {
             <option value="en">English</option>
           </select>
         </div>
-        <h2>{t('new.title')}</h2>
+        <h2>{t(world ? 'mp.newWorld' : 'new.title')}</h2>
+        {!world && onOnline && (
+          <div className="online-cta">
+            <button onClick={onOnline} disabled={!SERVER_URL}>🌐 {t('mp.playOnline')}</button>
+            <span className="muted small">{SERVER_URL ? t('mp.playOnlineHelp') : t('mp.noServer')}</span>
+          </div>
+        )}
+        {world && (
+          <div className="grid2">
+            <label>
+              {t('mp.worldName')}
+              <input value={worldName} maxLength={40} onChange={(e) => setWorldName(e.target.value)} placeholder={t('mp.worldNamePh')} />
+            </label>
+            <label>
+              {t('mp.maxPlayers')}
+              <input type="number" min={2} max={20} value={maxPlayers} onChange={(e) => setMaxPlayers(Number(e.target.value))} />
+            </label>
+          </div>
+        )}
         <label>
           {t('new.name')}
           <input value={name} maxLength={40} onChange={(e) => setName(e.target.value)} placeholder="Dutch Sky" />
@@ -84,13 +112,19 @@ export function NewGame() {
         <p>
           {t('new.cash')}: <b>{money(startCash(startYear, difficulty))}</b>
         </p>
-        <button
-          className="primary big"
-          disabled={!name.trim() || startYear < 1937 || startYear > 2025 || endYear <= startYear}
-          onClick={() => start({ airlineName: name.trim(), homeIata: home, startYear, endYear, difficulty, minutesPerDay: minutes, trafficRights: rights, openSkies, historicEvents: historic, realAirlines: realAI })}
-        >
-          {t('new.start')}
-        </button>
+        {(() => {
+          const settings: Settings = { airlineName: name.trim(), homeIata: home, startYear, endYear, difficulty, minutesPerDay: minutes, trafficRights: rights, openSkies, historicEvents: historic, realAirlines: realAI }
+          const bad = !name.trim() || startYear < 1937 || startYear > 2025 || endYear <= startYear
+          if (!world) return <button className="primary big" disabled={bad} onClick={() => start(settings)}>{t('new.start')}</button>
+          return (
+            <div className="row">
+              <button onClick={world.onBack}>← {t('mp.back')}</button>
+              <button className="primary big grow" disabled={bad || !worldName.trim() || world.busy} onClick={() => world.onSubmit(settings, worldName.trim(), Math.max(2, Math.min(20, maxPlayers)))}>
+                {t('mp.createWorld')}
+              </button>
+            </div>
+          )
+        })()}
       </div>
     </div>
   )

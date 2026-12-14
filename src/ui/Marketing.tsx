@@ -2,7 +2,7 @@ import { useState } from 'react'
 import { useRunningGame } from '../game'
 import { airport } from '../engine/data'
 import { CAMPAIGN_DAYS, CAMPAIGN_KINDS, TIER_SHARE, campaignCost, campaignProblem, loyaltyLaunchCost, loyaltyStrength, repeatFactor } from '../engine/marketing'
-import { launchLoyalty, startCampaign } from '../engine/sim'
+import { launchLoyalty, startCampaign } from '../engine/actions'
 import type { CampaignKind } from '../engine/types'
 
 const pct = (v: number) => Math.round(v * 100) + '%'

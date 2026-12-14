@@ -263,6 +263,8 @@ export interface GameState {
   paused: boolean
   seed: number
   aiUsed?: string[] // real airline names that have been in this world (they do not come back)
+  playerId?: string // multiplayer: this airline's user id (used as alliance leader)
+  otherSlots?: Record<string, number> // multiplayer: weekly slots other players use per airport
 }
 
 export type CampaignKind = 'route' | 'opening' | 'region' | 'brand' | 'sponsor'
@@ -311,6 +313,7 @@ export interface AIAirline {
   cash: number
   founded: number // game day
   monthProfit?: number // last full month
+  human?: string // set when this is another player in a multiplayer world (their user id)
 }
 
 export interface Alliance {

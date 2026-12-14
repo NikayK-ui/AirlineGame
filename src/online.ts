@@ -1,0 +1,94 @@
+import type { Settings } from './engine/types'
+
+// ---------- talking to the multiplayer server ----------
+// The server address is baked into the page when it is built (VITE_SERVER_URL). Without it the online button
+// says the server is not online yet.
+
+export const SERVER_URL: string = (import.meta.env.VITE_SERVER_URL as string | undefined)?.replace(/\/$/, '') ?? ''
+const TOKEN_KEY = 'airline-game-token'
+const WORLD_KEY = 'airline-game-world'
+
+export class ApiFail extends Error {
+  key: string
+  constructor(key: string) {
+    super(key)
+    this.key = key
+  }
+}
+
+export interface WorldInfo {
+  id: string
+  name: string
+  admin: string
+  invite: string
+  players: number
+  maxPlayers: number
+}
+
+export interface Me {
+  user: string
+  uid: string
+  worlds: WorldInfo[]
+}
+
+/** What the server tells each player about the world, next to their own game state. */
+export interface OnlineWorld {
+  id: string
+  name: string
+  admin: boolean
+  invite?: string
+  players: { user: string; airline: string; home: string; online: boolean; autopilot?: boolean; bankrupt?: boolean }[]
+}
+
+export const getToken = () => localStorage.getItem(TOKEN_KEY) ?? ''
+export const setToken = (t: string) => (t ? localStorage.setItem(TOKEN_KEY, t) : localStorage.removeItem(TOKEN_KEY))
+export const getLastWorld = () => localStorage.getItem(WORLD_KEY) ?? ''
+export const setLastWorld = (id: string) => (id ? localStorage.setItem(WORLD_KEY, id) : localStorage.removeItem(WORLD_KEY))
+
+async function call<T>(path: string, body?: unknown): Promise<T> {
+  if (!SERVER_URL) throw new ApiFail('mp.noServer')
+  let r: Response
+  try {
+    r = await fetch(SERVER_URL + path, {
+      method: body === undefined ? 'GET' : 'POST',
+      headers: { 'Content-Type': 'application/json', ...(getToken() ? { Authorization: 'Bearer ' + getToken() } : {}) },
+      body: body === undefined ? undefined : JSON.stringify(body),
+    })
+  } catch {
+    throw new ApiFail('mp.offline')
+  }
+  const data = (await r.json().catch(() => ({ error: 'mp.serverError' }))) as T & { error?: string }
+  if (data.error) throw new ApiFail(data.error)
+  return data
+}
+
+export async function register(name: string, password: string, invite: string) {
+  const r = await call<{ token: string }>('/api/register', { name, password, invite })
+  setToken(r.token)
+}
+
+export async function login(name: string, password: string) {
+  const r = await call<{ token: string }>('/api/login', { name, password })
+  setToken(r.token)
+}
+
+export async function logout() {
+  try {
+    await call('/api/logout', {})
+  } finally {
+    setToken('')
+    setLastWorld('')
+  }
+}
+
+export const me = () => call<Me>('/api/me')
+
+export const createWorld = (name: string, settings: Settings, maxPlayers: number) =>
+  call<{ id: string; invite: string }>('/api/worlds', { name, settings, airlineName: settings.airlineName, homeIata: settings.homeIata, maxPlayers })
+
+export const joinWorld = (invite: string, airlineName: string, homeIata: string) =>
+  call<{ id: string }>('/api/join', { invite: invite.trim().toUpperCase(), airlineName, homeIata })
+
+export function wsUrl(worldId: string): string {
+  return SERVER_URL.replace(/^http/, 'ws') + `/api/worlds/${worldId}/ws?token=${encodeURIComponent(getToken())}`
+}

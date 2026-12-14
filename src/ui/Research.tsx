@@ -2,7 +2,7 @@ import { useState } from 'react'
 import { useRunningGame } from '../game'
 import { airport } from '../engine/data'
 import { RESEARCH_DAYS, RESEARCH_MAX, activeStudies, researchLevel, studyOf, studyProblem } from '../engine/research'
-import { startStudy } from '../engine/sim'
+import { startStudy } from '../engine/actions'
 import { CLASSES, type Cabin } from '../engine/types'
 import { AirportSearch } from './AirportSearch'
 

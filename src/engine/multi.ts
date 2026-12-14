@@ -1,0 +1,284 @@
+import { airport } from './data'
+import { refFare } from './economy'
+import { ACTIONS } from './actions'
+import { GameError, closeRoute, hireAgent, newGame, sellPlane, simulateDay, worldDay } from './sim'
+import { stepFuelMarket } from './fuel'
+import { stepAI } from './ai'
+import type { AIAirline, AIRoute, GameState, NewsItem, Settings } from './types'
+
+// ---------- multiplayer worlds ----------
+// A world has one "host" state that holds everything shared (calendar, events, weather, fuel market, used market,
+// computer airlines and alliances) and one state per player for their own airline. Before a player's day or action
+// the shared parts are attached to the player's state, and afterwards written back. Other players show up in your
+// market as competitors, just like the computer airlines, and use up slots at shared airports.
+
+export const WORLD_VERSION = 1
+export const DAY_MS = 24 * 3600 * 1000
+export const AUTOPILOT_AFTER_MS = 30 * DAY_MS
+export const ADMINISTRATION_AFTER_MS = 90 * DAY_MS
+
+export interface PlayerSlot {
+  uid: string
+  user: string // login name
+  state: GameState
+  lastSeen: number // real ms
+  joined: number // real ms
+  autopilot?: boolean
+  inactiveAdmin?: boolean
+}
+
+export interface World {
+  v: number
+  id: string
+  name: string
+  admin: string // uid
+  maxPlayers: number
+  invite: string
+  created: number
+  host: GameState
+  players: Record<string, PlayerSlot>
+}
+
+const SHARED = ['day', 'events', 'ai', 'alliances', 'nextAi', 'aiUsed', 'fuelIndex', 'fuelHistory', 'historicDone', 'usedMarket', 'lastTickAt', 'paused'] as const
+
+export function createWorld(id: string, name: string, settings: Settings, admin: { uid: string; user: string }, invite: string, maxPlayers = 8, now = Date.now()): World {
+  const host = newGame({ ...settings, airlineName: name })
+  host.lastTickAt = now
+  return { v: WORLD_VERSION, id, name, admin: admin.uid, maxPlayers, invite, created: now, host, players: {} }
+}
+
+/** Returns an error key, or null when this user may start an airline in the world. */
+export function joinProblem(w: World, uid: string, homeIata: string): string | null {
+  if (w.players[uid]) return 'mp.alreadyIn'
+  if (Object.keys(w.players).length >= w.maxPlayers) return 'mp.full'
+  if (!airport(homeIata)) return 'mp.badHome'
+  return null
+}
+
+export function joinWorld(w: World, uid: string, user: string, airlineName: string, homeIata: string, now = Date.now()): PlayerSlot {
+  const problem = joinProblem(w, uid, homeIata)
+  if (problem) throw new GameError(problem)
+  const state = newGame({ ...w.host.settings, airlineName: airlineName.trim() || user, homeIata })
+  state.playerId = uid
+  state.codeshares = []
+  state.playerAlliance = null
+  // Late joiners start on the world's current day, with the start money of the world.
+  state.day = w.host.day
+  for (const b of state.bases) b.openedDay = w.host.day
+  state.news = []
+  const slot: PlayerSlot = { uid, user, state, lastSeen: now, joined: now }
+  w.players[uid] = slot
+  return slot
+}
+
+function slotsByAirport(g: GameState): Map<string, number> {
+  const m = new Map<string, number>()
+  const routes = new Map(g.routes.map((r) => [r.id, r]))
+  for (const p of g.planes) {
+    for (const a of p.schedule) {
+      const r = routes.get(a.routeId)
+      if (!r) continue
+      const n = p.freighter ? a.weekly / 2 : a.weekly
+      m.set(r.from, (m.get(r.from) ?? 0) + n)
+      m.set(r.to, (m.get(r.to) ?? 0) + n)
+    }
+  }
+  return m
+}
+
+/** Another player as a competitor in your market: one entry per base, like a computer airline. */
+function humansFor(w: World, uid: string): AIAirline[] {
+  const out: AIAirline[] = []
+  for (const o of Object.values(w.players)) {
+    if (o.uid === uid || o.state.financeState === 'bankrupt') continue
+    const g = o.state
+    const weekly = new Map<string, number>()
+    for (const p of g.planes) for (const a of p.schedule) if (!p.freighter) weekly.set(a.routeId, (weekly.get(a.routeId) ?? 0) + a.weekly)
+    const fleet = g.planes.length
+    for (const b of g.bases) {
+      const routes: AIRoute[] = []
+      for (const r of g.routes) {
+        const n = weekly.get(r.id) ?? 0
+        if (n <= 0 || (r.from !== b.iata && r.to !== b.iata)) continue
+        if (r.to === b.iata && g.bases.some((x) => x.iata === r.from)) continue // counted at its own base
+        routes.push({ to: r.from === b.iata ? r.to : r.from, weekly: n, since: r.openedDay, fare: r.prices.Y / Math.max(1, refFare(g, r.distance, 'Y')), profit: 0, lossMonths: 0, pax: r.stats.pax })
+      }
+      if (!routes.length) continue
+      out.push({
+        id: 'h:' + o.uid + ':' + b.iata, name: g.settings.airlineName, color: '#212529', hub: b.iata, country: airport(b.iata).country,
+        tier: fleet >= 60 ? 'major' : fleet >= 15 ? 'mid' : 'small', lowCost: false, strength: Math.max(0.3, Math.min(0.95, 0.35 + (0.55 * g.reputation) / 100)),
+        alliance: g.playerAlliance?.id ?? null, routes, cash: 0, founded: 0, human: o.uid,
+      })
+    }
+  }
+  return out
+}
+
+/** Puts the shared world into a player's state. Pair every attach with a detach. */
+export function attach(w: World, uid: string): GameState {
+  const g = w.players[uid].state
+  const host = w.host as unknown as Record<string, unknown>
+  const gs = g as unknown as Record<string, unknown>
+  for (const k of SHARED) gs[k] = host[k]
+  g.settings = { ...w.host.settings, airlineName: g.settings.airlineName, homeIata: g.settings.homeIata }
+  g.ai = [...w.host.ai, ...humansFor(w, uid)]
+  const other: Record<string, number> = {}
+  for (const o of Object.values(w.players)) {
+    if (o.uid === uid) continue
+    for (const [iata, n] of slotsByAirport(o.state)) other[iata] = (other[iata] ?? 0) + n
+  }
+  g.otherSlots = other
+  g.playerId = uid
+  return g
+}
+
+/** Writes the shared parts a player may have changed (used market, alliances, computer airlines) back to the world. */
+export function detach(w: World, uid: string) {
+  const g = w.players[uid].state
+  w.host.usedMarket = g.usedMarket
+  w.host.alliances = g.alliances
+  w.host.ai = g.ai.filter((a) => !a.human)
+  w.host.aiUsed = g.aiUsed
+  w.host.nextAi = g.nextAi
+  // Do not store copies of shared data in the player's own record.
+  g.events = []
+  g.ai = []
+  g.alliances = []
+  g.usedMarket = []
+  g.fuelHistory = []
+  g.historicDone = []
+  g.aiUsed = []
+  delete g.otherSlots
+}
+
+/** A player's state with the world attached, as a plain copy for sending to that player. */
+export function playerView(w: World, uid: string): GameState {
+  const g = attach(w, uid)
+  const copy = JSON.parse(JSON.stringify(g)) as GameState
+  detach(w, uid)
+  return copy
+}
+
+/** One game day for the whole world. */
+export function stepWorld(w: World, now = Date.now()) {
+  const host = w.host
+  const firstBefore = host.news[0]
+  worldDay(host)
+  // The fuel market and the computer airlines move once for everyone.
+  simulateDayWorldRest(host)
+  const fresh: NewsItem[] = []
+  for (const n of host.news) {
+    if (n === firstBefore) break
+    fresh.push(n)
+  }
+  for (const slot of Object.values(w.players)) {
+    const g = attach(w, slot.uid)
+    try {
+      runInactive(slot, g, now)
+      simulateDay(g, false)
+      for (const n of [...fresh].reverse()) g.news.unshift({ ...n, scope: 'world' })
+      // Keep room for your own news: at most 150 world items.
+      let world = 0
+      g.news = g.news.filter((n) => n.scope !== 'world' || ++world <= 150)
+    } finally {
+      detach(w, slot.uid)
+    }
+  }
+}
+
+// The world part of simulateDay that is not in worldDay: fuel market and computer airlines.
+function simulateDayWorldRest(host: GameState) {
+  let seed = host.seed
+  const rnd = () => {
+    seed = (seed + 0x6d2b79f5) | 0
+    let t = seed
+    t = Math.imul(t ^ (t >>> 15), t | 1)
+    t ^= t + Math.imul(t ^ (t >>> 7), t | 61)
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296
+  }
+  stepFuelMarket(host, rnd)
+  for (const n of stepAI(host, rnd)) host.news.unshift({ day: host.day, key: n.key, params: n.params, scope: 'world' })
+  if (host.news.length > 300) host.news.length = 300
+  host.seed = seed
+}
+
+/** Players away for a long time: the computer keeps the airline flying, and much later it goes into administration. */
+function runInactive(slot: PlayerSlot, g: GameState, now: number) {
+  const away = now - slot.lastSeen
+  slot.autopilot = away >= AUTOPILOT_AFTER_MS
+  if (!slot.autopilot) {
+    slot.inactiveAdmin = false
+    return
+  }
+  // Autopilot: a maintenance manager, and once a month routes that keep losing money are closed.
+  if (!g.agents.maintenance && g.planes.length >= 3) {
+    try {
+      hireAgent(g, 'maintenance', 1)
+    } catch {
+      /* not allowed now */
+    }
+  }
+  if (g.day % 30 === 0) {
+    for (const r of [...g.routes]) {
+      const load = r.stats.seats ? r.stats.pax / r.stats.seats : 0
+      if (r.stats.seats > 0 && r.stats.revenue < r.stats.cost * 0.85 && load < 0.5) closeRoute(g, r.id)
+    }
+  }
+  if (away >= ADMINISTRATION_AFTER_MS && g.financeState !== 'bankrupt') {
+    if (!slot.inactiveAdmin) {
+      slot.inactiveAdmin = true
+      g.financeState = 'administration'
+      g.financeDeadline = g.day + 60
+      g.news.unshift({ day: g.day, key: 'mp.inactiveAdmin', scope: 'own' })
+    }
+    g.financeState = 'administration'
+    // Assets are sold off a plane a day.
+    const p = g.planes[0]
+    if (p) sellPlane(g, p.id)
+    else g.financeState = 'bankrupt'
+  }
+}
+
+/** Days that should have passed by now; simulates them. Returns how many. */
+export function tickWorld(w: World, now = Date.now(), maxDays = 60): number {
+  const host = w.host
+  if (host.paused) {
+    host.lastTickAt = now
+    return 0
+  }
+  const ms = host.settings.minutesPerDay * 60_000
+  let n = 0
+  while (now - host.lastTickAt >= ms && n < maxDays) {
+    stepWorld(w, now)
+    host.lastTickAt += ms
+    n++
+  }
+  if (n >= maxDays) host.lastTickAt = now
+  return n
+}
+
+export function nextTickAt(w: World): number {
+  return w.host.lastTickAt + w.host.settings.minutesPerDay * 60_000
+}
+
+/** Runs a recorded player action on the server. Throws GameError when the game refuses it. */
+export function applyAction(w: World, uid: string, name: string, args: unknown[], now = Date.now()) {
+  const fn = ACTIONS[name]
+  if (!fn) throw new GameError('mp.unknownAction')
+  const slot = w.players[uid]
+  if (!slot) throw new GameError('mp.notInWorld')
+  if (w.host.paused) throw new GameError('mp.paused')
+  slot.lastSeen = now
+  const g = attach(w, uid)
+  try {
+    fn(g, ...(args as never[]))
+  } finally {
+    detach(w, uid)
+  }
+}
+
+export function setPaused(w: World, uid: string, paused: boolean, now = Date.now()) {
+  if (uid !== w.admin) throw new GameError('mp.adminOnly')
+  if (!paused && w.host.paused) w.host.lastTickAt = now
+  w.host.paused = paused
+}

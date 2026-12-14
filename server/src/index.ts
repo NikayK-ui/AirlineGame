@@ -1,0 +1,434 @@
+// Airline Game server: a Cloudflare Worker with two kinds of Durable Objects.
+// - Accounts (one): users, sessions and the list of worlds with their invite codes.
+// - WorldRoom (one per world): the world itself, its clock (an alarm per game day) and the live connections.
+import { DurableObject } from 'cloudflare:workers'
+import * as M from '../../src/engine/multi'
+import { GameError } from '../../src/engine/sim'
+import type { Settings } from '../../src/engine/types'
+
+interface Env {
+  ACCOUNTS: DurableObjectNamespace<Accounts>
+  WORLDS: DurableObjectNamespace<WorldRoom>
+  ALLOWED_ORIGINS: string
+}
+
+// ---------- helpers ----------
+
+function cors(env: Env, req: Request): Record<string, string> {
+  const origin = req.headers.get('Origin') ?? ''
+  const allowed = env.ALLOWED_ORIGINS.split(',').map((x) => x.trim())
+  return {
+    'Access-Control-Allow-Origin': allowed.includes(origin) ? origin : allowed[0],
+    'Access-Control-Allow-Methods': 'GET,POST,OPTIONS',
+    'Access-Control-Allow-Headers': 'Content-Type,Authorization',
+    Vary: 'Origin',
+  }
+}
+
+function json(env: Env, req: Request, body: unknown, status = 200): Response {
+  return new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json', ...cors(env, req) } })
+}
+
+function randomToken(bytes = 24): string {
+  const a = new Uint8Array(bytes)
+  crypto.getRandomValues(a)
+  return [...a].map((b) => b.toString(16).padStart(2, '0')).join('')
+}
+
+function inviteCode(): string {
+  const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'
+  const a = new Uint8Array(8)
+  crypto.getRandomValues(a)
+  return [...a].map((b) => chars[b % chars.length]).join('')
+}
+
+async function hashPassword(password: string, salt: string): Promise<string> {
+  const key = await crypto.subtle.importKey('raw', new TextEncoder().encode(password), 'PBKDF2', false, ['deriveBits'])
+  const bits = await crypto.subtle.deriveBits({ name: 'PBKDF2', hash: 'SHA-256', salt: new TextEncoder().encode(salt), iterations: 100_000 }, key, 256)
+  return [...new Uint8Array(bits)].map((b) => b.toString(16).padStart(2, '0')).join('')
+}
+
+class ApiError extends Error {
+  constructor(public key: string, public status = 400) {
+    super(key)
+  }
+}
+
+// ---------- accounts ----------
+
+export interface WorldInfo {
+  id: string
+  name: string
+  admin: string
+  invite: string
+  players: number
+  maxPlayers: number
+}
+
+export class Accounts extends DurableObject<Env> {
+  sql: SqlStorage
+  constructor(ctx: DurableObjectState, env: Env) {
+    super(ctx, env)
+    this.sql = ctx.storage.sql
+    this.sql.exec(`CREATE TABLE IF NOT EXISTS users (uid TEXT PRIMARY KEY, name TEXT UNIQUE COLLATE NOCASE, salt TEXT, hash TEXT, created INTEGER)`)
+    this.sql.exec(`CREATE TABLE IF NOT EXISTS sessions (token TEXT PRIMARY KEY, uid TEXT, created INTEGER)`)
+    this.sql.exec(`CREATE TABLE IF NOT EXISTS worlds (id TEXT PRIMARY KEY, name TEXT, admin TEXT, invite TEXT UNIQUE, max_players INTEGER, created INTEGER)`)
+    this.sql.exec(`CREATE TABLE IF NOT EXISTS members (uid TEXT, world TEXT, PRIMARY KEY (uid, world))`)
+  }
+
+  private worldByInvite(code: string) {
+    return this.sql.exec(`SELECT id, max_players FROM worlds WHERE invite = ?`, code.trim().toUpperCase()).toArray()[0] as { id: string; max_players: number } | undefined
+  }
+
+  /** The first user may register freely; everyone after that needs an invite code of a world. */
+  async register(name: string, password: string, invite: string): Promise<{ token: string; uid: string }> {
+    name = name.trim()
+    if (!/^[\p{L}\p{N}_.-]{3,24}$/u.test(name)) throw new ApiError('mp.badName')
+    if (password.length < 6) throw new ApiError('mp.shortPassword')
+    const users = (this.sql.exec(`SELECT COUNT(*) AS n FROM users`).one() as { n: number }).n
+    if (users > 0 && !this.worldByInvite(invite ?? '')) throw new ApiError('mp.needInvite')
+    if (this.sql.exec(`SELECT uid FROM users WHERE name = ?`, name).toArray().length) throw new ApiError('mp.nameTaken')
+    const uid = 'u' + randomToken(8)
+    const salt = randomToken(16)
+    this.sql.exec(`INSERT INTO users VALUES (?, ?, ?, ?, ?)`, uid, name, salt, await hashPassword(password, salt), Date.now())
+    return this.newSession(uid)
+  }
+
+  async login(name: string, password: string): Promise<{ token: string; uid: string }> {
+    const u = this.sql.exec(`SELECT uid, salt, hash FROM users WHERE name = ?`, name.trim()).toArray()[0] as { uid: string; salt: string; hash: string } | undefined
+    if (!u || (await hashPassword(password, u.salt)) !== u.hash) throw new ApiError('mp.badLogin', 401)
+    return this.newSession(u.uid)
+  }
+
+  private newSession(uid: string) {
+    const token = randomToken()
+    this.sql.exec(`INSERT INTO sessions VALUES (?, ?, ?)`, token, uid, Date.now())
+    return { token, uid }
+  }
+
+  /** The user behind a session token, or null. */
+  whoami(token: string): { uid: string; name: string } | null {
+    const r = this.sql.exec(`SELECT u.uid AS uid, u.name AS name FROM sessions s JOIN users u ON u.uid = s.uid WHERE s.token = ?`, token).toArray()[0]
+    return (r as { uid: string; name: string } | undefined) ?? null
+  }
+
+  logout(token: string) {
+    this.sql.exec(`DELETE FROM sessions WHERE token = ?`, token)
+  }
+
+  worldsOf(uid: string): WorldInfo[] {
+    const rows = this.sql.exec(
+      `SELECT w.id AS id, w.name AS name, w.admin AS admin, w.invite AS invite, w.max_players AS maxPlayers,
+        (SELECT COUNT(*) FROM members m2 WHERE m2.world = w.id) AS players
+       FROM worlds w JOIN members m ON m.world = w.id WHERE m.uid = ? ORDER BY w.created DESC`, uid).toArray()
+    return rows as unknown as WorldInfo[]
+  }
+
+  addWorld(id: string, name: string, admin: string, maxPlayers: number): string {
+    const invite = inviteCode()
+    this.sql.exec(`INSERT INTO worlds VALUES (?, ?, ?, ?, ?, ?)`, id, name, admin, invite, maxPlayers, Date.now())
+    return invite
+  }
+
+  worldIdByInvite(code: string): string | null {
+    return this.worldByInvite(code)?.id ?? null
+  }
+
+  addMember(uid: string, world: string) {
+    this.sql.exec(`INSERT OR IGNORE INTO members VALUES (?, ?)`, uid, world)
+  }
+
+  isMember(uid: string, world: string): boolean {
+    return this.sql.exec(`SELECT 1 FROM members WHERE uid = ? AND world = ?`, uid, world).toArray().length > 0
+  }
+}
+
+// ---------- worlds ----------
+
+const BACKUP_EVERY_MS = 24 * 3600 * 1000
+
+export class WorldRoom extends DurableObject<Env> {
+  world: M.World | null = null
+
+  private async load(): Promise<M.World | null> {
+    if (this.world) return this.world
+    const meta = await this.ctx.storage.get<Omit<M.World, 'host' | 'players'>>('meta')
+    if (!meta) return null
+    const host = await this.ctx.storage.get<M.World['host']>('host')
+    const uids = (await this.ctx.storage.get<string[]>('uids')) ?? []
+    const players: M.World['players'] = {}
+    for (const uid of uids) {
+      const p = await this.ctx.storage.get<M.PlayerSlot>('p:' + uid)
+      if (p) players[uid] = p
+    }
+    this.world = { ...meta, host: host!, players }
+    return this.world
+  }
+
+  private async save(changedPlayers?: string[]) {
+    const w = this.world
+    if (!w) return
+    const { host, players, ...meta } = w
+    const puts: Record<string, unknown> = { meta, host, uids: Object.keys(players) }
+    for (const uid of changedPlayers ?? Object.keys(players)) puts['p:' + uid] = players[uid]
+    await this.ctx.storage.put(puts)
+    const last = (await this.ctx.storage.get<number>('lastBackup')) ?? 0
+    if (Date.now() - last > BACKUP_EVERY_MS) {
+      const day = new Date().toISOString().slice(0, 10)
+      await this.ctx.storage.put({ ['backup:' + day]: JSON.stringify(w), lastBackup: Date.now() })
+      const keys = [...(await this.ctx.storage.list({ prefix: 'backup:' })).keys()].sort()
+      for (const k of keys.slice(0, Math.max(0, keys.length - 3))) await this.ctx.storage.delete(k)
+    }
+  }
+
+  private async schedule() {
+    const w = this.world
+    if (!w) return
+    await this.ctx.storage.setAlarm(w.host.paused ? Date.now() + 3600_000 : Math.max(Date.now() + 1000, M.nextTickAt(w)))
+  }
+
+  async init(id: string, name: string, settings: Settings, admin: { uid: string; user: string }, invite: string, maxPlayers: number) {
+    if (await this.load()) throw new ApiError('mp.exists')
+    this.world = M.createWorld(id, name, settings, admin, invite, maxPlayers)
+    await this.save()
+    await this.schedule()
+  }
+
+  async join(uid: string, user: string, airlineName: string, homeIata: string) {
+    const w = await this.load()
+    if (!w) throw new ApiError('mp.noWorld', 404)
+    M.tickWorld(w)
+    try {
+      M.joinWorld(w, uid, user, airlineName, homeIata)
+    } catch (e) {
+      if (e instanceof GameError) throw new ApiError(e.key)
+      throw e
+    }
+    await this.save()
+    this.broadcast()
+  }
+
+  async summary(): Promise<{ players: { user: string; airline: string; planes: number; autopilot: boolean }[]; paused: boolean; day: number } | null> {
+    const w = await this.load()
+    if (!w) return null
+    return {
+      players: Object.values(w.players).map((p) => ({ user: p.user, airline: p.state.settings.airlineName, planes: p.state.planes.length, autopilot: !!p.autopilot })),
+      paused: w.host.paused,
+      day: w.host.day,
+    }
+  }
+
+  async exportWorld(uid: string): Promise<string> {
+    const w = await this.load()
+    if (!w || w.admin !== uid) throw new ApiError('mp.adminOnly', 403)
+    return JSON.stringify(w)
+  }
+
+  async alarm() {
+    const w = await this.load()
+    if (!w) return
+    const n = M.tickWorld(w)
+    if (n > 0) {
+      await this.save()
+      this.broadcast()
+    }
+    await this.schedule()
+  }
+
+  /** Sends every connected player their own view of the world. */
+  private broadcast(only?: string) {
+    const w = this.world
+    if (!w) return
+    for (const ws of this.ctx.getWebSockets()) {
+      const [uid] = this.ctx.getTags(ws)
+      if (only && uid !== only) continue
+      if (!w.players[uid]) continue
+      try {
+        ws.send(JSON.stringify(this.stateMessage(w, uid)))
+      } catch {
+        /* closed */
+      }
+    }
+  }
+
+  private stateMessage(w: M.World, uid: string) {
+    return {
+      t: 'state',
+      s: M.playerView(w, uid),
+      world: { id: w.id, name: w.name, admin: w.admin === uid, invite: w.admin === uid ? w.invite : undefined, players: this.playerList(w) },
+    }
+  }
+
+  private playerList(w: M.World, leaving?: WebSocket) {
+    return Object.values(w.players).map((p) => ({
+      user: p.user,
+      airline: p.state.settings.airlineName,
+      home: p.state.settings.homeIata,
+      online: this.ctx.getWebSockets(p.uid).some((x) => x !== leaving),
+      autopilot: !!p.autopilot,
+      bankrupt: p.state.financeState === 'bankrupt',
+    }))
+  }
+
+  /** Tells everyone who is online now (cheap: no game state). */
+  private sendPlayers(leaving?: WebSocket) {
+    const w = this.world
+    if (!w) return
+    const msg = JSON.stringify({ t: 'players', players: this.playerList(w, leaving) })
+    for (const ws of this.ctx.getWebSockets()) {
+      if (ws === leaving) continue
+      try {
+        ws.send(msg)
+      } catch {
+        /* closed */
+      }
+    }
+  }
+
+  async fetch(req: Request): Promise<Response> {
+    const uid = req.headers.get('X-Uid')
+    if (!uid || req.headers.get('Upgrade') !== 'websocket') return new Response('expected websocket', { status: 400 })
+    const w = await this.load()
+    if (!w || !w.players[uid]) return new Response('not in world', { status: 403 })
+    const pair = new WebSocketPair()
+    this.ctx.acceptWebSocket(pair[1], [uid])
+    w.players[uid].lastSeen = Date.now()
+    M.tickWorld(w)
+    pair[1].send(JSON.stringify(this.stateMessage(w, uid)))
+    this.sendPlayers()
+    return new Response(null, { status: 101, webSocket: pair[0] })
+  }
+
+  async webSocketMessage(ws: WebSocket, message: string | ArrayBuffer) {
+    const [uid] = this.ctx.getTags(ws)
+    const w = await this.load()
+    if (!w || !w.players[uid]) return
+    let msg: { t: string; id?: number; calls?: { name: string; args: unknown[] }[]; on?: boolean; minutes?: number }
+    try {
+      msg = JSON.parse(typeof message === 'string' ? message : new TextDecoder().decode(message))
+    } catch {
+      return
+    }
+    w.players[uid].lastSeen = Date.now()
+    const ticked = M.tickWorld(w)
+    let err: { key: string; params?: Record<string, string | number> } | null = null
+    try {
+      if (msg.t === 'act') {
+        for (const c of msg.calls ?? []) M.applyAction(w, uid, c.name, c.args)
+      } else if (msg.t === 'pause') {
+        M.setPaused(w, uid, !!msg.on)
+      } else if (msg.t === 'speed') {
+        if (uid !== w.admin) throw new GameError('mp.adminOnly')
+        w.host.settings.minutesPerDay = Math.max(5, Math.min(30, Math.round(msg.minutes ?? 15)))
+      } else if (msg.t === 'ping') {
+        // only keeps lastSeen fresh
+      }
+    } catch (e) {
+      if (e instanceof GameError) err = { key: e.key, params: e.params }
+      else err = { key: 'mp.serverError', params: { msg: String(e) } }
+    }
+    if (msg.id !== undefined) ws.send(JSON.stringify({ t: 'ack', id: msg.id, err }))
+    const everyone = ticked > 0 || msg.t === 'pause' || msg.t === 'speed' || (msg.t === 'act' && !err)
+    await this.save(everyone ? undefined : [uid])
+    if (msg.t === 'pause' || msg.t === 'speed' || ticked > 0) await this.schedule()
+    // Your own actions change what others see (competition, slots, used market), so everyone gets a fresh view.
+    if (everyone) this.broadcast()
+    else this.broadcast(uid)
+  }
+
+  async webSocketClose(ws: WebSocket, code: number) {
+    await this.load()
+    this.sendPlayers(ws)
+    try {
+      ws.close(code, 'bye')
+    } catch {
+      /* already closed */
+    }
+  }
+}
+
+// ---------- the HTTP API ----------
+
+async function body<T>(req: Request): Promise<T> {
+  try {
+    return (await req.json()) as T
+  } catch {
+    throw new ApiError('mp.badRequest')
+  }
+}
+
+function newWorldId(): string {
+  return 'w' + randomToken(6)
+}
+
+export default {
+  async fetch(req: Request, env: Env): Promise<Response> {
+    if (req.method === 'OPTIONS') return new Response(null, { headers: cors(env, req) })
+    const url = new URL(req.url)
+    const accounts = env.ACCOUNTS.get(env.ACCOUNTS.idFromName('accounts'))
+    const token = (req.headers.get('Authorization') ?? '').replace(/^Bearer /, '') || url.searchParams.get('token') || ''
+    try {
+      const path = url.pathname
+      if (path === '/api/health') return json(env, req, { ok: true })
+      if (path === '/api/register' && req.method === 'POST') {
+        const b = await body<{ name: string; password: string; invite?: string }>(req)
+        return json(env, req, await accounts.register(b.name ?? '', b.password ?? '', b.invite ?? ''))
+      }
+      if (path === '/api/login' && req.method === 'POST') {
+        const b = await body<{ name: string; password: string }>(req)
+        return json(env, req, await accounts.login(b.name ?? '', b.password ?? ''))
+      }
+      const me = token ? await accounts.whoami(token) : null
+      if (!me) throw new ApiError('mp.notLoggedIn', 401)
+      if (path === '/api/logout' && req.method === 'POST') {
+        await accounts.logout(token)
+        return json(env, req, { ok: true })
+      }
+      if (path === '/api/me') {
+        const worlds = await accounts.worldsOf(me.uid)
+        return json(env, req, { user: me.name, uid: me.uid, worlds })
+      }
+      if (path === '/api/worlds' && req.method === 'POST') {
+        const b = await body<{ name: string; settings: Settings; airlineName: string; homeIata: string; maxPlayers?: number }>(req)
+        const id = newWorldId()
+        const max = Math.max(2, Math.min(20, Math.round(b.maxPlayers ?? 8)))
+        const name = (b.name ?? '').trim().slice(0, 40) || 'Wereld'
+        const invite = await accounts.addWorld(id, name, me.uid, max)
+        const room = env.WORLDS.get(env.WORLDS.idFromName(id))
+        await room.init(id, name, { ...b.settings, homeIata: b.homeIata }, { uid: me.uid, user: me.name }, invite, max)
+        await room.join(me.uid, me.name, b.airlineName ?? me.name, b.homeIata)
+        await accounts.addMember(me.uid, id)
+        return json(env, req, { id, invite })
+      }
+      if (path === '/api/join' && req.method === 'POST') {
+        const b = await body<{ invite: string; airlineName: string; homeIata: string }>(req)
+        const id = await accounts.worldIdByInvite(b.invite ?? '')
+        if (!id) throw new ApiError('mp.badInvite', 404)
+        const room = env.WORLDS.get(env.WORLDS.idFromName(id))
+        await room.join(me.uid, me.name, b.airlineName ?? me.name, b.homeIata)
+        await accounts.addMember(me.uid, id)
+        return json(env, req, { id })
+      }
+      const m = path.match(/^\/api\/worlds\/(w[0-9a-f]+)\/(ws|summary|export)$/)
+      if (m) {
+        const [, id, what] = m
+        if (!(await accounts.isMember(me.uid, id))) throw new ApiError('mp.notInWorld', 403)
+        const room = env.WORLDS.get(env.WORLDS.idFromName(id))
+        if (what === 'ws') {
+          const headers = new Headers(req.headers)
+          headers.set('X-Uid', me.uid)
+          return room.fetch(new Request(req.url, { headers }))
+        }
+        if (what === 'summary') return json(env, req, await room.summary())
+        return new Response(await room.exportWorld(me.uid), { headers: { 'Content-Type': 'application/json', 'Content-Disposition': `attachment; filename="${id}.json"`, ...cors(env, req) } })
+      }
+      throw new ApiError('mp.notFound', 404)
+    } catch (e) {
+      // Errors thrown inside a Durable Object arrive here as plain errors with the same message.
+      const key = e instanceof ApiError ? e.key : e instanceof Error && /^mp\.|^err\./.test(e.message) ? e.message : 'mp.serverError'
+      const status = e instanceof ApiError ? e.status : key === 'mp.serverError' ? 500 : 400
+      if (key === 'mp.serverError') console.error(e)
+      return json(env, req, { error: key }, status)
+    }
+  },
+}

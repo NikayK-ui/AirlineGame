@@ -12,7 +12,7 @@ import {
   isOver, leaseMonthly, leaseNew, ledgerCosts, ledgerIncome, orderTotal, maxExtraWeekly, minTurnaround, openBase, openRoute, planeAgeYears,
   convertPlane, staffCount, planeHoursPerWeek, repayLoan, setCargoPrice, routeProblem, sellPlane, setPrices, setReg, setReserve,
   setTurnaround, slotsAt, slotsUsed, startCheck, startUpgrade, upgradeCost,
-} from '../engine/sim'
+} from '../engine/actions'
 import { CLASSES, type AircraftType, type LedgerDay, type Plane, type Route } from '../engine/types'
 import { AircraftPhoto } from './AircraftPhoto'
 import { PlaneProduct } from './Templates'
