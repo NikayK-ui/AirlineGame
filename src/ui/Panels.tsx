@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { useRunningGame } from '../game'
 import { AIRCRAFT, aircraft, airport, availableNew } from '../engine/data'
 import {
@@ -16,7 +16,7 @@ import {
 import { CLASSES, type AircraftType, type LedgerDay, type Plane, type Route } from '../engine/types'
 import { AircraftPhoto } from './AircraftPhoto'
 import { PlaneProduct } from './Templates'
-import { FuelPanel } from './Agents'
+import { FuelPanel, MaintThreshold } from './Agents'
 import { AirportSearch } from './AirportSearch'
 import { useUi } from './uiState'
 import { bellyKg, conversionInfo, flightCargoKg, isFreighter, refCargoRate, routeCargoRate } from '../engine/cargo'
@@ -341,6 +341,7 @@ export function Maintenance() {
   return (
     <div>
       <p className="muted">{t('mnt.help')}</p>
+      {s.agents.maintenance ? <MaintThreshold /> : <p className="muted small">{t('mnt.noAgent')}</p>}
       {types.length === 0 ? (
         <p className="muted">{t('fleet.empty')}</p>
       ) : (
@@ -383,14 +384,85 @@ export function Maintenance() {
 
 // ---------------- Routes ----------------
 
+type RouteStatus = 'all' | 'loss' | 'low' | 'full' | 'idle' | 'rivals'
+type RouteSort = 'name' | 'profit' | 'load' | 'distance' | 'pax'
+const CONTINENTS = ['EU', 'NA', 'SA', 'AS', 'AF', 'OC']
+
 export function Routes({ focus, onFocus }: { focus: string | null; onFocus: (id: string | null) => void }) {
   const { s, t } = useRunningGame()
+  const [q, setQ] = useState('')
+  const [base, setBase] = useState('')
+  const [cont, setCont] = useState('')
+  const [type, setType] = useState('')
+  const [status, setStatus] = useState<RouteStatus>('all')
+  const [sort, setSort] = useState<RouteSort>('name')
+  const flying = useMemo(() => {
+    const m = new Map<string, Set<string>>()
+    for (const p of s.planes) for (const a of p.schedule) {
+      if (!m.has(a.routeId)) m.set(a.routeId, new Set())
+      m.get(a.routeId)!.add(p.typeId)
+    }
+    return m
+  }, [s.planes, s.day])
+  const types = [...new Set(s.planes.map((p) => p.typeId))].map(aircraft).sort((a, b) => a.name.localeCompare(b.name))
+  const load = (r: Route) => (r.stats.seats ? r.stats.pax / r.stats.seats : 0)
+  const list = s.routes.filter((r) => {
+    const far = r.from === base ? r.to : r.from
+    if (q) {
+      const needle = q.toLowerCase()
+      const hit = [r.from, r.to, airport(r.from).city, airport(r.to).city].some((x) => x.toLowerCase().includes(needle))
+      if (!hit) return false
+    }
+    if (base && r.from !== base && r.to !== base) return false
+    if (cont && airport(far).continent !== cont && airport(r.to).continent !== cont) return false
+    if (type && !flying.get(r.id)?.has(type)) return false
+    if (status === 'loss' && r.stats.revenue >= r.stats.cost) return false
+    if (status === 'low' && !(r.stats.seats > 0 && load(r) < 0.6)) return false
+    if (status === 'full' && !(load(r) > 0.95)) return false
+    if (status === 'idle' && flying.has(r.id)) return false
+    if (status === 'rivals' && rivalsOn(s, r.from, r.to).length === 0) return false
+    return true
+  })
+  const profit = (r: Route) => r.stats.revenue - r.stats.cost
+  list.sort((a, b) =>
+    sort === 'profit' ? profit(b) - profit(a) : sort === 'load' ? load(b) - load(a) : sort === 'distance' ? b.distance - a.distance
+      : sort === 'pax' ? b.stats.pax - a.stats.pax : (a.from + a.to).localeCompare(b.from + b.to))
   return (
     <div>
-      <OpenRoute />
+      <OpenRoute onOpened={(id) => { onFocus(id); setQ(''); setStatus('all') }} />
       {s.routes.length === 0 && <p className="muted">{t('route.empty')}</p>}
+      {s.routes.length > 0 && (
+        <div className="card filters">
+          <div className="row wrap">
+            <input placeholder={t('route.search')} value={q} onChange={(e) => setQ(e.target.value)} />
+            {s.bases.length > 1 && (
+              <select value={base} onChange={(e) => setBase(e.target.value)}>
+                <option value="">{t('route.allBases')}</option>
+                {s.bases.map((b) => <option key={b.iata} value={b.iata}>{b.iata}</option>)}
+              </select>
+            )}
+            <select value={cont} onChange={(e) => setCont(e.target.value)}>
+              <option value="">{t('route.allContinents')}</option>
+              {CONTINENTS.map((c) => <option key={c} value={c}>{t('cont.' + c)}</option>)}
+            </select>
+            <select value={type} onChange={(e) => setType(e.target.value)}>
+              <option value="">{t('route.allTypes')}</option>
+              {types.map((ty) => <option key={ty.id} value={ty.id}>{ty.name}</option>)}
+            </select>
+            <select value={sort} onChange={(e) => setSort(e.target.value as RouteSort)}>
+              {(['name', 'profit', 'load', 'pax', 'distance'] as RouteSort[]).map((k) => <option key={k} value={k}>{t('route.sort.' + k)}</option>)}
+            </select>
+          </div>
+          <div className="seg wrap">
+            {(['all', 'loss', 'low', 'full', 'idle', 'rivals'] as RouteStatus[]).map((k) => (
+              <button key={k} className={status === k ? 'on' : ''} onClick={() => setStatus(k)}>{t('route.status.' + k)}</button>
+            ))}
+          </div>
+          <p className="muted small">{t('route.shown', { n: list.length, total: s.routes.length })}</p>
+        </div>
+      )}
       <div className="list">
-        {s.routes.map((r) => (
+        {list.map((r) => (
           <RouteCard key={r.id} r={r} open={focus === r.id} onToggle={() => onFocus(focus === r.id ? null : r.id)} />
         ))}
       </div>
@@ -398,7 +470,7 @@ export function Routes({ focus, onFocus }: { focus: string | null; onFocus: (id:
   )
 }
 
-function OpenRoute({ presetTo }: { presetTo?: string }) {
+function OpenRoute({ presetTo, onOpened }: { presetTo?: string; onOpened?: (id: string) => void }) {
   const { s, t, act } = useRunningGame()
   const { range, setRange } = useUi()
   const [from, setFrom] = useState(s.bases[0]?.iata ?? '')
@@ -427,7 +499,13 @@ function OpenRoute({ presetTo }: { presetTo?: string }) {
           </>
         )}
         {dist !== null && <span className="muted">{dist.toLocaleString()} km</span>}
-        <button className="primary" disabled={!to || !!rights} onClick={() => act((g) => { openRoute(g, from, to); setTo(presetTo ?? '') })}>
+        <button className="primary" disabled={!to || !!rights} onClick={() => {
+          let id = ''
+          if (act((g) => { id = openRoute(g, from, to).id })) {
+            setTo(presetTo ?? '')
+            onOpened?.(id)
+          }
+        }}>
           {t('route.open')}
         </button>
       </div>
@@ -453,6 +531,10 @@ function OpenRoute({ presetTo }: { presetTo?: string }) {
 
 function RouteCard({ r, open, onToggle }: { r: Route; open: boolean; onToggle: () => void }) {
   const { s, t, money, act } = useRunningGame()
+  const ref = useRef<HTMLDivElement>(null)
+  useEffect(() => {
+    if (open) ref.current?.scrollIntoView({ block: 'nearest', behavior: 'smooth' })
+  }, [open])
   const [prices, setP] = useState(r.prices)
   const rivals = rivalsOn(s, r.from, r.to)
   const [cargoP, setCargoP] = useState(Number(routeCargoRate(s, r).toFixed(2)))
@@ -460,7 +542,7 @@ function RouteCard({ r, open, onToggle }: { r: Route; open: boolean; onToggle: (
   const profit = r.stats.revenue - r.stats.cost
   const planes = s.planes.filter((p) => p.schedule.some((a) => a.routeId === r.id))
   return (
-    <div className="card">
+    <div className="card" ref={ref}>
       <button className="card-head" onClick={onToggle}>
         <span>
           <b>{r.from} ⇄ {r.to}</b> <span className="muted small">{r.distance} km</span>

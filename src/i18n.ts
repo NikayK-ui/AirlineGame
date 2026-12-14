@@ -106,7 +106,7 @@ const nl: Dict = {
   'market.fuel': 'brandstof',
   'market.buy': 'Kopen {p}',
   'market.lease': 'Leasen {p}/mnd',
-  'market.deal': 'Startdeal: eerste vliegtuig voor max {p}',
+  'market.deal': 'Startdeal: je eerste gekochte vliegtuig kost maximaal {p}. Dit geldt voor toestellen tot en met de grootte van een Boeing 737-200 (130 stoelen).',
   'market.base': 'Stationeren op',
   'market.age': '{n} jaar oud',
   'market.notYet': 'Nog niet leverbaar',
@@ -644,6 +644,37 @@ const nl: Dict = {
   'map.oneAirline': 'Eén maatschappij tonen…',
   'comp.showOnMap': 'Toon routes op kaart',
   'comp.hideOnMap': 'Verberg op kaart',
+  'agent.maintenance': 'Onderhoudsmanager',
+  'agent.desc.maintenance': 'Stuurt toestellen zelf naar groot onderhoud zodra hun conditie onder de grens komt die jij instelt.',
+  'agent.lvl.maintenance.1': 'Eén toestel tegelijk in onderhoud.',
+  'agent.lvl.maintenance.2': 'Drie tegelijk, en wacht bij net onder de grens op een vrije reserve, zodat er minder vluchten uitvallen.',
+  'agent.lvl.maintenance.3': 'Geen limiet, en onderhandelt 10% korting op groot onderhoud.',
+  'mnt.threshold': 'Groot onderhoud onder {pct}% conditie',
+  'mnt.thresholdHelp': 'Hoger houdt je toestellen betrouwbaarder, maar je betaalt vaker voor groot onderhoud.',
+  'mnt.noAgent': 'Tip: een onderhoudsmanager (bij Agents) plant groot onderhoud automatisch in.',
+  'news.maintAgent': 'Onderhoudsmanager stuurt {reg} naar groot onderhoud (conditie {pct}%).',
+  'route.search': 'Zoek op code of stad…',
+  'route.allBases': 'Alle bases',
+  'route.allContinents': 'Alle werelddelen',
+  'route.allTypes': 'Alle toesteltypes',
+  'route.sort.name': 'Sorteer: naam',
+  'route.sort.profit': 'Sorteer: winst',
+  'route.sort.load': 'Sorteer: bezetting',
+  'route.sort.pax': 'Sorteer: passagiers',
+  'route.sort.distance': 'Sorteer: afstand',
+  'route.status.all': 'Alle',
+  'route.status.loss': 'Verlies',
+  'route.status.low': 'Bezetting < 60%',
+  'route.status.full': 'Vol (> 95%)',
+  'route.status.idle': 'Zonder toestel',
+  'route.status.rivals': 'Met concurrentie',
+  'route.shown': '{n} van {total} routes',
+  'cont.EU': 'Europa',
+  'cont.NA': 'Noord-Amerika',
+  'cont.SA': 'Zuid-Amerika',
+  'cont.AS': 'Azië en Midden-Oosten',
+  'cont.AF': 'Afrika',
+  'cont.OC': 'Oceanië',
 }
 
 const en: Dict = {
@@ -747,7 +778,7 @@ const en: Dict = {
   'market.fuel': 'fuel',
   'market.buy': 'Buy {p}',
   'market.lease': 'Lease {p}/mo',
-  'market.deal': 'Starter deal: first aircraft for at most {p}',
+  'market.deal': 'Starter deal: your first purchased aircraft costs at most {p}. It covers aircraft up to the size of a Boeing 737-200 (130 seats).',
   'market.base': 'Station at',
   'market.age': '{n} years old',
   'market.notYet': 'Not available yet',
@@ -1285,6 +1316,37 @@ const en: Dict = {
   'map.oneAirline': 'Show one airline…',
   'comp.showOnMap': 'Show routes on map',
   'comp.hideOnMap': 'Hide from map',
+  'agent.maintenance': 'Maintenance manager',
+  'agent.desc.maintenance': 'Sends aircraft to heavy maintenance by itself once their condition drops below the limit you set.',
+  'agent.lvl.maintenance.1': 'One aircraft in maintenance at a time.',
+  'agent.lvl.maintenance.2': 'Three at a time, and when just under the limit waits for a free reserve, so fewer flights are lost.',
+  'agent.lvl.maintenance.3': 'No limit, and negotiates 10% off heavy maintenance.',
+  'mnt.threshold': 'Heavy maintenance below {pct}% condition',
+  'mnt.thresholdHelp': 'Higher keeps your aircraft more reliable, but you pay for heavy maintenance more often.',
+  'mnt.noAgent': 'Tip: a maintenance manager (under Agents) schedules heavy maintenance automatically.',
+  'news.maintAgent': 'Maintenance manager sends {reg} to heavy maintenance (condition {pct}%).',
+  'route.search': 'Search code or city…',
+  'route.allBases': 'All bases',
+  'route.allContinents': 'All continents',
+  'route.allTypes': 'All aircraft types',
+  'route.sort.name': 'Sort: name',
+  'route.sort.profit': 'Sort: profit',
+  'route.sort.load': 'Sort: load factor',
+  'route.sort.pax': 'Sort: passengers',
+  'route.sort.distance': 'Sort: distance',
+  'route.status.all': 'All',
+  'route.status.loss': 'Loss',
+  'route.status.low': 'Load < 60%',
+  'route.status.full': 'Full (> 95%)',
+  'route.status.idle': 'No aircraft',
+  'route.status.rivals': 'With competition',
+  'route.shown': '{n} of {total} routes',
+  'cont.EU': 'Europe',
+  'cont.NA': 'North America',
+  'cont.SA': 'South America',
+  'cont.AS': 'Asia and Middle East',
+  'cont.AF': 'Africa',
+  'cont.OC': 'Oceania',
 }
 
 const DICTS: Record<Lang, Dict> = { nl, en }
@@ -1316,9 +1378,9 @@ export function formatMoney(lang: Lang, v: number): string {
   const abs = Math.abs(v)
   const sign = v < 0 ? '-' : ''
   const loc = lang === 'nl' ? 'nl-NL' : 'en-US'
-  if (abs >= 1e9) return sign + '$' + (abs / 1e9).toLocaleString(loc, { maximumFractionDigits: 2 }) + (lang === 'nl' ? ' mld' : 'B')
-  if (abs >= 1e6) return sign + '$' + (abs / 1e6).toLocaleString(loc, { maximumFractionDigits: 1 }) + (lang === 'nl' ? ' mln' : 'M')
-  return sign + '$' + Math.round(abs).toLocaleString(loc)
+  if (abs >= 1e9) return sign + '€' + (abs / 1e9).toLocaleString(loc, { maximumFractionDigits: 2 }) + (lang === 'nl' ? ' mld' : 'B')
+  if (abs >= 1e6) return sign + '€' + (abs / 1e6).toLocaleString(loc, { maximumFractionDigits: 1 }) + (lang === 'nl' ? ' mln' : 'M')
+  return sign + '€' + Math.round(abs).toLocaleString(loc)
 }
 
 export function formatDate(lang: Lang, startYear: number, day: number): string {

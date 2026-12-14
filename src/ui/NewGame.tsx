@@ -17,7 +17,7 @@ export function NewGame() {
   const [openSkies, setOpenSkies] = useState(true)
   const [historic, setHistoric] = useState(true)
   const ap = airport(home)
-  const money = (v: number) => '$' + (v / 1e6).toFixed(1) + (lang === 'nl' ? ' mln' : 'M')
+  const money = (v: number) => '€' + (v / 1e6).toFixed(1) + (lang === 'nl' ? ' mln' : 'M')
 
   return (
     <div className="newgame">

@@ -1,7 +1,7 @@
 import { AIRCRAFT, AIRPORTS, aircraft, airport, availableNew } from './data'
 import {
   CATERING_OPTIONS, DAYS_PER_YEAR, IFE_FROM, IFE_OPTIONS, defaultClassProduct, WIFI_FROM, blockHours, cabinSpace, commonalityDiscount, defaultConfig, defaultPrices,
-  gateFee, ifeInstallCost, inRegion, maintPerHour, marketDemand, marketShare, money2020, newPrice, refFare, revenueMultiplier,
+  gateFee, ifeInstallCost, EUR_PER_USD, cpi, inRegion, maintPerHour, marketDemand, marketShare, money2020, newPrice, refFare, revenueMultiplier,
   runwayOf, classService, dutyFreePerPax, isHolidayAirport, standardTurnaround, startCash, typeBaseMaintPerDay, weeklySlots, wifiInstallCost,
   yearFrac, yearOf,
 } from './economy'
@@ -17,7 +17,7 @@ import {
   type AgentKind, type CampaignKind, type LedgerDay, type NewsItem, type Plane, type Route, type Settings, type UpgradeKind,
 } from './types'
 
-export const SAVE_VERSION = 9
+export const SAVE_VERSION = 10
 export const TAX_RATE = 0.25
 
 // ---------- helpers ----------
@@ -193,9 +193,17 @@ export function firstPlaneCap(s: GameState): number {
   return startCash(s.settings.startYear, s.settings.difficulty) * 0.5
 }
 
+/** The starter deal only covers small jets and props: up to the size of a Boeing 737-200. */
+export const FIRST_DEAL_MAX_SEATS = 130
+
+export function dealApplies(s: GameState, typeId: string): boolean {
+  const t = aircraft(typeId)
+  return s.firstPlaneDeal && !t.freighter && t.seats <= FIRST_DEAL_MAX_SEATS
+}
+
 export function buyPrice(s: GameState, typeId: string): number {
   const p = newPrice(aircraft(typeId), yearFrac(s))
-  return s.firstPlaneDeal ? Math.min(p, firstPlaneCap(s)) : p
+  return dealApplies(s, typeId) ? Math.min(p, firstPlaneCap(s)) : p
 }
 
 export function leaseMonthly(s: GameState, typeId: string): number {
@@ -261,18 +269,21 @@ function order(s: GameState, typeId: string, base: string, owned: boolean, templ
   const days = deliveryDays(s, typeId)
   let p: Plane
   if (owned) {
-    const price = s.firstPlaneDeal ? buyPrice(s, typeId) : buyPrice(s, typeId) * (1 - discount)
+    const deal = dealApplies(s, typeId)
+    const price = deal ? buyPrice(s, typeId) : buyPrice(s, typeId) * (1 - discount)
     assertCanSpend(s, price)
     s.cash -= price
     p = makePlane(s, typeId, base, s.day + days, true, price, 0, days)
-    if (s.firstPlaneDeal) news(s, 'news.firstDeal')
+    if (deal) {
+      news(s, 'news.firstDeal')
+      s.firstPlaneDeal = false
+    }
   } else {
     const monthly = leaseMonthly(s, typeId) * (1 - discount)
     assertCanSpend(s, monthly * 2)
     s.cash -= monthly * 2 // deposit
     p = makePlane(s, typeId, base, s.day + days, false, 0, monthly, days)
   }
-  s.firstPlaneDeal = false
   s.planes.push(p)
   const tpl = templateId ? s.templates.find((x) => x.id === templateId && x.typeId === typeId) : undefined
   if (tpl) {
@@ -290,7 +301,7 @@ function order(s: GameState, typeId: string, base: string, owned: boolean, templ
 export function orderTotal(s: GameState, typeId: string, count: number): number {
   const d = bulkDiscount(count)
   let total = 0
-  for (let i = 0; i < count; i++) total += i === 0 && s.firstPlaneDeal ? buyPrice(s, typeId) : newPrice(aircraft(typeId), yearFrac(s)) * (1 - d)
+  for (let i = 0; i < count; i++) total += i === 0 && dealApplies(s, typeId) ? buyPrice(s, typeId) : newPrice(aircraft(typeId), yearFrac(s)) * (1 - d)
   return total
 }
 
@@ -485,7 +496,37 @@ export function startCheck(s: GameState, planeId: string) {
 }
 
 export function checkCost(s: GameState, p: Plane): number {
-  return newPrice(aircraft(p.typeId), yearFrac(s)) * 0.02
+  // A level 3 maintenance manager negotiates 10% off.
+  return newPrice(aircraft(p.typeId), yearFrac(s)) * 0.02 * (s.agents.maintenance?.level === 3 ? 0.9 : 1)
+}
+
+// ---------- maintenance manager ----------
+
+export const MAINT_AT_ONCE = [1, 3, 99]
+
+export function setMaintThreshold(s: GameState, pct: number) {
+  s.maintThreshold = Math.max(20, Math.min(95, Math.round(pct)))
+}
+
+/** Sends worn planes to heavy maintenance by itself. Level 1: one at a time. Level 2: three, and waits for a free reserve
+ *  at the base when the plane is only just under the limit. Level 3: no limit and 10% cheaper. */
+function runMaintAgent(s: GameState) {
+  const a = s.agents.maintenance
+  if (!a) return
+  const limit = s.maintThreshold ?? 60
+  let busy = s.planes.filter((p) => p.status === 'check').length
+  const worn = s.planes.filter((p) => (p.status === 'active' || p.status === 'reserve') && p.condition < limit).sort((x, y) => x.condition - y.condition)
+  for (const p of worn) {
+    if (busy >= MAINT_AT_ONCE[a.level - 1]) break
+    if (a.level >= 2 && p.status === 'active' && p.condition > limit - 8) {
+      const reserve = s.planes.some((x) => x.status === 'reserve' && x.base === p.base && x.id !== p.id)
+      if (!reserve && p.condition > limit - 3) continue // not urgent yet: wait for a quieter moment
+    }
+    if (checkCost(s, p) > s.cash) break
+    startCheck(s, p.id)
+    busy++
+    news(s, 'news.maintAgent', { reg: p.reg, pct: Math.round(p.condition) })
+  }
 }
 
 // ---------- routes ----------
@@ -794,6 +835,7 @@ export function simulateDay(s: GameState) {
   stepFuelMarket(s, () => rng(s))
   for (const n of stepAI(s, () => rng(s))) news(s, n.key, n.params, n.scope)
   for (const st of stepResearch(s, () => rng(s))) news(s, 'news.studyDone', { from: st.from, to: st.to })
+  runMaintAgent(s)
   for (const c of runFuelAgent(s, () => nid(s, 'f'))) {
     news(s, 'news.fuelAgent', { pct: Math.round(c.share * 100), months: Math.round((c.endDay - c.startDay) / 30.4) })
   }
@@ -1267,6 +1309,11 @@ export function migrate(raw: any): GameState | null {
     raw.studies = []
     raw.version = 9
   }
+  if (raw.version === 9) {
+    // Round 7: money in today's euros instead of dollars of the game year. Scale every amount once.
+    rescaleMoney(raw as GameState, EUR_PER_USD / cpi(yearFrac(raw as GameState)))
+    raw.version = 10
+  }
   return raw.version === SAVE_VERSION ? (raw as GameState) : null
 }
 
@@ -1484,4 +1531,37 @@ export function startStudy(s: GameState, from: string, to: string) {
   const problem = studyProblem(s, from, to)
   if (problem) throw new GameError(problem)
   s.studies.push(newStudy(s, nid(s, 'st'), from, to))
+}
+
+/** Multiply every stored amount of money by f (used once when the currency changed). */
+function rescaleMoney(s: GameState, f: number) {
+  s.cash *= f
+  s.loan *= f
+  for (const p of s.planes) {
+    p.value *= f
+    p.leaseMonthly *= f
+  }
+  for (const r of s.routes) {
+    for (const c of CLASSES) r.prices[c] = Math.round(r.prices[c] * f)
+    if (r.cargoPrice) r.cargoPrice *= f
+    r.stats.revenue *= f
+    r.stats.cost *= f
+    if (r.stats.cargoRevenue) r.stats.cargoRevenue *= f
+  }
+  for (const d of s.ledger) {
+    const rec = d as unknown as Record<string, number>
+    for (const k of Object.keys(rec)) if (k !== 'day' && k !== 'pax' && typeof rec[k] === 'number') rec[k] *= f
+  }
+  for (const o of s.usedMarket) o.price *= f
+  for (const c of s.fuelContracts) {
+    c.price *= f
+    c.result *= f
+  }
+  s.fuelHistory = s.fuelHistory.map((v) => v * f)
+  for (const c of s.campaigns) c.cost *= f
+  for (const ai of s.ai) {
+    ai.cash *= f
+    if (ai.monthProfit) ai.monthProfit *= f
+    for (const r of ai.routes) r.profit *= f
+  }
 }

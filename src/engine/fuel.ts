@@ -86,6 +86,7 @@ export interface AgentDef {
 }
 
 export const AGENTS: AgentDef[] = [
+  { kind: 'maintenance', minPlanes: 3, salary: [5_000, 10_000, 18_000], available: true },
   { kind: 'research', minPlanes: 0, salary: [4_000, 8_000, 14_000], available: true },
   { kind: 'fuel', minPlanes: 10, salary: [8_000, 15_000, 25_000], available: true },
   { kind: 'marketing', minPlanes: 20, salary: [10_000, 18_000, 30_000], available: false },

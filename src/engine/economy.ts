@@ -31,17 +31,23 @@ export function yearFrac(s: GameState): number {
 }
 
 /** Converts 2020 dollars to dollars of the current game year. */
-export function money2020(s: GameState, usd2020: number): number {
-  return usd2020 * cpi(yearFrac(s))
+/**
+ * The game shows all money in euros at today's value (2020 price level), in every game year.
+ * So a ticket in 1970 costs what that trip would cost in today's money. EUR_PER_USD converts the 2020-dollar data.
+ */
+export const EUR_PER_USD = 0.9
+
+export function money2020(_s: GameState, usd2020: number): number {
+  return usd2020 * EUR_PER_USD
 }
 
-/** New price in current-year dollars. */
-export function newPrice(t: AircraftType, year: number): number {
-  return t.price * 1e6 * (cpi(year) / cpi(t.from))
+/** New price in today's euros (the data has the price in dollars of the year the type came out). */
+export function newPrice(t: AircraftType, _year: number): number {
+  return ((t.price * 1e6) / cpi(t.from)) * EUR_PER_USD
 }
 
-export function maintPerHour(t: AircraftType, year: number): number {
-  return t.maint * (cpi(year) / cpi(t.from))
+export function maintPerHour(t: AircraftType, _year: number): number {
+  return (t.maint / cpi(t.from)) * EUR_PER_USD
 }
 
 /** Seat space per class relative to one economy seat. */
@@ -334,8 +340,8 @@ export function fuelPricePerKg(s: GameState): number {
   return p
 }
 
-export function startCash(year: number, difficulty: number): number {
-  return (60 - 3.5 * difficulty) * 1e6 * cpi(year)
+export function startCash(_year: number, difficulty: number): number {
+  return (60 - 3.5 * difficulty) * 1e6 * EUR_PER_USD
 }
 
 export function runwayOf(a: Airport): number {

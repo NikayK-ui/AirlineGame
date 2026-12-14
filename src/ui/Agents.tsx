@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { useRunningGame } from '../game'
 import { ResearchPanel } from './Research'
+import { setMaintThreshold } from '../engine/sim'
 import { money2020 } from '../engine/economy'
 import { AGENTS, CONTRACT_MONTHS, contractPrice, hedgedShare, marketFuelPrice } from '../engine/fuel'
 import { buyFuelContract, deliveredCount, fireAgent, hireAgent } from '../engine/sim'
@@ -47,6 +48,7 @@ export function Agents() {
                 </div>
                 {cur && <button className="danger" onClick={() => act((g) => fireAgent(g, d.kind))}>{t('agent.fire')}</button>}
                 {d.kind === 'research' && <ResearchPanel />}
+                {d.kind === 'maintenance' && cur && <MaintThreshold />}
               </>
             )}
           </div>
@@ -129,5 +131,19 @@ function FuelChart({ values }: { values: number[] }) {
     <svg viewBox={`0 0 ${w} ${h}`} className="chart" preserveAspectRatio="none">
       <path d={d} fill="none" stroke="#f08c00" strokeWidth={1.5} vectorEffect="non-scaling-stroke" />
     </svg>
+  )
+}
+
+export function MaintThreshold() {
+  const { s, t, act } = useRunningGame()
+  const v = s.maintThreshold ?? 60
+  return (
+    <div className="card inset">
+      <label className="inline">
+        {t('mnt.threshold', { pct: v })}
+        <input type="range" min={20} max={95} step={5} value={v} onChange={(e) => act((g) => setMaintThreshold(g, Number(e.target.value)))} />
+      </label>
+      <p className="muted small">{t('mnt.thresholdHelp')}</p>
+    </div>
   )
 }

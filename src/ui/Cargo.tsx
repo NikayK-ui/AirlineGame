@@ -6,7 +6,7 @@ import { CARGO_DIVISION_PLANES, cargoDivisionCost, conversionInfo, flightCargoKg
 import { convertPlane, deliveredCount, openCargoDivision, planeAgeYears } from '../engine/sim'
 
 const pct = (v: number) => Math.round(v * 100) + '%'
-export const rate = (v: number) => '$' + v.toFixed(2)
+export const rate = (v: number) => '€' + v.toFixed(2)
 export const tonnes = (kg: number) => (kg / 1000).toLocaleString(undefined, { maximumFractionDigits: 1 }) + ' t'
 
 export function Cargo() {

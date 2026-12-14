@@ -211,7 +211,7 @@ export interface FuelContract {
   byAgent?: boolean
 }
 
-export type AgentKind = 'research' | 'fuel' | 'marketing' | 'price' | 'alliance'
+export type AgentKind = 'research' | 'maintenance' | 'fuel' | 'marketing' | 'price' | 'alliance'
 
 export interface Agent {
   level: 1 | 2 | 3
@@ -248,6 +248,7 @@ export interface GameState {
   cargoDivision: { name: string; openedDay: number } | null
   ai: AIAirline[]
   studies: Study[]
+  maintThreshold?: number // the maintenance manager sends planes to heavy maintenance below this condition
   nextAi?: number
   alliances: Alliance[]
   playerAlliance: { id: string; since: number } | null
