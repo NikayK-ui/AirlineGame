@@ -9,6 +9,13 @@
 - Eigen catering per basis (vanaf 60 toestellen): maaltijden zijn iets goedkoper en beter. Het chefmenu met wijn en het meergangenmenu kun je alleen nog serveren met eigen catering.
 - Brandstofbesparende aanpassingen (vanaf 50 toestellen): winglets, motorupgrades en lichtere stoelen, elk vanaf het jaar dat ze echt bestonden. Kies per type hoeveel toestellen tegelijk de hangar in gaan. Reservetoestellen gaan eerst.
 
+### Dochtermaatschappij
+
+- Nieuw tabblad Dochter: richt vanaf 150 toestellen en 10 jaar een tweede merk op met eigen naam, kleur, reputatie en sterren (€1 miljard, 6 maanden).
+- Kies budget (meer economy, minder business) of regionaal (sterk op routes tot 1.500 km). Vluchten van de dochter zijn 15% goedkoper aan bemanning, onderhoud, landen en gates.
+- Draag routes over (de toestellen gaan mee) of koop toestellen en open routes direct voor de dochter. Overstappers wisselen gewoon tussen beide merken op je hubs.
+- De dochter mag nooit groter worden dan de hoofdmaatschappij, gemeten op omzet over de laatste 12 maanden.
+
 ### Leases en vlootvernieuwing
 
 - Een lease loopt nu 10 jaar. Je krijgt 90 en 30 dagen vooraf een bericht. Doe je niets, dan gaat het toestel terug naar de leasemaatschappij.
@@ -29,6 +36,13 @@
 - Training centre (from 80 aircraft): lower staff costs, fewer delays and a better reputation.
 - Own catering per base (from 60 aircraft): meals are a bit cheaper and better. The chef menu with wine and the multi-course menu now need your own catering.
 - Fuel-saving retrofits (from 50 aircraft): winglets, engine upgrades and lighter seats, each from the year they really existed. Choose per type how many aircraft go into the hangar at once. Spare aircraft go first.
+
+### Subsidiary
+
+- New Subsidiary tab: from 150 aircraft and 10 years, found a second brand with its own name, colour, reputation and stars (€1 billion, 6 months).
+- Choose budget (more economy, less business) or regional (strong on routes up to 1,500 km). Subsidiary flights cost 15% less in crew, maintenance, landing and gates.
+- Move routes (their aircraft go along) or buy aircraft and open routes straight for the subsidiary. Transfer passengers change between both brands at your hubs.
+- The subsidiary may never grow bigger than the parent, measured on revenue over the last 12 months.
 
 ### Leases and fleet renewal
 
