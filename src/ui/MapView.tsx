@@ -305,6 +305,8 @@ export function MapView({ s, tick, range, selectedRoute, onAirport, onRoute, foc
   const [showAllies, setShowAllies] = useState(() => localStorage.getItem('airline-game-allies') === '1')
   const [showEvents, setShowEvents] = useState(() => localStorage.getItem('airline-game-events') !== '0')
   const [showNight, setShowNight] = useState(() => localStorage.getItem('airline-game-night') !== '0')
+  // On phones the legend starts folded; the fold button is only shown there (CSS).
+  const [legendOpen, setLegendOpen] = useState(() => !window.matchMedia('(max-width: 800px)').matches)
   const evText = (geo: ReturnType<typeof eventsGeo>) => {
     for (const f of geo.features) {
       const p = f.properties as { label?: string; text?: string }
@@ -477,7 +479,8 @@ export function MapView({ s, tick, range, selectedRoute, onAirport, onRoute, foc
   return (
     <div className="map">
       <div ref={el} className="map-canvas" />
-      <div className="map-legend">
+      <button className={`map-legend-fold${legendOpen ? ' open' : ''}`} onClick={() => setLegendOpen((o) => !o)}>{legendOpen ? '✕' : `☰ ${t('map.legend')}`}</button>
+      <div className={`map-legend${legendOpen ? '' : ' folded'}`}>
         <span>{t('map.freq')}</span>
         <div className="map-legend-bar" style={{ background: `linear-gradient(90deg, ${FREQ_STOPS.map(([, c]) => c).join(', ')})` }} />
         <div className="map-legend-scale"><span>1</span><span>14</span><span>70+</span></div>
