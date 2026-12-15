@@ -39,7 +39,7 @@ function hm(h: number): string {
   return Math.floor(m / 60) + ':' + String(m % 60).padStart(2, '0')
 }
 import { fillableWeekly, studyOf } from '../engine/research'
-import { competitionFactor, rivalName, rivalsOn } from '../engine/ai'
+import { rivalName, rivalsOn } from '../engine/ai'
 
 const pct = (v: number) => Math.round(v * 100) + '%'
 
@@ -651,7 +651,16 @@ function RouteCard({ r, open, onToggle }: { r: Route; open: boolean; onToggle: (
                 )}
               </span>
             )}
-            {rivals.length > 0 && <span>{t('route.rivals')}: {rivals.map((x) => `${rivalName(x.ai)} ${x.weekly}/${t('fleet.wk')}`).join(', ')} ({t('comp.shareLoss', { pct: pct(1 - competitionFactor(s, r)) })})</span>}
+            {rivals.length > 0 && <span>{t('route.rivals')}: {rivals.map((x) => `${rivalName(x.ai)} ${x.weekly}/${t('fleet.wk')}`).join(', ')}</span>}
+            {r.stats.market && r.stats.market.total > 0 && (
+              <span>
+                {t('route.market', { n: Math.round(r.stats.market.total) })} · {t('route.marketYou', { n: Math.round(r.stats.market.you) })}
+                {r.stats.market.rivals.map((m) => {
+                  const ai = s.ai.find((a) => a.id === m.id)
+                  return ai ? ` · ${rivalName(ai)} ${Math.round(m.pax)}` : ''
+                })}
+              </span>
+            )}
             {(r.stats.cargoCap ?? 0) > 0 && <span>{t('route.cargo')}: {tonnes(r.stats.cargo ?? 0)} / {tonnes(r.stats.cargoCap ?? 0)} · {money(r.stats.cargoRevenue ?? 0)}{(r.stats.cargoSpecial ?? 0) > 0 && <> · ⭐ {t('cargo.specialRoute', { kg: tonnes(r.stats.cargoSpecial ?? 0) })}</>}</span>}
           </div>
           {r.stats.snow && (

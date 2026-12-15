@@ -1,7 +1,7 @@
 import { AIRCRAFT, AIRPORTS, aircraft, airport, availableNew } from './data'
 import {
   CATERING_OPTIONS, DAYS_PER_YEAR, IFE_FROM, IFE_OPTIONS, defaultClassProduct, WIFI_FROM, cabinSpace, commonalityDiscount, defaultConfig, defaultPrices,
-  gateFee, ifeInstallCost, EUR_PER_USD, cpi, inRegion, maintPerHour, marketDemand, marketShare, money2020, newPrice, refFare, revenueMultiplier,
+  gateFee, ifeInstallCost, EUR_PER_USD, cpi, inRegion, maintPerHour, attractiveness, marketDemand, marketShare, money2020, outsideWeight, newPrice, refFare, revenueMultiplier,
   runwayOf, classService, dutyFreePerPax, shopShare, isHolidayAirport, standardTurnaround, startCash, typeBaseMaintPerDay, weeklySlots, wifiInstallCost,
   yearFrac, yearOf,
 } from './economy'
@@ -11,9 +11,10 @@ import { newStudy, stepResearch, studyProblem } from './research'
 import { LEASE_YEARS, handOver, stepLeases } from './fleet'
 import { SUB_COST_FACTOR, openSubRouteCheck, routeReputation, subReputationDay, subShareFactor } from './subsidiary'
 import { MRO_CHECK_DAYS, MRO_MAINT, TRAINING_CREW, TRAINING_DELAY, TRAINING_REP, TRAINING_STAFF, facilityDay, kitchenOnRoute, retrofitFuelFactor, stepProjects } from './facilities'
-import { ME, ALLIANCE_MIN_PLANES, FOUND_MIN_PLANES, FOUND_MIN_REP, allianceDailyIncome, allianceFoundCost, foundProblem, homeRival, inviteProblem, membersOf, allianceDailyFee, allianceJoinCost, allianceProblem, codeshareCost, codeshareProblem, competitionFactor, createAI, partnerFeed, partnerIds, stepAI } from './ai'
+import { ME, ALLIANCE_MIN_PLANES, FOUND_MIN_PLANES, FOUND_MIN_REP, allianceDailyIncome, allianceFoundCost, foundProblem, homeRival, inviteProblem, membersOf, allianceDailyFee, allianceJoinCost, allianceProblem, codeshareCost, codeshareProblem, rivalsOn, createAI, partnerFeed, partnerIds, stepAI } from './ai'
 import { CARGO_DIVISION_PLANES, OUTSIZE_SHARE, SPECIAL_RATE, specialDemand, specialLevel, cargoDemand, cargoDivisionCost, cargoHandling, cargoShare, conversionInfo, flightCargoKg, isFreighter, refCargoRate, routeCargoRate, sizeOf } from './cargo'
 import { runPriceAgent } from './pricing'
+import { rivalSeats, rivalWeight, splitMarket, type Offer } from './market'
 import { backfillHistory, recordDay } from './history'
 import { CONNECT_DEMAND, CONNECT_FARE, CONNECT_MISS, addMissed, connectTimeOf, emptyMissed, missedConnections, missedCost, type MissedResult } from './connections'
 import { LIVERY_NEW_EFFECT, liveryCost, liveryChangeBoosts, liveryNewFactor, runMarketingAgent, campaignBoost, campaignProblem, loungeBuildCost, loungeDailyCost, loungeLevel, loyaltyDay, loyaltyLaunchCost, loyaltyShareFactor, loyaltyStrength, newCampaign, reputationBoost } from './marketing'
@@ -29,7 +30,7 @@ export const APPROACH_RAIN_DELAY = 0.1
 import { baseProblem, historicActive, noDutyFree, routeRightsProblem, runHistoric, skipPastHistoric } from './rules'
 import {
   CLASSES, type ActiveEvent, type AircraftType, type Airport, type Base, type Cabin, type Config, type EventKind, type GameState,
-  type AgentKind, type CampaignKind, type LedgerDay, type Livery, type NewsItem, type Plane, type Route, type Settings, type UpgradeKind,
+  type AgentKind, type CampaignKind, type LedgerDay, type Livery, type NewsItem, type Plane, type Route, type RouteStats, type Settings, type UpgradeKind,
 } from './types'
 
 export const SAVE_VERSION = 10
@@ -1131,6 +1132,7 @@ export function simulateDay(s: GameState, world = true) {
   const left = new Map<string, Cabin>()
   const ticketRev = new Map<string, number>()
   const wanted = new Map<string, Partial<Cabin>>() // passengers who wanted a seat, per seat offered
+  const marketInfo = new Map<string, NonNullable<RouteStats['market']>>()
   const onTime = new Map<string, number>()
   const cancelShare = new Map<string, number>()
   const quality = new Map<string, number>()
@@ -1138,31 +1140,46 @@ export function simulateDay(s: GameState, world = true) {
   const loyal = loyaltyStrength(s)
   const fresh = liveryNewFactor(s)
   const partners = partnerIds(s)
+  const outside = outsideWeight(s)
+  const noCompete = s.alliances.find((a) => a.id === s.playerAlliance?.id)?.rule === 'noCompete'
   for (const r of s.routes) {
     const agg = routeAgg.get(r.id)!
     const q = agg.qn ? agg.quality / agg.qn : 1
     const boost = campaignBoost(s, r)
-    const comp = competitionFactor(s, r, partners)
     const feed = partnerFeed(s, r, partners)
+    const rivals = rivalsOn(s, r.from, r.to)
     quality.set(r.id, q)
     const got = zero()
     const rest = zero()
     let rev = 0
+    let marketTotal = 0
+    const rivalPax = rivals.map(() => 0)
     for (const c of CLASSES) {
       const perDir = agg.seats[c]
+      // The route's travellers in this class, shared by every airline that flies it.
+      const market = marketDemand(s, r.from, r.to, r.distance, c) * feed
+      marketTotal += market
+      const rivalOffers: Offer[] = rivals.map((x) => ({
+        w: rivalWeight(x.ai, x.weekly, x.fare, c) * (partners.has(x.ai.id) ? (noCompete ? 0.1 : 0.25) : 1),
+        seats: rivalSeats(x.ai, x.weekly, c, x.seats),
+      }))
+      const base = attractiveness(r.prices[c], refFare(s, r.distance, c, r.from, r.to), c, q, agg.weekly, avgScore(agg, c), routeReputation(s, r)) * loyaltyShareFactor(s, r, c, loyal) * subShareFactor(s, r, c) * fresh
+      const mine: Offer = { w: base * boost.factor, seats: Math.max(0, perDir) }
+      const split = splitMarket(market, [mine, ...rivalOffers], outside)
+      rivals.forEach((_, i) => (rivalPax[i] += split.pax[i + 1]))
       if (perDir <= 0) continue
-      const demand = marketDemand(s, r.from, r.to, r.distance, c) * feed
-      const share = marketShare(s, r.prices[c], refFare(s, r.distance, c, r.from, r.to), c, q, agg.weekly, avgScore(agg, c), routeReputation(s, r)) * loyaltyShareFactor(s, r, c, loyal) * comp * subShareFactor(s, r, c)
-      got[c] = Math.min(perDir, demand * share * boost.factor * fresh)
+      got[c] = split.pax[0]
       if (!wanted.has(r.id)) wanted.set(r.id, {})
-      wanted.get(r.id)![c] = (demand * share * boost.factor) / perDir
+      wanted.get(r.id)![c] = split.want[0] / perDir
       if (boost.by.length) {
-        const extra = (Math.min(perDir, demand * share * boost.factor) - Math.min(perDir, demand * share)) * 2
+        const without = splitMarket(market, [{ w: base, seats: perDir }, ...rivalOffers], outside).pax[0]
+        const extra = (got[c] - without) * 2
         for (const cmp of boost.by) cmp.extraPax += extra / boost.by.length
       }
       rest[c] = perDir - got[c]
       rev += got[c] * 2 * r.prices[c] * revMult
     }
+    marketInfo.set(r.id, { total: marketTotal * 2, you: CLASSES.reduce((v, c) => v + got[c], 0) * 2, rivals: rivals.map((x, i) => ({ id: x.ai.id, pax: rivalPax[i] * 2 })) })
     carried.set(r.id, got)
     left.set(r.id, rest)
     ticketRev.set(r.id, rev)
@@ -1332,6 +1349,7 @@ export function simulateDay(s: GameState, world = true) {
       pax, seats, revenue: tickets + svcRev + shop, cost: agg.cost + paxFees + compensation + connCost + svcCost,
       onTime: onTime.get(r.id)!, cancelled: agg.cancelled, service: seatsAll ? (agg.score.Y + agg.score.W + agg.score.J + agg.score.F) / seatsAll : 0,
       transfer: transfer.get(r.id) ?? 0, missed: miss, ratio: wanted.get(r.id), ...(how ? { missedHow: how } : {}),
+      market: marketInfo.get(r.id),
       ...(agg.snow > 0.02 ? { snow: { at: agg.snowAt, level: agg.snow, cancelled: agg.snowCancelled } } : {}),
     }
     if (agg.snowCancelled > 0) snowByAirport.set(agg.snowAt, (snowByAirport.get(agg.snowAt) ?? 0) + agg.snowCancelled)

@@ -5,7 +5,7 @@ import { useRunningGame } from '../game'
 import { airport } from '../engine/data'
 import {
   ALLIANCE_MIN_PLANES, ALLIANCE_MIN_REP, CODESHARE_MIN_PLANES, FEE_PER_MEMBER, FOUND_MIN_PLANES, FOUND_MIN_REP, allianceDailyFee, allianceDailyIncome,
-  allianceFoundCost, allianceJoinCost, allianceProblem, codeshareCost, codeshareProblem, competitionFactor, foundProblem, homeRival, inviteProblem,
+  allianceFoundCost, allianceJoinCost, allianceProblem, codeshareCost, codeshareProblem, foundProblem, homeRival, inviteProblem,
   maxCodeshares, membersOf, partnerIds, rivalName, rivalsOn,
   ME,
 } from '../engine/ai'
@@ -180,7 +180,12 @@ function Contested() {
   const { s, t } = useRunningGame()
   const partners = partnerIds(s)
   const contested = s.routes
-    .map((r) => ({ r, rivals: rivalsOn(s, r.from, r.to), f: competitionFactor(s, r, partners) }))
+    .map((r) => {
+      // Your share of the travellers the airlines on this route carried today.
+      const m = r.stats.market
+      const all = m ? m.you + m.rivals.reduce((v, x) => v + x.pax, 0) : 0
+      return { r, rivals: rivalsOn(s, r.from, r.to), f: all > 0 ? m!.you / all : 1 }
+    })
     .filter((x) => x.rivals.length > 0)
     .sort((a, b) => a.f - b.f)
   return (
@@ -203,7 +208,7 @@ function Contested() {
                     </div>
                   ))}
                 </td>
-                <td className={f < 0.85 ? 'bad' : 'muted'}>{t('comp.shareLoss', { pct: pct(1 - f) })}</td>
+                <td className={f < 0.5 ? 'bad' : 'muted'}>{t('comp.yourShare', { pct: pct(f) })}</td>
               </tr>
             ))}
           </tbody>

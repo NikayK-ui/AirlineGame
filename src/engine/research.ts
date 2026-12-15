@@ -1,7 +1,7 @@
 import { airport } from './data'
-import { marketDemand, marketShare, refFare } from './economy'
+import { marketDemand } from './economy'
 import { distanceKm } from './geo'
-import { competitionFactor } from './ai'
+import { normalShare } from './market'
 import { CLASSES, type Cabin, type GameState, type Route, type Study } from './types'
 
 // ---------- market research agent ----------
@@ -55,11 +55,10 @@ export function stepResearch(s: GameState, rnd: () => number): Study[] {
     const noise = 1 + (rnd() * 2 - 1) * err
     const market: Cabin = { Y: 0, W: 0, J: 0, F: 0 }
     const expect: Cabin = { Y: 0, W: 0, J: 0, F: 0 }
-    const comp = competitionFactor(s, { from: st.from, to: st.to })
     for (const c of CLASSES) {
       market[c] = Math.round(marketDemand(s, st.from, st.to, km, c) * noise)
       // What you could carry at the normal price with a daily service and an average product.
-      expect[c] = Math.round(market[c] * marketShare(s, refFare(s, km, c, st.from, st.to), refFare(s, km, c, st.from, st.to), c, 1, 14, 0) * comp)
+      expect[c] = Math.round(market[c] * normalShare(s, st.from, st.to, km, c, 14))
     }
     st.result = market
     st.expect = expect
@@ -89,16 +88,14 @@ export function fillableWeekly(s: GameState, st: Study, r: Route, cabin: Cabin, 
       for (const c of CLASSES) have[c] += (a.weekly / 7) * p.config.cabin[c]
     }
   }
-  const comp = competitionFactor(s, r)
   const full = (n: number) => {
     let seats = 0
     let pax = 0
     for (const c of CLASSES) {
       const seatsC = have[c] + (n / 7) * cabin[c]
       if (seatsC <= 0) continue
-      const ref = refFare(s, r.distance, c, r.from, r.to)
       seats += seatsC
-      pax += Math.min(seatsC, st.result![c] * marketShare(s, ref, ref, c, 1, haveWeekly + n, 0) * comp)
+      pax += Math.min(seatsC, st.result![c] * normalShare(s, r.from, r.to, r.distance, c, haveWeekly + n))
     }
     return seats > 0 && pax >= seats * 0.99
   }

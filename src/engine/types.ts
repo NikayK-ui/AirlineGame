@@ -170,6 +170,8 @@ export interface RouteStats {
   cargo?: number // kg per day, both directions
   cargoCap?: number // kg capacity per day, both directions
   cargoRevenue?: number
+  /** The whole market on this route today (travellers per day, both directions) and who carried them. */
+  market?: { total: number; you: number; rivals: { id: string; pax: number }[] }
   snow?: { at: string; level: number; cancelled: number } // snow at the snowiest end today: trouble 0..1, flights cancelled
   cargoSpecial?: number // kg per day of special cargo (outsize, animals, pharma), both directions
   ratio?: Partial<Cabin> // local passengers who wanted a seat per seat offered, per class (above 1: planes are too full)
@@ -418,6 +420,7 @@ export interface AIRoute {
   profit: number // this month, running total
   lossMonths: number // months in a row with a loss
   pax?: number // passengers per day, both directions (last week)
+  seats?: Partial<Record<ClassKey, number>> // another player's real seats per direction per day, per class
 }
 
 export type AITier = 'major' | 'mid' | 'small'

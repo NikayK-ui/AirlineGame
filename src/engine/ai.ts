@@ -528,6 +528,7 @@ export interface Rival {
   weekly: number
   fare: number
   lossMonths: number
+  seats?: AIRoute['seats']
 }
 
 /** Computer airlines that fly this city pair. */
@@ -537,7 +538,7 @@ export function rivalsOn(s: GameState, a: string, b: string): Rival[] {
     if (ai.hub !== a && ai.hub !== b) continue
     const other = ai.hub === a ? b : a
     const r = ai.routes.find((x) => x.to === other)
-    if (r) out.push({ ai, weekly: r.weekly, fare: r.fare, lossMonths: r.lossMonths })
+    if (r) out.push({ ai, weekly: r.weekly, fare: r.fare, lossMonths: r.lossMonths, seats: r.seats })
   }
   return out
 }

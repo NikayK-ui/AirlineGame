@@ -334,7 +334,7 @@ export function totalSeats(c: Cabin): number {
 }
 
 const CLASS_FARE: Record<ClassKey, number> = { Y: 1, W: 1.6, J: 3.5, F: 6 }
-const CLASS_SHARE: Record<ClassKey, number> = { Y: 0.8, W: 0.08, J: 0.09, F: 0.03 }
+export const CLASS_SHARE: Record<ClassKey, number> = { Y: 0.8, W: 0.08, J: 0.09, F: 0.03 }
 export const ELASTICITY: Record<ClassKey, number> = { Y: 1.6, W: 1.2, J: 0.9, F: 0.7 }
 /** Extra price sensitivity for fares above the reference fare. */
 export const ABOVE_REF = 1.6
@@ -441,8 +441,9 @@ export function inRegion(a: Airport, r: { lat: number; lon: number; radius: numb
   return Math.sqrt(dLat * dLat + dLon * dLon) <= r.radius
 }
 
-/** Share of the market this airline wins, from 0 to ~1. */
-export function marketShare(s: GameState, price: number, ref: number, cls: ClassKey, quality: number, weeklyFlights: number, service = 0, reputation = s.reputation): number {
+/** How attractive an airline's offer on a route is to travellers (about 1 for a normal offer): price, frequency,
+ *  quality, service and reputation. Used to split a route's travellers between all airlines that fly it. */
+export function attractiveness(price: number, ref: number, cls: ClassKey, quality: number, weeklyFlights: number, service = 0, reputation = 50): number {
   // Good service lets you charge more: it raises the price passengers accept.
   ref *= 1 + 0.2 * service * (cls === 'Y' ? 1 : 1.5)
   quality *= 0.9 + 0.2 * service
@@ -450,9 +451,20 @@ export function marketShare(s: GameState, price: number, ref: number, cls: Class
   const r = ref / Math.max(1, price)
   const priceFactor = Math.pow(r, r < 1 ? ELASTICITY[cls] * ABOVE_REF : ELASTICITY[cls])
   const freqFactor = Math.min(1.2, 0.55 + 0.45 * Math.log10(1 + weeklyFlights))
-  const competition = 0.6 - 0.03 * s.settings.difficulty
   const rep = 0.7 + 0.6 * (reputation / 100)
-  return Math.min(1, competition * priceFactor * freqFactor * quality * rep)
+  return priceFactor * freqFactor * quality * rep
+}
+
+/** Share of the travellers that do not fly any of the airlines on a route (other modes, other airlines, staying home),
+ *  as a weight next to the airlines' attractiveness. Harder games leave more travellers to others. */
+export function outsideWeight(s: GameState): number {
+  return 1 / (0.6 - 0.03 * s.settings.difficulty) - 1
+}
+
+/** Share of the market this airline wins, from 0 to ~1, if it were alone on the route. */
+export function marketShare(s: GameState, price: number, ref: number, cls: ClassKey, quality: number, weeklyFlights: number, service = 0, reputation = s.reputation): number {
+  const competition = 0.6 - 0.03 * s.settings.difficulty
+  return Math.min(1, competition * attractiveness(price, ref, cls, quality, weeklyFlights, service, reputation))
 }
 
 /** Ticket income multiplier for difficulty 0 (x1.6) to 10 (x1). */

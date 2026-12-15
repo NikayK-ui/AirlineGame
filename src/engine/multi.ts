@@ -4,7 +4,7 @@ import { ACTIONS } from './actions'
 import { GameError, closeRoute, hireAgent, newGame, sellPlane, simulateDay, worldDay } from './sim'
 import { stepFuelMarket } from './fuel'
 import { stepAI } from './ai'
-import type { AIAirline, AIRoute, GameState, NewsItem, Settings, SharedWorks } from './types'
+import { CLASSES, type AIAirline, type AIRoute, type GameState, type NewsItem, type Settings, type SharedWorks } from './types'
 
 // ---------- multiplayer worlds ----------
 // A world has one "host" state that holds everything shared (calendar, events, weather, fuel market, used market,
@@ -101,7 +101,16 @@ function humansFor(w: World, uid: string): AIAirline[] {
     if (o.uid === uid || o.state.financeState === 'bankrupt') continue
     const g = o.state
     const weekly = new Map<string, number>()
-    for (const p of g.planes) for (const a of p.schedule) if (!p.freighter) weekly.set(a.routeId, (weekly.get(a.routeId) ?? 0) + a.weekly)
+    const seats = new Map<string, Record<string, number>>()
+    for (const p of g.planes) {
+      if (p.freighter) continue
+      for (const a of p.schedule) {
+        weekly.set(a.routeId, (weekly.get(a.routeId) ?? 0) + a.weekly)
+        const m = seats.get(a.routeId) ?? {}
+        for (const c of CLASSES) m[c] = (m[c] ?? 0) + (a.weekly / 7) * p.config.cabin[c]
+        seats.set(a.routeId, m)
+      }
+    }
     const fleet = g.planes.length
     for (const b of g.bases) {
       const routes: AIRoute[] = []
@@ -109,7 +118,7 @@ function humansFor(w: World, uid: string): AIAirline[] {
         const n = weekly.get(r.id) ?? 0
         if (n <= 0 || (r.from !== b.iata && r.to !== b.iata)) continue
         if (r.to === b.iata && g.bases.some((x) => x.iata === r.from)) continue // counted at its own base
-        routes.push({ to: r.from === b.iata ? r.to : r.from, weekly: n, since: r.openedDay, fare: r.prices.Y / Math.max(1, refFare(g, r.distance, 'Y', r.from, r.to)), profit: 0, lossMonths: 0, pax: r.stats.pax })
+        routes.push({ to: r.from === b.iata ? r.to : r.from, weekly: n, since: r.openedDay, fare: r.prices.Y / Math.max(1, refFare(g, r.distance, 'Y', r.from, r.to)), profit: 0, lossMonths: 0, pax: r.stats.pax, seats: seats.get(r.id) })
       }
       if (!routes.length) continue
       out.push({
