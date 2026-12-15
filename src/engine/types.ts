@@ -104,6 +104,8 @@ export interface Plane {
   freighter?: boolean // converted to a freighter
   /** Fuel-saving retrofits done or under way (winglets, engine kit, lighter seats). */
   retrofits?: ('winglets' | 'engine' | 'seats')[]
+  /** A reserve that went to the hangar becomes a reserve again afterwards. */
+  backToReserve?: boolean
 }
 
 export interface Route {

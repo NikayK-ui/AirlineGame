@@ -177,6 +177,7 @@ export function startRetrofit(s: GameState, planeId: string, kind: RetrofitKind)
   if (problem) throw new GameError(problem, { n: RETROFIT_MIN_PLANES, year: retrofitProgram(s, p, kind)?.from ?? 0 })
   s.cash -= retrofitCost(s, p, kind)
   ;(p.retrofits ??= []).push(kind)
+  if (p.status === 'reserve') p.backToReserve = true
   p.status = 'retrofit'
   p.statusUntil = s.day + retrofitProgram(s, p, kind)!.days
 }

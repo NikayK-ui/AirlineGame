@@ -1,3 +1,4 @@
+import { useState } from 'react'
 import { useRunningGame } from '../game'
 import { aircraft } from '../engine/data'
 import {
@@ -57,7 +58,7 @@ export function BaseFacilities({ iata }: { iata: string }) {
 
 /** Everything in one place, for the finance tab: the training centre, facilities per base and fleet retrofits. */
 export function Investments() {
-  const { s, t, lang, money, act } = useRunningGame()
+  const { s, t } = useRunningGame()
   const active = s.planes.filter((p) => p.status === 'active' || p.status === 'reserve')
   return (
     <div className="card">
@@ -77,28 +78,45 @@ export function Investments() {
               <b>{t('fac.retro.' + kind)}</b> <span className="muted small">{t('fac.retroDone', { done, fit: active.filter((p) => !retrofitProblem(s, p, kind) || retrofitProblem(s, p, kind) === 'err.noCash').length })}</span>
             </summary>
             {types.size === 0 && <p className="muted small">{t('fac.retroNoTypes')}</p>}
-            {[...types.entries()].sort((a, b) => aircraft(a[0]).name.localeCompare(aircraft(b[0]).name)).map(([typeId, planes]) => {
-              const prog = retrofitProgram(s, planes[0], kind)!
-              const fit = planes.filter((p) => (p.status === 'active' || p.status === 'reserve') && (!retrofitProblem(s, p, kind) || retrofitProblem(s, p, kind) === 'err.noCash'))
-              const has = planes.filter((p) => p.retrofits?.includes(kind)).length
-              const total = fit.reduce((v, p) => v + retrofitCost(s, p, kind), 0)
-              return (
-                <div key={typeId} className="fac-row">
-                  <div className="grow">
-                    {aircraft(typeId).name}
-                    <div className="muted small">
-                      {t('fac.from', { year: prog.from })} · −{(prog.saving * 100).toLocaleString(lang === 'nl' ? 'nl-NL' : 'en-GB')}% {t('fac.fuel')} · {t('fac.typeCount', { has, n: planes.length })}
-                    </div>
-                  </div>
-                  <button disabled={!fit.length || total > s.cash} onClick={() => act((g) => { for (const p of fit) startRetrofit(g, p.id, kind) })}>
-                    {t('fac.retroAll', { n: fit.length, cost: money(total) })}
-                  </button>
-                </div>
-              )
-            })}
+            {[...types.entries()].sort((a, b) => aircraft(a[0]).name.localeCompare(aircraft(b[0]).name)).map(([typeId, planes]) => (
+              <TypeRetrofit key={typeId} kind={kind} typeId={typeId} planes={planes} />
+            ))}
           </details>
         )
       })}
+    </div>
+  )
+}
+
+/** One aircraft type: how many of its planes go to the hangar now. Reserves go first, so the timetable keeps flying. */
+function TypeRetrofit({ kind, typeId, planes }: { kind: RetrofitKind; typeId: string; planes: Plane[] }) {
+  const { s, t, lang, money, act } = useRunningGame()
+  const prog = retrofitProgram(s, planes[0], kind)!
+  const ok = (p: Plane) => (p.status === 'active' || p.status === 'reserve') && (!retrofitProblem(s, p, kind) || retrofitProblem(s, p, kind) === 'err.noCash')
+  const fit = planes.filter(ok).sort((a, b) => (a.status === 'reserve' ? 0 : 1) - (b.status === 'reserve' ? 0 : 1))
+  const reserves = fit.filter((p) => p.status === 'reserve').length
+  const has = planes.filter((p) => p.retrofits?.includes(kind)).length
+  const away = planes.filter((p) => p.status === 'retrofit').length
+  const [n, setN] = useState(() => Math.max(1, reserves))
+  const count = Math.max(0, Math.min(n, fit.length))
+  const pick = fit.slice(0, count)
+  const total = pick.reduce((v, p) => v + retrofitCost(s, p, kind), 0)
+  return (
+    <div className="fac-row">
+      <div className="grow">
+        {aircraft(typeId).name}
+        <div className="muted small">
+          {t('fac.from', { year: prog.from })} · −{(prog.saving * 100).toLocaleString(lang === 'nl' ? 'nl-NL' : 'en-GB')}% {t('fac.fuel')} · {t('fac.typeCount', { has, n: planes.length })}
+          {away ? ' · ' + t('fac.inHangar', { n: away }) : ''}
+          {fit.length ? ' · ' + t('fac.reservesFirst', { r: reserves }) : ''}
+        </div>
+      </div>
+      {fit.length > 0 && (
+        <input type="number" className="num" min={1} max={fit.length} value={count} onChange={(e) => setN(Number(e.target.value) || 1)} />
+      )}
+      <button disabled={!count || total > s.cash} onClick={() => act((g) => { for (const p of pick) startRetrofit(g, p.id, kind) })}>
+        {t('fac.retroAll', { n: count, cost: money(total) })}
+      </button>
     </div>
   )
 }

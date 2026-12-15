@@ -884,7 +884,8 @@ export function simulateDay(s: GameState, world = true) {
       news(s, 'news.converted', { reg: p.reg })
     }
     if (p.status === 'retrofit' && s.day >= p.statusUntil) {
-      p.status = 'active'
+      p.status = p.backToReserve ? 'reserve' : 'active'
+      delete p.backToReserve
       news(s, 'fac.retrofitDone', { reg: p.reg })
     }
     if ((p.status === 'delivery' || p.status === 'check' || p.status === 'broken') && s.day >= p.statusUntil) {
@@ -927,8 +928,10 @@ export function simulateDay(s: GameState, world = true) {
     const p = s.planes.find((x) => x.reg === brokenToday[0])!
     news(s, 'news.broken', { reg: p.reg, type: aircraft(p.typeId).name })
   } else if (brokenToday.length > 1) news(s, 'news.brokenMany', { n: brokenToday.length, regs: brokenToday.slice(0, 5).join(', ') + (brokenToday.length > 5 ? ', …' : '') })
-  for (const p of s.planes) {
-    if (p.status !== 'broken' || p.schedule.length === 0) continue
+  // Broken planes first, then planes in the hangar for a retrofit (planned, so a spare can stand in).
+  const out = [...s.planes.filter((p) => p.status === 'broken'), ...s.planes.filter((p) => p.status === 'retrofit')]
+  for (const p of out) {
+    if (p.schedule.length === 0) continue
     const sub = pickReserve(s, p, reservesFree)
     if (sub) {
       reservesFree.splice(reservesFree.indexOf(sub), 1)

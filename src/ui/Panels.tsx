@@ -745,16 +745,39 @@ function AssignToRoute({ r }: { r: Route }) {
 // ---------------- Market ----------------
 
 export function Market() {
-  const { s, t, money, act } = useRunningGame()
+  const { s, t, lang, money, act } = useRunningGame()
   const { setRange } = useUi()
   const [tab, setTab] = useState<'new' | 'used'>('new')
   const [q, setQ] = useState('')
   const [kind, setKind] = useState<'pax' | 'cargo'>('pax')
   const [base, setBase] = useState(s.bases[0]?.iata ?? '')
+  const [minRange, setMinRange] = useState('')
+  const [maxRunway, setMaxRunway] = useState('')
+  const [fitsBase, setFitsBase] = useState(false)
   const year = yearOf(s)
+  const baseRunway = base ? effectiveRunway(s, airport(base)) : 0
+  const passes = (a: AircraftType) =>
+    (!minRange || a.range >= Number(minRange)) && (!maxRunway || a.runway <= Number(maxRunway)) && (!fitsBase || a.runway <= baseRunway)
   const list = useMemo(
-    () => AIRCRAFT.filter((a) => availableNew(a, year) && !!a.freighter === (kind === 'cargo') && (!q || a.name.toLowerCase().includes(q.toLowerCase()))).sort((a, b) => a.seats - b.seats || (a.payload ?? 0) - (b.payload ?? 0)),
-    [year, q, kind],
+    () => AIRCRAFT.filter((a) => availableNew(a, year) && !!a.freighter === (kind === 'cargo') && (!q || a.name.toLowerCase().includes(q.toLowerCase())) && passes(a)).sort((a, b) => a.seats - b.seats || (a.payload ?? 0) - (b.payload ?? 0)),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [year, q, kind, minRange, maxRunway, fitsBase, baseRunway],
+  )
+  const filters = (
+    <div className="row wrap market-filters">
+      <label className="inline">
+        {t('market.minRange')}
+        <input type="number" min={0} step={500} value={minRange} placeholder="km" onChange={(e) => setMinRange(e.target.value)} style={{ width: 90 }} />
+      </label>
+      <label className="inline">
+        {t('market.maxRunway')}
+        <input type="number" min={0} step={100} value={maxRunway} placeholder="m" onChange={(e) => setMaxRunway(e.target.value)} style={{ width: 90 }} />
+      </label>
+      <label className="inline">
+        <input type="checkbox" checked={fitsBase} onChange={(e) => setFitsBase(e.target.checked)} />
+        {t('market.fitsBase', { iata: base, m: baseRunway.toLocaleString(lang === 'nl' ? 'nl-NL' : 'en-GB') })}
+      </label>
+    </div>
   )
   return (
     <div>
@@ -779,6 +802,7 @@ export function Market() {
           </div>
           {kind === 'cargo' && !s.cargoDivision && <div className="alert warn small">{t('market.cargoNeedDivision')}</div>}
           <input placeholder={t('market.filter')} value={q} onChange={(e) => setQ(e.target.value)} className="full" />
+          {filters}
           <p className="muted small">{t('market.deliveryHelp')}</p>
           <div className="market-grid">
             {list.map((a) => (
@@ -790,8 +814,9 @@ export function Market() {
       {tab === 'used' && (
         <>
           {s.usedMarket.length === 0 && <p className="muted">{t('market.usedClosed', { n: Math.max(0, USED_MARKET_FROM_DAY - s.day) })}</p>}
+          {s.usedMarket.length > 0 && filters}
           <div className="market-grid">
-            {s.usedMarket.map((o) => {
+            {s.usedMarket.filter((o) => passes(aircraft(o.typeId))).map((o) => {
               const a = aircraft(o.typeId)
               return (
                 <div key={o.id} className="card type">
