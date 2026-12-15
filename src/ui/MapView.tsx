@@ -42,7 +42,8 @@ function applyMapTheme(m: maplibregl.Map, dark: boolean) {
   const halo = dark ? '#1b222b' : '#fff'
   set('sea', 'background-color', dark ? '#0e1a26' : '#cfe3f3')
   set('land', 'fill-color', dark ? '#242c36' : '#f8f9fa')
-  set('borders', 'line-color', dark ? '#3a4552' : '#ced4da')
+  set('borders', 'line-color', dark ? '#6b7c8f' : '#ced4da')
+  set('borders', 'line-width', dark ? ['interpolate', ['linear'], ['zoom'], 1, 0.8, 5, 1.3] : 0.6)
   set('airports', 'circle-stroke-color', halo)
   set('airports', 'circle-color', ['case', ['==', ['get', 'kind'], 2], '#f08c00', ['==', ['get', 'kind'], 1], '#3b8fe0', ['==', ['get', 'no'], 1], dark ? '#39434f' : '#dee2e6', ['==', ['get', 'size'], 'L'], dark ? '#c3cad3' : '#495057', dark ? '#7d8894' : '#868e96'])
   set('airport-labels', 'text-color', dark ? '#d5dbe2' : '#343a40')
@@ -80,7 +81,9 @@ async function addCountries(m: maplibregl.Map, dark: boolean) {
   // Land and borders go right above the sea, under everything else (weather circles, night, routes).
   const above = m.getStyle().layers.find((l) => l.id !== 'sea')?.id
   m.addLayer({ id: 'land', type: 'fill', source: 'countries', paint: { 'fill-color': '#f8f9fa' } }, above)
-  m.addLayer({ id: 'borders', type: 'line', source: 'countries', paint: { 'line-color': '#ced4da', 'line-width': 0.6 } }, above)
+  // Borders go just above the night shading, so they stay visible at night.
+  const overNight = m.getLayer('lights-halo') ? 'lights-halo' : above
+  m.addLayer({ id: 'borders', type: 'line', source: 'countries', paint: { 'line-color': '#ced4da', 'line-width': 0.6 } }, overNight)
   applyMapTheme(m, dark)
 }
 
