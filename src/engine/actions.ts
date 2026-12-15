@@ -1,6 +1,7 @@
 import * as C from './connections'
 import * as S from './sim'
 import * as F from './facilities'
+import * as FL from './fleet'
 import type { GameState } from './types'
 
 // ---------- player actions ----------
@@ -21,6 +22,7 @@ const LIST = {
   setMaintThreshold: S.setMaintThreshold, setLivery: S.setLivery, setConnectTime: C.setConnectTime, setManualPrice: S.setManualPrice, setMarketingBudget: S.setMarketingBudget, setPrices: S.setPrices, setReg: S.setReg, setRegPrefix: S.setRegPrefix, setReserve: S.setReserve,
   setTurnaround: S.setTurnaround, signCodeshare: S.signCodeshare, startCampaign: S.startCampaign, startCheck: S.startCheck,
   startStudy: S.startStudy, startUpgrade: S.startUpgrade, startFacility: F.startFacility, startRetrofit: F.startRetrofit,
+  buyOutLease: FL.buyOutLease, extendLease: FL.extendLease, setLeaseAutoExtend: FL.setLeaseAutoExtend, replacePlanes: FL.replacePlanes, cancelReplace: FL.cancelReplace,
 }
 
 export const ACTIONS: Record<string, Action> = LIST as unknown as Record<string, Action>
@@ -62,6 +64,12 @@ export { FACILITIES, RETROFITS, RETROFIT_MIN_PLANES, facilityBuilding, facilityP
 export type { FacilityKind, RetrofitKind } from './facilities'
 export const startFacility = wrap('startFacility', F.startFacility)
 export const startRetrofit = wrap('startRetrofit', F.startRetrofit)
+export { EXTEND_YEARS, LEASE_YEARS, buyoutPrice, extendMonthly, leasesEnding, marketValue } from './fleet'
+export const buyOutLease = wrap('buyOutLease', FL.buyOutLease)
+export const extendLease = wrap('extendLease', FL.extendLease)
+export const setLeaseAutoExtend = wrap('setLeaseAutoExtend', FL.setLeaseAutoExtend)
+export const replacePlanes = wrap('replacePlanes', FL.replacePlanes)
+export const cancelReplace = wrap('cancelReplace', FL.cancelReplace)
 export const applyTemplate = wrap('applyTemplate', S.applyTemplate)
 export const applyTemplateToPlanes = wrap('applyTemplateToPlanes', S.applyTemplateToPlanes)
 export const assign = wrap('assign', S.assign)

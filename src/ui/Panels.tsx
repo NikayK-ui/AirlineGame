@@ -19,6 +19,7 @@ import { CLASSES, type AircraftType, type LedgerDay, type Plane, type Route } fr
 import { AircraftPhoto } from './AircraftPhoto'
 import { PlaneProduct } from './Templates'
 import { BaseFacilities, Investments, PlaneRetrofits } from './Facilities'
+import { LeasesEnding, PlaneContract, ReplaceTool } from './FleetRenewal'
 import { FuelPanel, MaintThreshold } from './Agents'
 import { AirportSearch } from './AirportSearch'
 import { starParts } from '../engine/stars'
@@ -209,6 +210,8 @@ export function Fleet({ focus, onFocus }: { focus: string | null; onFocus: (id: 
           </table>
         </div>
       )}
+      <LeasesEnding />
+      <ReplaceTool />
       <div className="card">
         <h4>{t('fleet.reserves')}</h4>
         {reservesByBase.size === 0 ? (
@@ -284,6 +287,7 @@ function PlaneCard({ p, open, onToggle }: { p: Plane; open: boolean; onToggle: (
             </div>
           </div>
           {p.status === 'delivery' && <div className="alert info small">{t('fleet.prePlan', { date: date(p.statusUntil) })}</div>}
+          <PlaneContract p={p} />
           <div className="row">
             <label className="inline">
               {t('fleet.reg')}

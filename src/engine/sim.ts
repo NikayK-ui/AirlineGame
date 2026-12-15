@@ -8,6 +8,7 @@ import {
 import { distanceKm } from './geo'
 import { AGENTS, agentSalaryPerDay, contractProblem, effectiveFuelPrice, runFuelAgent, settleContracts, signContract, stepFuelMarket } from './fuel'
 import { newStudy, stepResearch, studyProblem } from './research'
+import { LEASE_YEARS, handOver, stepLeases } from './fleet'
 import { MRO_CHECK_DAYS, MRO_MAINT, TRAINING_CREW, TRAINING_DELAY, TRAINING_REP, TRAINING_STAFF, facilityDay, kitchenOnRoute, retrofitFuelFactor, stepProjects } from './facilities'
 import { ME, ALLIANCE_MIN_PLANES, FOUND_MIN_PLANES, FOUND_MIN_REP, allianceDailyIncome, allianceFoundCost, foundProblem, homeRival, inviteProblem, membersOf, allianceDailyFee, allianceJoinCost, allianceProblem, codeshareCost, codeshareProblem, competitionFactor, createAI, partnerFeed, partnerIds, stepAI } from './ai'
 import { CARGO_DIVISION_PLANES, cargoDemand, cargoDivisionCost, cargoHandling, cargoShare, conversionInfo, flightCargoKg, isFreighter, refCargoRate, routeCargoRate, sizeOf } from './cargo'
@@ -301,6 +302,7 @@ function order(s: GameState, typeId: string, base: string, owned: boolean, templ
     assertCanSpend(s, monthly * 2)
     s.cash -= monthly * 2 // deposit
     p = makePlane(s, typeId, base, s.day + days, false, 0, monthly, days)
+    p.leaseEnd = s.day + days + LEASE_YEARS * DAYS_PER_YEAR
   }
   s.planes.push(p)
   const tpl = templateId ? s.templates.find((x) => x.id === templateId && x.typeId === typeId) : undefined
@@ -355,6 +357,11 @@ export function sellPlane(s: GameState, planeId: string) {
     s.cash += p.value * 0.9
   } else {
     s.cash -= p.leaseMonthly * 3 // early return fee
+  }
+  // A planned replacement falls through when either plane leaves.
+  for (const x of s.planes) {
+    if (x.replaces === planeId) delete x.replaces
+    if (x.replacedBy === planeId) delete x.replacedBy
   }
   s.planes = s.planes.filter((x) => x.id !== planeId)
 }
@@ -889,12 +896,15 @@ export function simulateDay(s: GameState, world = true) {
       news(s, 'fac.retrofitDone', { reg: p.reg })
     }
     if ((p.status === 'delivery' || p.status === 'check' || p.status === 'broken') && s.day >= p.statusUntil) {
-      if (p.status === 'delivery') news(s, 'news.delivered', { type: aircraft(p.typeId).name, reg: p.reg })
+      const delivered = p.status === 'delivery'
+      if (delivered) news(s, 'news.delivered', { type: aircraft(p.typeId).name, reg: p.reg })
       if (p.status === 'check') p.condition = Math.max(p.condition, 95 - planeAgeYears(s, p))
       p.status = 'active'
+      if (delivered) handOver(s, p)
     }
   }
   stepProjects(s)
+  stepLeases(s)
   for (const b of s.bases) {
     if (b.upgrade && s.day >= b.upgrade.readyDay) {
       if (b.upgrade.kind === 'runway') b.runwayBonus += 500
@@ -1457,6 +1467,10 @@ export function migrate(raw: any): GameState | null {
   // Paid food and drink moved to the trolley menu: food served for a fee becomes menu items at a normal price.
   if (raw.version === SAVE_VERSION) {
     for (const c of [...(raw.planes ?? []).map((p: { config: Config }) => p.config), ...(raw.templates ?? [])]) if (c?.product) paidCateringToMenu(c)
+  }
+  // Version 1.2: leases get an end date. Planes leased long ago keep at least half a year.
+  if (raw.version === SAVE_VERSION) {
+    for (const p of raw.planes ?? []) if (!p.owned && p.leaseEnd === undefined) p.leaseEnd = Math.max(p.builtDay + LEASE_YEARS * DAYS_PER_YEAR, raw.day + 365)
   }
   // Version 1.2: the chef menu and the multi-course menu need your own catering kitchen. Tell older saves once.
   if (raw.version === SAVE_VERSION && !raw.menuNotice) {

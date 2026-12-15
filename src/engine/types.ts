@@ -104,6 +104,11 @@ export interface Plane {
   freighter?: boolean // converted to a freighter
   /** Fuel-saving retrofits done or under way (winglets, engine kit, lighter seats). */
   retrofits?: ('winglets' | 'engine' | 'seats')[]
+  /** Leased planes: the game day the lease ends and the plane goes back to the lessor. */
+  leaseEnd?: number
+  /** Fleet renewal: the old plane this new one will replace on delivery, and the other way round. */
+  replaces?: string
+  replacedBy?: string
   /** A reserve that went to the hangar becomes a reserve again afterwards. */
   backToReserve?: boolean
 }
@@ -303,6 +308,8 @@ export interface GameState {
   stars?: number // 1..5 in half stars, from passengers' weekly ratings
   planes: Plane[]
   menuNotice?: boolean
+  /** Leases that reach their end are extended automatically instead of handed back. */
+  leaseAutoExtend?: boolean
   /** Own training centre (late game). */
   training?: boolean
   /** Facilities being built. */

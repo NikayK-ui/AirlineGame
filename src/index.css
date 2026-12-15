@@ -371,3 +371,8 @@ button.danger { color: #e03131; }
 .fac-kind { border-bottom: 1px solid rgba(128, 128, 128, 0.15); padding: 6px 0; }
 .fac-kind summary { cursor: pointer; padding: 4px 0; }
 .fac-kind .fac-row { padding-left: 14px; }
+.lease-box { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; justify-content: space-between; padding: 8px 10px; border-radius: 8px; background: rgba(128, 128, 128, 0.08); margin: 8px 0; }
+.lease-box.soon { background: #fff4e6; }
+html.dark .lease-box.soon { background: rgba(240, 140, 0, 0.18); }
+.replace-list { max-height: 260px; overflow: auto; margin: 8px 0; border: 1px solid rgba(128, 128, 128, 0.2); border-radius: 6px; padding: 4px 8px; }
+.replace-item { display: block; padding: 3px 0; }
