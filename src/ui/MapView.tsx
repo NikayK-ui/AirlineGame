@@ -332,11 +332,13 @@ interface Props {
   selectedRoute: string | null
   onAirport: (iata: string) => void
   onRoute: (id: string) => void
+  /** A click on empty map: nothing under the pointer, so the selected route lets go. */
+  onEmpty?: () => void
   focusAirline: string | null
   onFocusAirline: (id: string | null) => void
 }
 
-export function MapView({ s, tick, range, selectedRoute, onAirport, onRoute, focusAirline, onFocusAirline }: Props) {
+export function MapView({ s, tick, range, selectedRoute, onAirport, onRoute, onEmpty, focusAirline, onFocusAirline }: Props) {
   const el = useRef<HTMLDivElement>(null)
   const map = useRef<maplibregl.Map | null>(null)
   const { t, date, dark } = useGame()
@@ -365,8 +367,8 @@ export function MapView({ s, tick, range, selectedRoute, onAirport, onRoute, foc
     return geo
   }
   const ready = useRef(false)
-  const cb = useRef({ onAirport, onRoute })
-  cb.current = { onAirport, onRoute }
+  const cb = useRef({ onAirport, onRoute, onEmpty })
+  cb.current = { onAirport, onRoute, onEmpty }
 
   useEffect(() => {
     if (!el.current) return
@@ -491,6 +493,11 @@ export function MapView({ s, tick, range, selectedRoute, onAirport, onRoute, foc
         const f = m.getLayer('planes') ? m.queryRenderedFeatures(box, { layers: ['planes'] })[0] : undefined
         planeHit = !!f
         if (f) cb.current.onRoute(f.properties.route as string)
+        else {
+          const near: [[number, number], [number, number]] = [[e.point.x - 4, e.point.y - 4], [e.point.x + 4, e.point.y + 4]]
+          const layers = ['airports', 'routes'].filter((l) => m.getLayer(l))
+          if (!m.queryRenderedFeatures(near, { layers }).length) cb.current.onEmpty?.()
+        }
       })
       m.on('click', 'airports', (e) => {
         const f = e.features?.[0]

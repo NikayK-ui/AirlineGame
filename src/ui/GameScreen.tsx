@@ -149,6 +149,7 @@ export function GameScreen() {
           onFocusAirline={setFocusAirline}
           onAirport={(iata) => { setAirportSel(iata); setTab('airports') }}
           onRoute={(id) => { setRouteSel(id); setTab('routes') }}
+          onEmpty={() => setRouteSel(null)}
         />
         <aside className="panel">
           <nav className="tabs">
