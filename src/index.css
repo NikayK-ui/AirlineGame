@@ -345,3 +345,19 @@ code.invite { font-size: 1.15em; letter-spacing: 2px; font-weight: 700; user-sel
 @media (prefers-reduced-motion: reduce) { .base-pulse { animation: none; } }
 
 .connect-time { display: flex; flex-direction: column; gap: 4px; margin-top: 8px; }
+
+/* ---------- admin portal ---------- */
+.admin.newgame-card { max-width: 1100px; width: 100%; }
+.admin-world { margin: 10px 0; padding: 12px; }
+.admin-table { width: 100%; border-collapse: collapse; margin-top: 8px; font-size: 14px; }
+.admin-table th { text-align: left; font-weight: 600; color: var(--muted, #868e96); border-bottom: 1px solid rgba(128, 128, 128, 0.25); padding: 4px 6px; }
+.admin-table td { padding: 6px; border-bottom: 1px solid rgba(128, 128, 128, 0.12); vertical-align: middle; }
+.admin-table td.row { gap: 6px; flex-wrap: wrap; }
+.admin-table tr.banned td { opacity: 0.6; }
+.admin-table .neg { color: #e03131; }
+.admin-sub td { background: rgba(128, 128, 128, 0.07); }
+.admin-form { gap: 8px; flex-wrap: wrap; align-items: center; }
+.pill { display: inline-block; font-size: 11px; padding: 1px 7px; border-radius: 10px; background: rgba(128, 128, 128, 0.18); margin-left: 4px; }
+.pill.bad { background: #ffe3e3; color: #c92a2a; }
+button.danger { color: #e03131; }
+.confirm { gap: 4px; align-items: center; }

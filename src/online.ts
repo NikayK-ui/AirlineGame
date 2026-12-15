@@ -29,6 +29,7 @@ export interface Me {
   user: string
   uid: string
   worlds: WorldInfo[]
+  siteAdmin?: boolean
 }
 
 /** What the server tells each player about the world, next to their own game state. */
@@ -100,3 +101,43 @@ export interface ChatMessage {
   text: string
   at: number
 }
+
+// ---------- the admin portal (site owner only) ----------
+
+export interface AdminUser {
+  uid: string
+  name: string
+  created: number
+  banned: boolean
+  worlds: string
+}
+
+export interface AdminPlayer {
+  uid: string
+  user: string
+  airline: string
+  home: string
+  cash: number
+  planes: number
+  bankrupt: boolean
+  autopilot: boolean
+}
+
+export interface AdminWorld {
+  id: string
+  name: string
+  invite: string
+  maxPlayers: number
+  created: number
+  adminName: string | null
+  day: number
+  startYear: number
+  paused: boolean
+  minutesPerDay: number
+  players: AdminPlayer[]
+}
+
+export const adminOverview = () => call<{ users: AdminUser[]; worlds: AdminWorld[] }>('/api/admin/overview')
+export const adminBan = (uid: string, on: boolean) => call('/api/admin/ban', { uid, on })
+export const adminWorld = (id: string, kind: 'money' | 'planes' | 'reset' | 'pause' | 'remove' | 'delete', args: Record<string, unknown> = {}) =>
+  call(`/api/admin/worlds/${id}/${kind}`, args)

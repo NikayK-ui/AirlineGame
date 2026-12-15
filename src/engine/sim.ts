@@ -231,7 +231,7 @@ function assertCanSpend(s: GameState, amount: number) {
   if (s.cash < amount) throw new GameError('err.noCash')
 }
 
-function makePlane(s: GameState, typeId: string, base: string, builtDay: number, owned: boolean, value: number, lease: number, deliveryDays: number, condition = 100): Plane {
+export function makePlane(s: GameState, typeId: string, base: string, builtDay: number, owned: boolean, value: number, lease: number, deliveryDays: number, condition = 100): Plane {
   const t = aircraft(typeId)
   return {
     id: nid(s, 'p'),

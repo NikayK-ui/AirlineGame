@@ -3,6 +3,7 @@
 // - WorldRoom (one per world): the world itself, its clock (an alarm per game day) and the live connections.
 import { DurableObject } from 'cloudflare:workers'
 import * as M from '../../src/engine/multi'
+import * as A from '../../src/engine/admin'
 import { GameError } from '../../src/engine/sim'
 import type { Settings } from '../../src/engine/types'
 
@@ -83,6 +84,53 @@ export class Accounts extends DurableObject<Env> {
     this.sql.exec(`CREATE TABLE IF NOT EXISTS sessions (token TEXT PRIMARY KEY, uid TEXT, created INTEGER)`)
     this.sql.exec(`CREATE TABLE IF NOT EXISTS worlds (id TEXT PRIMARY KEY, name TEXT, admin TEXT, invite TEXT UNIQUE, max_players INTEGER, created INTEGER)`)
     this.sql.exec(`CREATE TABLE IF NOT EXISTS members (uid TEXT, world TEXT, PRIMARY KEY (uid, world))`)
+    this.sql.exec(`CREATE TABLE IF NOT EXISTS bans (uid TEXT PRIMARY KEY, at INTEGER)`)
+  }
+
+  /** The site owner is the very first account. Only they see the admin portal. */
+  isSiteAdmin(uid: string): boolean {
+    const r = this.sql.exec(`SELECT uid FROM users ORDER BY created ASC LIMIT 1`).toArray()[0] as { uid: string } | undefined
+    return !!r && r.uid === uid
+  }
+
+  private isBanned(uid: string): boolean {
+    return this.sql.exec(`SELECT 1 FROM bans WHERE uid = ?`, uid).toArray().length > 0
+  }
+
+  adminUsers() {
+    const rows = this.sql.exec(
+      `SELECT u.uid AS uid, u.name AS name, u.created AS created, (SELECT COUNT(*) FROM bans b WHERE b.uid = u.uid) AS banned,
+        (SELECT group_concat(w.name, ', ') FROM members m JOIN worlds w ON w.id = m.world WHERE m.uid = u.uid) AS worlds
+       FROM users u ORDER BY u.created ASC`).toArray() as unknown as { uid: string; name: string; created: number; banned: number; worlds: string | null }[]
+    return rows.map((r) => ({ ...r, banned: r.banned > 0, worlds: r.worlds ?? '' }))
+  }
+
+  adminWorlds() {
+    return this.sql.exec(
+      `SELECT w.id AS id, w.name AS name, w.invite AS invite, w.max_players AS maxPlayers, w.created AS created, u.name AS adminName
+       FROM worlds w LEFT JOIN users u ON u.uid = w.admin ORDER BY w.created DESC`).toArray() as unknown as { id: string; name: string; invite: string; maxPlayers: number; created: number; adminName: string | null }[]
+  }
+
+  /** A banned account cannot log in, and its open sessions end at once. */
+  setBan(uid: string, on: boolean) {
+    if (this.isSiteAdmin(uid)) throw new ApiError('admin.notSelf')
+    if (on) {
+      this.sql.exec(`INSERT OR IGNORE INTO bans VALUES (?, ?)`, uid, Date.now())
+      this.sql.exec(`DELETE FROM sessions WHERE uid = ?`, uid)
+    } else this.sql.exec(`DELETE FROM bans WHERE uid = ?`, uid)
+  }
+
+  removeMember(uid: string, world: string) {
+    this.sql.exec(`DELETE FROM members WHERE uid = ? AND world = ?`, uid, world)
+  }
+
+  deleteWorld(id: string) {
+    this.sql.exec(`DELETE FROM members WHERE world = ?`, id)
+    this.sql.exec(`DELETE FROM worlds WHERE id = ?`, id)
+  }
+
+  worldExists(id: string): boolean {
+    return this.sql.exec(`SELECT 1 FROM worlds WHERE id = ?`, id).toArray().length > 0
   }
 
   private worldByInvite(code: string) {
@@ -106,6 +154,7 @@ export class Accounts extends DurableObject<Env> {
   async login(name: string, password: string): Promise<{ token: string; uid: string }> {
     const u = this.sql.exec(`SELECT uid, salt, hash FROM users WHERE name = ?`, name.trim()).toArray()[0] as { uid: string; salt: string; hash: string } | undefined
     if (!u || (await hashPassword(password, u.salt)) !== u.hash) throw new ApiError('mp.badLogin', 401)
+    if (this.isBanned(u.uid)) throw new ApiError('mp.banned', 403)
     return this.newSession(u.uid)
   }
 
@@ -117,7 +166,7 @@ export class Accounts extends DurableObject<Env> {
 
   /** The user behind a session token, or null. */
   whoami(token: string): { uid: string; name: string } | null {
-    const r = this.sql.exec(`SELECT u.uid AS uid, u.name AS name FROM sessions s JOIN users u ON u.uid = s.uid WHERE s.token = ?`, token).toArray()[0]
+    const r = this.sql.exec(`SELECT u.uid AS uid, u.name AS name FROM sessions s JOIN users u ON u.uid = s.uid WHERE s.token = ? AND u.uid NOT IN (SELECT uid FROM bans)`, token).toArray()[0]
     return (r as { uid: string; name: string } | undefined) ?? null
   }
 
@@ -231,6 +280,49 @@ export class WorldRoom extends DurableObject<Env> {
     const w = await this.load()
     if (!w || w.admin !== uid) throw new ApiError('mp.adminOnly', 403)
     return JSON.stringify(w)
+  }
+
+  async adminInfo() {
+    const w = await this.load()
+    if (!w) return null
+    M.tickWorld(w)
+    return { day: w.host.day, startYear: w.host.settings.startYear, paused: w.host.paused, minutesPerDay: w.host.settings.minutesPerDay, players: A.adminPlayers(w) }
+  }
+
+  /** Tools for the site owner. Kicks a removed player's open connections. */
+  async admin(kind: string, args: { uid?: string; amount?: number; typeId?: string; count?: number; base?: string; on?: boolean }) {
+    const w = await this.load()
+    if (!w) throw new ApiError('mp.noWorld', 404)
+    M.tickWorld(w)
+    try {
+      if (kind === 'money') A.adminGiveMoney(w, args.uid ?? '', Number(args.amount))
+      else if (kind === 'planes') A.adminGivePlanes(w, args.uid ?? '', String(args.typeId ?? ''), Number(args.count ?? 1), args.base)
+      else if (kind === 'reset') A.adminResetWorld(w)
+      else if (kind === 'pause') A.adminSetPaused(w, !!args.on)
+      else if (kind === 'remove') A.adminRemovePlayer(w, args.uid ?? '')
+      else throw new ApiError('mp.notFound', 404)
+    } catch (e) {
+      if (e instanceof GameError) throw new ApiError(e.key)
+      throw e
+    }
+    if (kind === 'reset') {
+      this.chatLog = []
+      await this.ctx.storage.put('chat', [])
+    }
+    if (kind === 'remove' || kind === 'reset') await this.ctx.storage.delete([...(await this.ctx.storage.list({ prefix: 'p:' })).keys()])
+    await this.save()
+    await this.schedule()
+    if (kind === 'remove') for (const ws of this.ctx.getWebSockets(args.uid ?? '')) ws.close(4003, 'removed')
+    this.broadcast()
+    this.sendPlayers()
+  }
+
+  /** Removes the world for good, with its backups. */
+  async destroy() {
+    for (const ws of this.ctx.getWebSockets()) ws.close(4004, 'deleted')
+    await this.ctx.storage.deleteAlarm()
+    await this.ctx.storage.deleteAll()
+    this.world = null
   }
 
   async alarm() {
@@ -434,7 +526,36 @@ export default {
       }
       if (path === '/api/me') {
         const worlds = await accounts.worldsOf(me.uid)
-        return json(env, req, { user: me.name, uid: me.uid, worlds })
+        return json(env, req, { user: me.name, uid: me.uid, worlds, siteAdmin: await accounts.isSiteAdmin(me.uid) })
+      }
+      if (path.startsWith('/api/admin/')) {
+        if (!(await accounts.isSiteAdmin(me.uid))) throw new ApiError('mp.adminOnly', 403)
+        if (path === '/api/admin/overview') {
+          const worlds = await accounts.adminWorlds()
+          const info = await Promise.all(worlds.map((w) => env.WORLDS.get(env.WORLDS.idFromName(w.id)).adminInfo()))
+          return json(env, req, { users: await accounts.adminUsers(), worlds: worlds.map((w, i) => ({ ...w, ...(info[i] ?? { day: 0, paused: false, minutesPerDay: 0, players: [], startYear: 2000 }) })) })
+        }
+        if (path === '/api/admin/ban' && req.method === 'POST') {
+          const b = await body<{ uid: string; on: boolean }>(req)
+          await accounts.setBan(String(b.uid ?? ''), !!b.on)
+          return json(env, req, { ok: true })
+        }
+        const am = path.match(/^\/api\/admin\/worlds\/(w[0-9a-f]+)\/(money|planes|reset|pause|remove|delete)$/)
+        if (am && req.method === 'POST') {
+          const [, id, kind] = am
+          if (!(await accounts.worldExists(id))) throw new ApiError('mp.noWorld', 404)
+          const room = env.WORLDS.get(env.WORLDS.idFromName(id))
+          const b = await body<{ uid?: string; amount?: number; typeId?: string; count?: number; base?: string; on?: boolean }>(req)
+          if (kind === 'delete') {
+            await room.destroy()
+            await accounts.deleteWorld(id)
+          } else {
+            await room.admin(kind, b)
+            if (kind === 'remove') await accounts.removeMember(String(b.uid ?? ''), id)
+          }
+          return json(env, req, { ok: true })
+        }
+        throw new ApiError('mp.notFound', 404)
       }
       if (path === '/api/worlds' && req.method === 'POST') {
         const b = await body<{ name: string; settings: Settings; airlineName: string; homeIata: string; maxPlayers?: number }>(req)
@@ -473,7 +594,7 @@ export default {
       throw new ApiError('mp.notFound', 404)
     } catch (e) {
       // Errors thrown inside a Durable Object arrive here as plain errors with the same message.
-      const key = e instanceof ApiError ? e.key : e instanceof Error && /^mp\.|^err\./.test(e.message) ? e.message : 'mp.serverError'
+      const key = e instanceof ApiError ? e.key : e instanceof Error && /^mp\.|^err\.|^admin\./.test(e.message) ? e.message : 'mp.serverError'
       const status = e instanceof ApiError ? e.status : key === 'mp.serverError' ? 500 : 400
       if (key === 'mp.serverError') console.error(e)
       return json(env, req, { error: key }, status)

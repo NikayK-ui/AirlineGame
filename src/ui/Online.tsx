@@ -4,6 +4,7 @@ import { airport } from '../engine/data'
 import { ApiFail, createWorld, getToken, joinWorld, login, logout, me, register, type Me } from '../online'
 import { AirportSearch } from './AirportSearch'
 import { NewGame } from './NewGame'
+import { Admin } from './Admin'
 
 // ---------- the online part before you are in a world: log in, your worlds, join with a code, make a world ----------
 
@@ -11,7 +12,7 @@ export function Online({ onBack }: { onBack: () => void }) {
   const { t, enterWorld, showToast } = useGame()
   const [user, setUser] = useState<Me | null>(null)
   const [loading, setLoading] = useState(!!getToken())
-  const [view, setView] = useState<'lobby' | 'create'>('lobby')
+  const [view, setView] = useState<'lobby' | 'create' | 'admin'>('lobby')
   const [busy, setBusy] = useState(false)
   const fail = useCallback((e: unknown) => showToast(t(e instanceof ApiFail ? e.key : 'mp.serverError')), [showToast, t])
 
@@ -39,6 +40,8 @@ export function Online({ onBack }: { onBack: () => void }) {
 
   if (loading) return <Shell title={t('mp.title')}><p className="muted">{t('mp.loading')}</p></Shell>
   if (!user) return <Login onDone={refresh} onBack={onBack} />
+
+  if (view === 'admin' && user.siteAdmin) return <Admin onBack={() => { setView('lobby'); refresh() }} />
 
   if (view === 'create')
     return (
@@ -79,6 +82,7 @@ export function Online({ onBack }: { onBack: () => void }) {
       ))}
       <Join onJoined={(id) => enterWorld(id)} fail={fail} />
       <button className="big" onClick={() => setView('create')}>＋ {t('mp.newWorld')}</button>
+      {user.siteAdmin && <button className="big" onClick={() => setView('admin')}>🛠 {t('admin.open')}</button>}
       <button className="plain-btn" onClick={onBack}>← {t('start.home')}</button>
     </Shell>
   )
