@@ -84,7 +84,7 @@ export interface Template extends Config {
   turnaround?: number // minutes; applied with the template when the schedule allows it
 }
 
-export type PlaneStatus = 'active' | 'delivery' | 'reserve' | 'check' | 'broken' | 'convert'
+export type PlaneStatus = 'active' | 'delivery' | 'reserve' | 'check' | 'broken' | 'convert' | 'retrofit'
 
 export interface Plane {
   id: string
@@ -102,6 +102,8 @@ export interface Plane {
   base: string // IATA of base airport
   schedule: Assignment[]
   freighter?: boolean // converted to a freighter
+  /** Fuel-saving retrofits done or under way (winglets, engine kit, lighter seats). */
+  retrofits?: ('winglets' | 'engine' | 'seats')[]
 }
 
 export interface Route {
@@ -172,6 +174,9 @@ export interface Base {
   /** Minimum connection time at a hub, minutes (default 60). */
   connectTime?: 45 | 60 | 90
   upgrade: null | { kind: UpgradeKind; readyDay: number }
+  /** Own maintenance base (MRO) and own catering kitchen: big late-game investments. */
+  mro?: boolean
+  kitchen?: boolean
 }
 
 export type UpgradeKind = 'runway' | 'extraRunway' | 'terminal' | 'hub' | 'lounge'
@@ -229,6 +234,9 @@ export interface LedgerDay {
   alliance?: number
   allianceIncome?: number
   tax?: number
+  /** Running costs of facilities (maintenance base, training centre, kitchens) and what they earn from other airlines. */
+  facilities?: number
+  facilityIncome?: number
   leases: number
   overhead: number
   interest: number
@@ -292,6 +300,11 @@ export interface GameState {
   reputation: number // 0..100
   stars?: number // 1..5 in half stars, from passengers' weekly ratings
   planes: Plane[]
+  menuNotice?: boolean
+  /** Own training centre (late game). */
+  training?: boolean
+  /** Facilities being built. */
+  projects?: { kind: 'mro' | 'training' | 'kitchen'; iata?: string; readyDay: number }[]
   routes: Route[]
   bases: Base[]
   usedMarket: UsedOffer[]

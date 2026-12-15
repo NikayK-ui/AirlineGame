@@ -202,20 +202,29 @@ export function shopShare(c: Config, year: number, holiday: boolean): number {
 }
 
 /** What the on-board product of one class is worth to passengers, and what it costs and earns per passenger. */
-export function classService(s: GameState, c: Config, cls: ClassKey, hours: number): ClassService {
-  const p = c.product[cls]
+/** The chef menu and the multi-course menu need your own catering kitchen. Without it they are served as a hot meal. */
+export function servedCatering(c: Catering, kitchen: boolean): Catering {
+  return !kitchen && (c === 'chef' || c === 'multiCourse') ? 'hotMeal' : c
+}
+
+/** kitchen: the meals come from your own catering kitchen (a little cheaper and better). Leave it out for a plan
+ *  view that ignores where the plane flies. */
+export function classService(s: GameState, c: Config, cls: ClassKey, hours: number, kitchen?: boolean): ClassService {
+  const p0 = c.product[cls]
+  const p = kitchen === undefined ? p0 : { ...p0, catering: servedCatering(p0.catering, kitchen) }
   const take = TAKE_RATE[cls]
   let score = 0
   let cost = 0
   let revenue = 0
   // Food and drink
-  const cc = cateringCost(p.catering, hours)
+  const cc = cateringCost(p.catering, hours) * (kitchen ? 0.95 : 1)
+  const cs = CATERING_SCORE[p.catering] * (kitchen ? 1.1 : 1)
   if (p.catering !== 'none') {
     if (p.cateringFree) {
-      score += CATERING_SCORE[p.catering]
+      score += cs
       cost += cc
     } else {
-      score += CATERING_SCORE[p.catering] * 0.35
+      score += cs * 0.35
       cost += cc * take * 1.15 // what is sold plus some waste
       revenue += cc * 1.8 * take
     }

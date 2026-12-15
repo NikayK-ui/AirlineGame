@@ -11,12 +11,12 @@ export function monthIndex(day: number): number {
 }
 
 function income(L: LedgerDay): number {
-  return L.revenue + (L.onboardSales ?? 0) + (L.pointsSales ?? 0) + (L.cargoRevenue ?? 0) + (L.allianceIncome ?? 0)
+  return L.revenue + (L.onboardSales ?? 0) + (L.pointsSales ?? 0) + (L.cargoRevenue ?? 0) + (L.allianceIncome ?? 0) + (L.facilityIncome ?? 0)
 }
 
 function costs(L: LedgerDay): number {
   return L.fuel + L.maintenance + L.crew + L.fees + L.gates + L.service + (L.compensation ?? 0) + (L.connections ?? 0) + (L.agents ?? 0) + (L.marketing ?? 0) + (L.loyalty ?? 0) +
-    (L.lounges ?? 0) + (L.cargoCosts ?? 0) + (L.alliance ?? 0) + (L.tax ?? 0) + L.leases + L.overhead + L.interest
+    (L.lounges ?? 0) + (L.cargoCosts ?? 0) + (L.alliance ?? 0) + (L.facilities ?? 0) + (L.tax ?? 0) + L.leases + L.overhead + L.interest
 }
 
 function blank(m: number): MonthStat {

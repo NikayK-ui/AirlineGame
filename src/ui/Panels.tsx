@@ -18,6 +18,7 @@ import {
 import { CLASSES, type AircraftType, type LedgerDay, type Plane, type Route } from '../engine/types'
 import { AircraftPhoto } from './AircraftPhoto'
 import { PlaneProduct } from './Templates'
+import { BaseFacilities, Investments, PlaneRetrofits } from './Facilities'
 import { FuelPanel, MaintThreshold } from './Agents'
 import { AirportSearch } from './AirportSearch'
 import { starParts } from '../engine/stars'
@@ -40,7 +41,7 @@ import { competitionFactor, rivalsOn } from '../engine/ai'
 const pct = (v: number) => Math.round(v * 100) + '%'
 
 function sumLedger(days: LedgerDay[]) {
-  const z = { revenue: 0, fuel: 0, maintenance: 0, crew: 0, fees: 0, gates: 0, service: 0, onboardSales: 0, pointsSales: 0, compensation: 0, connections: 0, agents: 0, marketing: 0, loyalty: 0, lounges: 0, cargoRevenue: 0, cargoCosts: 0, alliance: 0, allianceIncome: 0, tax: 0, leases: 0, overhead: 0, interest: 0, pax: 0 }
+  const z = { revenue: 0, fuel: 0, maintenance: 0, crew: 0, fees: 0, gates: 0, service: 0, onboardSales: 0, pointsSales: 0, compensation: 0, connections: 0, agents: 0, marketing: 0, loyalty: 0, lounges: 0, cargoRevenue: 0, cargoCosts: 0, alliance: 0, allianceIncome: 0, facilities: 0, facilityIncome: 0, tax: 0, leases: 0, overhead: 0, interest: 0, pax: 0 }
   for (const d of days) for (const k of Object.keys(z) as (keyof typeof z)[]) z[k] += d[k] ?? 0
   const L = { day: 0, ...z }
   const costs = ledgerCosts(L)
@@ -163,7 +164,7 @@ type FleetFilter = 'all' | 'active' | 'reserve' | 'delivery' | 'service'
 
 function inFilter(p: Plane, f: FleetFilter) {
   if (f === 'all') return true
-  if (f === 'service') return p.status === 'check' || p.status === 'broken' || p.status === 'convert'
+  if (f === 'service') return p.status === 'check' || p.status === 'broken' || p.status === 'convert' || p.status === 'retrofit'
   return p.status === f
 }
 
@@ -318,6 +319,7 @@ function PlaneCard({ p, open, onToggle }: { p: Plane; open: boolean; onToggle: (
           {conv && conv.problem && conv.problem !== 'err.alreadyFreighter' && (
             <p className="muted small">{t('cargo.convertNo')}: {t(conv.problem, { year: type.convert?.from ?? 0 })}</p>
           )}
+          <PlaneRetrofits p={p} />
           <div className="buttons">
             {p.status === 'reserve' ? (
               <button onClick={() => act((g) => setReserve(g, p.id, false))}>{t('fleet.endReserve')}</button>
@@ -943,6 +945,7 @@ function AirportCard({ iata }: { iata: string }) {
             )}
             <p className="muted small">{t('ap.loungeHelp')}</p>
           </div>
+          <BaseFacilities iata={iata} />
         </>
       ) : (
         <>
@@ -988,8 +991,8 @@ export function Finance() {
   const { s, t, money, act } = useRunningGame()
   const m = sumLedger(s.ledger.slice(-30))
   const rows: [string, number][] = [
-    ['fin.revenue', m.revenue], ['fin.cargoRevenue', m.cargoRevenue], ['fin.allianceIncome', m.allianceIncome], ['fin.onboardSales', m.onboardSales], ['fin.pointsSales', m.pointsSales], ['fin.fuel', -m.fuel], ['fin.maintenance', -m.maintenance], ['fin.crew', -m.crew],
-    ['fin.service', -m.service], ['fin.gates', -m.gates], ['fin.fees', -m.fees], ['fin.compensation', -m.compensation], ['fin.connections', -m.connections], ['fin.agents', -m.agents], ['fin.marketing', -m.marketing], ['fin.loyalty', -m.loyalty], ['fin.lounges', -m.lounges], ['fin.cargoCosts', -m.cargoCosts], ['fin.alliance', -m.alliance], ['fin.leases', -m.leases],
+    ['fin.revenue', m.revenue], ['fin.cargoRevenue', m.cargoRevenue], ['fin.allianceIncome', m.allianceIncome], ['fin.facilityIncome', m.facilityIncome], ['fin.onboardSales', m.onboardSales], ['fin.pointsSales', m.pointsSales], ['fin.fuel', -m.fuel], ['fin.maintenance', -m.maintenance], ['fin.crew', -m.crew],
+    ['fin.service', -m.service], ['fin.gates', -m.gates], ['fin.fees', -m.fees], ['fin.compensation', -m.compensation], ['fin.connections', -m.connections], ['fin.agents', -m.agents], ['fin.marketing', -m.marketing], ['fin.loyalty', -m.loyalty], ['fin.lounges', -m.lounges], ['fin.cargoCosts', -m.cargoCosts], ['fin.alliance', -m.alliance], ['fin.facilities', -m.facilities], ['fin.leases', -m.leases],
     ['fin.overhead', -m.overhead], ['fin.interest', -m.interest], ['fin.tax', -m.tax],
   ]
   return (
@@ -1004,6 +1007,7 @@ export function Finance() {
         </tbody>
       </table>
       <CashChart />
+      <Investments />
       <FuelPanel />
       {s.loan > 0 && (
         <div className="card">

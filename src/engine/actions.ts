@@ -1,5 +1,6 @@
 import * as C from './connections'
 import * as S from './sim'
+import * as F from './facilities'
 import type { GameState } from './types'
 
 // ---------- player actions ----------
@@ -19,7 +20,7 @@ const LIST = {
   setAllianceFee: S.setAllianceFee, setAllianceRule: S.setAllianceRule, setCargoPrice: S.setCargoPrice, setConfig: S.setConfig,
   setMaintThreshold: S.setMaintThreshold, setLivery: S.setLivery, setConnectTime: C.setConnectTime, setManualPrice: S.setManualPrice, setMarketingBudget: S.setMarketingBudget, setPrices: S.setPrices, setReg: S.setReg, setRegPrefix: S.setRegPrefix, setReserve: S.setReserve,
   setTurnaround: S.setTurnaround, signCodeshare: S.signCodeshare, startCampaign: S.startCampaign, startCheck: S.startCheck,
-  startStudy: S.startStudy, startUpgrade: S.startUpgrade,
+  startStudy: S.startStudy, startUpgrade: S.startUpgrade, startFacility: F.startFacility, startRetrofit: F.startRetrofit,
 }
 
 export const ACTIONS: Record<string, Action> = LIST as unknown as Record<string, Action>
@@ -57,6 +58,10 @@ function wrap<F extends (s: GameState, ...args: never[]) => unknown>(name: strin
 }
 
 export * from './sim'
+export { FACILITIES, RETROFITS, RETROFIT_MIN_PLANES, facilityBuilding, facilityProblem, hasAnyKitchen, hasFacility, retrofitCost, retrofitProblem, retrofitProgram } from './facilities'
+export type { FacilityKind, RetrofitKind } from './facilities'
+export const startFacility = wrap('startFacility', F.startFacility)
+export const startRetrofit = wrap('startRetrofit', F.startRetrofit)
 export const applyTemplate = wrap('applyTemplate', S.applyTemplate)
 export const applyTemplateToPlanes = wrap('applyTemplateToPlanes', S.applyTemplateToPlanes)
 export const assign = wrap('assign', S.assign)

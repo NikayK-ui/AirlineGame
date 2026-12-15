@@ -101,7 +101,7 @@ export function ConfigFields({ type, c, onChange }: { type: AircraftType; c: Con
                 {classes.map((k) => (
                   <td key={k}>
                     <select value={c.product[k].catering} onChange={(e) => setP(k, { catering: e.target.value as ClassProduct['catering'] })}>
-                      {CATERING_OPTIONS.map((o) => <option key={o} value={o}>{t('cat.' + o)}</option>)}
+                      {CATERING_OPTIONS.map((o) => { const locked = (o === 'chef' || o === 'multiCourse') && !s.bases.some((b) => b.kitchen); return <option key={o} value={o} disabled={locked && c.product[k].catering !== o}>{t('cat.' + o)}{locked ? ' (' + t('fac.needKitchenShort') + ')' : ''}</option> })}
                     </select>
                   </td>
                 ))}

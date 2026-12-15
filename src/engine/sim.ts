@@ -8,6 +8,7 @@ import {
 import { distanceKm } from './geo'
 import { AGENTS, agentSalaryPerDay, contractProblem, effectiveFuelPrice, runFuelAgent, settleContracts, signContract, stepFuelMarket } from './fuel'
 import { newStudy, stepResearch, studyProblem } from './research'
+import { MRO_CHECK_DAYS, MRO_MAINT, TRAINING_CREW, TRAINING_DELAY, TRAINING_REP, TRAINING_STAFF, facilityDay, kitchenOnRoute, retrofitFuelFactor, stepProjects } from './facilities'
 import { ME, ALLIANCE_MIN_PLANES, FOUND_MIN_PLANES, FOUND_MIN_REP, allianceDailyIncome, allianceFoundCost, foundProblem, homeRival, inviteProblem, membersOf, allianceDailyFee, allianceJoinCost, allianceProblem, codeshareCost, codeshareProblem, competitionFactor, createAI, partnerFeed, partnerIds, stepAI } from './ai'
 import { CARGO_DIVISION_PLANES, cargoDemand, cargoDivisionCost, cargoHandling, cargoShare, conversionInfo, flightCargoKg, isFreighter, refCargoRate, routeCargoRate, sizeOf } from './cargo'
 import { runPriceAgent } from './pricing'
@@ -149,6 +150,7 @@ export function delayChance(s: GameState, p: Plane, turnaround = p.turnaround): 
   c += (100 - p.condition) / 600
   // A turnaround longer than needed is a buffer: a late arrival can still leave on time.
   if (turnaround > std) c *= 1 - Math.min(0.5, ((turnaround - std) / std) * 0.6)
+  if (s.training) c *= TRAINING_DELAY
   return Math.min(0.9, c)
 }
 
@@ -397,6 +399,7 @@ export function validateConfig(s: GameState, typeId: string, c: Config) {
   const year = yearOf(s)
   if (year < IFE_FROM[c.ife]) throw new GameError('err.notYet', { year: IFE_FROM[c.ife] })
   if (c.wifi && year < WIFI_FROM) throw new GameError('err.notYet', { year: WIFI_FROM })
+  if (!s.bases.some((b) => b.kitchen) && CLASSES.some((k) => c.cabin[k] > 0 && (c.product[k].catering === 'chef' || c.product[k].catering === 'multiCourse'))) throw new GameError('fac.needKitchen')
 }
 
 /** Installation cost of moving from one configuration to another. */
@@ -524,12 +527,12 @@ export function startCheck(s: GameState, planeId: string) {
   assertCanSpend(s, cost)
   s.cash -= cost
   p.status = 'check'
-  p.statusUntil = s.day + 7
+  p.statusUntil = s.day + (baseOf(s, p.base)?.mro ? MRO_CHECK_DAYS : 7)
 }
 
 export function checkCost(s: GameState, p: Plane): number {
   // A level 3 maintenance manager negotiates 10% off.
-  return newPrice(aircraft(p.typeId), yearFrac(s)) * 0.02 * (s.agents.maintenance?.level === 3 ? 0.9 : 1)
+  return newPrice(aircraft(p.typeId), yearFrac(s)) * 0.02 * (s.agents.maintenance?.level === 3 ? 0.9 : 1) * (baseOf(s, p.base)?.mro ? MRO_MAINT : 1)
 }
 
 // ---------- maintenance manager ----------
@@ -880,12 +883,17 @@ export function simulateDay(s: GameState, world = true) {
       p.status = 'active'
       news(s, 'news.converted', { reg: p.reg })
     }
+    if (p.status === 'retrofit' && s.day >= p.statusUntil) {
+      p.status = 'active'
+      news(s, 'fac.retrofitDone', { reg: p.reg })
+    }
     if ((p.status === 'delivery' || p.status === 'check' || p.status === 'broken') && s.day >= p.statusUntil) {
       if (p.status === 'delivery') news(s, 'news.delivered', { type: aircraft(p.typeId).name, reg: p.reg })
       if (p.status === 'check') p.condition = Math.max(p.condition, 95 - planeAgeYears(s, p))
       p.status = 'active'
     }
   }
+  stepProjects(s)
   for (const b of s.bases) {
     if (b.upgrade && s.day >= b.upgrade.readyDay) {
       if (b.upgrade.kind === 'runway') b.runwayBonus += 500
@@ -980,7 +988,7 @@ export function simulateDay(s: GameState, world = true) {
     if (p.status === 'delivery') continue
     p.value *= 1 - 0.05 / DAYS_PER_YEAR
     if (!p.owned) L.leases += p.leaseMonthly / 30
-    const discount = 1 - commonalityDiscount(typeCount.get(p.typeId) ?? 1)
+    const discount = (1 - commonalityDiscount(typeCount.get(p.typeId) ?? 1)) * (baseOf(s, p.base)?.mro ? MRO_MAINT : 1)
     L.maintenance += maintPerHour(t, yearFrac(s)) * 0.5 * discount
     const flying = p.status === 'active' || covered.has(p.id)
     // A reserve of another type flies with its own seats, fuel burn and crew.
@@ -1012,12 +1020,13 @@ export function simulateDay(s: GameState, world = true) {
       const bhDir = routeBlockHours(ft, r, monthOf(s.day))
       const rain = showersOnRoute(s, r)
       const bh = (bhDir.out + bhDir.back) / 2 + (rain > 0 ? ITCZ_DETOUR_H * Math.min(1, rain * 1.5) : 0)
+      const kitchen = kitchenOnRoute(s, r.from, r.to)
       agg.hours = bh
       for (const c of CLASSES) {
         const seatsC = (a.weekly / 7) * opShare * fly.config.cabin[c]
         if (seatsC <= 0) continue
         agg.seats[c] += seatsC
-        const sv = classService(s, fly.config, c, bh)
+        const sv = classService(s, fly.config, c, bh, kitchen)
         agg.score[c] += sv.score * seatsC
         agg.svcCost[c] += sv.cost * seatsC
         agg.svcRev[c] += sv.revenue * seatsC
@@ -1037,10 +1046,10 @@ export function simulateDay(s: GameState, world = true) {
       delayedTotal += dp * flown
 
       const hours = flown * bh
-      const fuel = ft.fuel * hours * (1 + age * 0.005) * fuelPrice
+      const fuel = ft.fuel * hours * (1 + age * 0.005) * fuelPrice * retrofitFuelFactor(fly)
       const maint = maintPerHour(ft, yearFrac(s)) * (1 + age / 10) * hours * discount
       const size = sizeOf(ft)
-      const crew = hours * money2020(s, 350 + size * (freighter ? 0.5 : 2.5))
+      const crew = hours * money2020(s, 350 + size * (freighter ? 0.5 : 2.5)) * (s.training ? TRAINING_CREW : 1)
       const landing = (big: boolean) => money2020(s, (150 + 2 * size) * (big ? 1.5 : 1))
       const fees = (flown / 2) * (landing(airport(r.from).size === 'L') + landing(airport(r.to).size === 'L'))
       const gates = (flown / 2) * (gateFee(s, airport(r.from), size) * gateFactor(s, r.from) + gateFee(s, airport(r.to), size) * gateFactor(s, r.to))
@@ -1266,7 +1275,7 @@ export function simulateDay(s: GameState, world = true) {
 
   const extraBases = s.bases.filter((b) => b.iata !== s.settings.homeIata).length
   // Organisation: office, sales, IT and ground staff. A bigger airline needs more people per aircraft.
-  L.overhead = staffCount(s) * money2020(s, STAFF_COST_PER_DAY) + extraBases * money2020(s, 3000) + s.bases.filter((b) => b.hub).length * money2020(s, 20000)
+  L.overhead = staffCount(s) * money2020(s, STAFF_COST_PER_DAY) * (s.training ? TRAINING_STAFF : 1) + extraBases * money2020(s, 3000) + s.bases.filter((b) => b.hub).length * money2020(s, 20000)
   L.interest = (s.loan * 0.15) / DAYS_PER_YEAR
   L.agents = agentSalaryPerDay(s)
   const loyaltyToday = loyaltyDay(s, L.pax, L.revenue)
@@ -1277,6 +1286,7 @@ export function simulateDay(s: GameState, world = true) {
   L.allianceIncome = allianceDailyIncome(s)
   L.marketing = L.marketing ?? 0
   if (fuelPrice > 0) settleContracts(s, L.fuel / fuelPrice)
+  facilityDay(s, L)
   // Profit tax: a quarter of each day's profit. Losses are not taxed.
   L.tax = Math.max(0, ledgerIncome(L) - ledgerCosts(L)) * TAX_RATE
   s.cash += ledgerIncome(L) - ledgerCosts(L)
@@ -1294,7 +1304,7 @@ export function simulateDay(s: GameState, world = true) {
     const cancelRate = cancelledTotal / flightsTotal
     const service = serviceRepN ? serviceRep / serviceRepN : 0
     const missRate = L.pax ? missedTotal / L.pax : 0
-    const target = Math.max(0, Math.min(100, 25 + 65 * onTimeAll - 200 * cancelRate + 15 * service - 100 * missRate + reputationBoost(s) + (s.playerAlliance ? 4 : 0)))
+    const target = Math.max(0, Math.min(100, 25 + 65 * onTimeAll - 200 * cancelRate + 15 * service - 100 * missRate + reputationBoost(s) + (s.playerAlliance ? 4 : 0) + (s.training ? TRAINING_REP : 0)))
     s.reputation += (target - s.reputation) * 0.03
   }
   if (s.day % 7 === 0) weeklyStars(s, () => rng(s), (key, params) => news(s, key, params))
@@ -1332,13 +1342,13 @@ export function dayFraction(s: GameState, now: number): number {
 export function ledgerCosts(L: LedgerDay): number {
   return (
     L.fuel + L.maintenance + L.crew + L.fees + L.gates + L.service + (L.compensation ?? 0) + (L.connections ?? 0) + (L.agents ?? 0) +
-    (L.marketing ?? 0) + (L.loyalty ?? 0) + (L.lounges ?? 0) + (L.cargoCosts ?? 0) + (L.alliance ?? 0) + (L.tax ?? 0) + L.leases + L.overhead + L.interest
+    (L.marketing ?? 0) + (L.loyalty ?? 0) + (L.lounges ?? 0) + (L.cargoCosts ?? 0) + (L.alliance ?? 0) + (L.facilities ?? 0) + (L.tax ?? 0) + L.leases + L.overhead + L.interest
   )
 }
 
 /** Ticket revenue plus on-board sales. */
 export function ledgerIncome(L: LedgerDay): number {
-  return L.revenue + (L.onboardSales ?? 0) + (L.pointsSales ?? 0) + (L.cargoRevenue ?? 0) + (L.allianceIncome ?? 0)
+  return L.revenue + (L.onboardSales ?? 0) + (L.pointsSales ?? 0) + (L.cargoRevenue ?? 0) + (L.allianceIncome ?? 0) + (L.facilityIncome ?? 0)
 }
 
 /** Delivered planes per type. */
@@ -1444,6 +1454,12 @@ export function migrate(raw: any): GameState | null {
   // Paid food and drink moved to the trolley menu: food served for a fee becomes menu items at a normal price.
   if (raw.version === SAVE_VERSION) {
     for (const c of [...(raw.planes ?? []).map((p: { config: Config }) => p.config), ...(raw.templates ?? [])]) if (c?.product) paidCateringToMenu(c)
+  }
+  // Version 1.2: the chef menu and the multi-course menu need your own catering kitchen. Tell older saves once.
+  if (raw.version === SAVE_VERSION && !raw.menuNotice) {
+    raw.menuNotice = true
+    const fancy = (raw.planes ?? []).some((p: Plane) => CLASSES.some((k) => ['chef', 'multiCourse'].includes(p.config?.product?.[k]?.catering)))
+    if (fancy && !(raw.bases ?? []).some((b: Base) => b.kitchen)) (raw.news ??= []).unshift({ day: raw.day, key: 'fac.menuDowngraded', scope: 'own' })
   }
   return raw.version === SAVE_VERSION ? (raw as GameState) : null
 }
