@@ -282,3 +282,4 @@ code.invite { font-size: 1.15em; letter-spacing: 2px; font-weight: 700; user-sel
 .map-note { position: absolute; left: 10px; top: 10px; z-index: 3; max-width: min(340px, calc(100% - 70px)); background: var(--card); color: var(--ink); border: 1px solid var(--line); border-radius: 8px; padding: 6px 8px; box-shadow: 0 4px 14px rgba(0, 0, 0, 0.2); font-size: 12px; }
 .map-note .event-note { margin: 4px 0 0; }
 .event-note > div + div { margin-top: 4px; }
+.wind-canvas { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; z-index: 1; }

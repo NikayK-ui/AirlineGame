@@ -25,7 +25,7 @@ import { useUi } from './uiState'
 import { bellyKg, conversionInfo, flightCargoKg, isFreighter, refCargoRate, routeCargoRate } from '../engine/cargo'
 import { rate, tonnes } from './Cargo'
 import { DemandBox } from './Research'
-import { crossesItcz, routeBlockHours } from '../engine/winds'
+import { routeBlockHours, showersOnRoute } from '../engine/winds'
 import { monthOf } from '../engine/weather'
 
 /** Hours as 7:05. */
@@ -620,7 +620,7 @@ function RouteCard({ r, open, onToggle }: { r: Route; open: boolean; onToggle: (
             const b = routeBlockHours(aircraft(planes[0].typeId), r, monthOf(s.day))
             return (
               <p className="muted small">
-                🌬 {t('route.wind', { out: hm(b.out), back: hm(b.back) })}{crossesItcz(s, r) ? ' · ⛈ ' + t('route.itcz') : ''}
+                🌬 {t('route.wind', { out: hm(b.out), back: hm(b.back) })}{showersOnRoute(s, r) > 0 ? ' · ⛈ ' + t('route.itcz') : ''}
               </p>
             )
           })()}

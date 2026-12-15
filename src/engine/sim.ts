@@ -14,7 +14,7 @@ import { runPriceAgent } from './pricing'
 import { runMarketingAgent, campaignBoost, campaignProblem, loungeBuildCost, loungeDailyCost, loungeLevel, loyaltyDay, loyaltyLaunchCost, loyaltyShareFactor, loyaltyStrength, newCampaign, reputationBoost } from './marketing'
 import { weeklyStars } from './stars'
 import { WEATHER_IMPACT, monthOf, moveStorms, rollWeather, weatherOf } from './weather'
-import { crossesItcz, routeBlockHours } from './winds'
+import { routeBlockHours, showersOnRoute } from './winds'
 
 /** Extra hours per flight to steer around the showers of the tropical rain belt. */
 export const ITCZ_DETOUR_H = 0.25
@@ -962,10 +962,11 @@ export function simulateDay(s: GameState, world = true) {
       cancelledTotal += flightsToday * (1 - opShare)
       const flown = flightsToday * opShare
       agg.flights += flown
-      // Today's winds make one direction faster than the other; the rain belt near the equator adds a detour.
+      // Today's winds make one direction faster than the other; shower cells on the route (the ones drawn on the map)
+      // add a little detour and more delays. Showers come and go, so a route has them on some days only.
       const bhDir = routeBlockHours(t, r, monthOf(s.day))
-      const itcz = crossesItcz(s, r)
-      const bh = (bhDir.out + bhDir.back) / 2 + (itcz ? ITCZ_DETOUR_H : 0)
+      const rain = showersOnRoute(s, r)
+      const bh = (bhDir.out + bhDir.back) / 2 + (rain > 0 ? ITCZ_DETOUR_H * Math.min(1, rain * 1.5) : 0)
       agg.hours = bh
       for (const c of CLASSES) {
         const seatsC = (a.weekly / 7) * opShare * p.config.cabin[c]
@@ -986,7 +987,7 @@ export function simulateDay(s: GameState, world = true) {
       const q = (1 - Math.min(0.35, age * 0.012)) * (0.8 + (0.2 * p.condition) / 100)
       agg.quality += q * flown
       agg.qn += flown
-      const dp = Math.min(0.95, delayChance(s, p) + (storm ? WEATHER_IMPACT[weatherOf(storm)].delay : 0) + (itcz ? 0.06 : 0))
+      const dp = Math.min(0.95, delayChance(s, p) + (storm ? WEATHER_IMPACT[weatherOf(storm)].delay : 0) + (rain > 0 ? 0.03 + 0.06 * rain : 0))
       agg.delayP += dp * flown
       delayedTotal += dp * flown
 

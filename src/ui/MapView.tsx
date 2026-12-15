@@ -16,7 +16,8 @@ import type { AircraftType, GameState } from '../engine/types'
 import type { RangeCircle } from './uiState'
 import { ICON_KINDS, iconKind, planeIcon } from './planeIcons'
 import { WEATHER_COLOR, nightGeo, weatherIcon } from './mapArt'
-import { ITCZ_HALF_WIDTH, itczLat, jetCores } from '../engine/winds'
+import { itczLat, rainCellsAt, rainPoints } from '../engine/winds'
+import { WindOverlay } from './windLayer'
 import type { WeatherKind } from '../engine/types'
 import { useGame } from '../game'
 
@@ -176,27 +177,13 @@ function ring(lat: number, lon: number, km: number): [number, number][] {
 
 const EVENT_COLOR: Record<string, string> = { storm: '#5f3dc4', boom: '#2f9e44', recession: '#e8590c', closure: '#c92a2a', fuelCrisis: '#e67700', strike: '#c2255c' }
 
-/** The tropical rain belt and the jet stream cores, for the current month. */
+/** Shower cells right now (they grow, fade and drift), as heat map points, plus a label on the rain belt. */
 function climateGeo(s: GameState, on: boolean, t: (k: string) => string) {
   const features: GeoJSON.Feature[] = []
   if (on) {
-    const c = itczLat(s.day % 365)
-    const top: [number, number][] = []
-    const bottom: [number, number][] = []
-    for (let lon = -180; lon <= 180; lon += 10) {
-      const wobble = 0
-      top.push([lon, c + ITCZ_HALF_WIDTH + wobble])
-      bottom.unshift([lon, c - ITCZ_HALF_WIDTH + wobble])
-    }
-    features.push({ type: 'Feature', geometry: { type: 'Polygon', coordinates: [[...top, ...bottom, top[0]]] }, properties: { kind: 'itcz' } })
-    features.push({ type: 'Feature', geometry: { type: 'Point', coordinates: [-30, c] }, properties: { kind: 'label', text: t('map.itcz') } })
-    const month = Math.min(11, Math.floor((s.day % 365) / 30.42))
-    for (const lat of jetCores(month)) {
-      const line: [number, number][] = []
-      for (let lon = -180; lon <= 180; lon += 5) line.push([lon, lat + 4 * Math.sin((lon * Math.PI) / 40)])
-      features.push({ type: 'Feature', geometry: { type: 'LineString', coordinates: line }, properties: { kind: 'jet' } })
-      features.push({ type: 'Feature', geometry: { type: 'Point', coordinates: [-40, lat + 4 * Math.sin((-40 * Math.PI) / 40)] }, properties: { kind: 'label', text: t('map.jet') } })
-    }
+    const now = s.day + dayFraction(s, Date.now())
+    for (const p of rainPoints(rainCellsAt(now))) features.push({ type: 'Feature', geometry: { type: 'Point', coordinates: [p.lon, p.lat] }, properties: { kind: 'rain', w: p.w } })
+    features.push({ type: 'Feature', geometry: { type: 'Point', coordinates: [-30, itczLat(s.day % 365) - 7] }, properties: { kind: 'label', text: t('map.itcz') } })
   }
   return { type: 'FeatureCollection' as const, features }
 }
@@ -306,6 +293,10 @@ export function MapView({ s, tick, range, selectedRoute, onAirport, onRoute, foc
   const [showAllies, setShowAllies] = useState(() => localStorage.getItem('airline-game-allies') === '1')
   const [showEvents, setShowEvents] = useState(() => localStorage.getItem('airline-game-events') !== '0')
   const [showNight, setShowNight] = useState(() => localStorage.getItem('airline-game-night') !== '0')
+  const [showRain, setShowRain] = useState(() => localStorage.getItem('airline-game-rain') !== '0')
+  const [showWind, setShowWind] = useState(() => localStorage.getItem('airline-game-wind') === '1')
+  const sRef = useRef(s)
+  sRef.current = s
   // On phones the legend starts folded; the fold button is only shown there (CSS).
   // A note on the map about the events at the airport you clicked.
   const [noteAt, setNoteAt] = useState<string | null>(null)
@@ -342,9 +333,18 @@ export function MapView({ s, tick, range, selectedRoute, onAirport, onRoute, foc
       m.addSource('rivals', { type: 'geojson', data: rivalsGeo(s, showRivals, showAllies, focusAirline) })
       m.addSource('events', { type: 'geojson', data: evText(eventsGeo(s, showEvents)) })
       m.addSource('night', { type: 'geojson', data: nightNow(s, showNight) })
-      m.addSource('climate', { type: 'geojson', data: climateGeo(s, showEvents, t) })
-      m.addLayer({ id: 'itcz', type: 'fill', source: 'climate', filter: ['==', ['get', 'kind'], 'itcz'], paint: { 'fill-color': '#5c7cfa', 'fill-opacity': 0.1 } })
-      m.addLayer({ id: 'jet', type: 'line', source: 'climate', filter: ['==', ['get', 'kind'], 'jet'], paint: { 'line-color': '#4dabf7', 'line-width': 2, 'line-opacity': 0.5, 'line-dasharray': [6, 3] } })
+      m.addSource('climate', { type: 'geojson', data: climateGeo(s, showRain, t) })
+      // Showers look like a satellite picture: blue at the edges, through green and yellow to red in the heart.
+      m.addLayer({
+        id: 'rain', type: 'heatmap', source: 'climate', filter: ['==', ['get', 'kind'], 'rain'],
+        paint: {
+          'heatmap-weight': ['get', 'w'],
+          'heatmap-intensity': ['interpolate', ['linear'], ['zoom'], 1, 0.9, 5, 1.6],
+          'heatmap-radius': ['interpolate', ['exponential', 2], ['zoom'], 1, 7, 3, 18, 6, 100],
+          'heatmap-opacity': 0.8,
+          'heatmap-color': ['interpolate', ['linear'], ['heatmap-density'], 0, 'rgba(0,0,0,0)', 0.08, 'rgba(95,61,196,0.35)', 0.2, '#1c7ed6', 0.4, '#37b24d', 0.6, '#fcc419', 0.8, '#f76707', 1, '#e03131'],
+        },
+      })
       for (const w of Object.keys(WEATHER_COLOR) as WeatherKind[]) m.addImage('wx-' + w, weatherIcon(w), { pixelRatio: 2 })
       m.addLayer({ id: 'night', type: 'fill', source: 'night', paint: { 'fill-color': '#0b1d3a', 'fill-opacity': 0.11, 'fill-antialias': false } })
       m.addLayer({ id: 'events-fill', type: 'fill', source: 'events', filter: ['==', ['geometry-type'], 'Polygon'], paint: { 'fill-color': ['get', 'color'], 'fill-opacity': 0.15 } })
@@ -432,8 +432,31 @@ export function MapView({ s, tick, range, selectedRoute, onAirport, onRoute, foc
     if (!m || !ready.current) return
     ;(m.getSource('planes') as GeoJSONSource).setData(planesGeo(s))
     ;(m.getSource('night') as GeoJSONSource).setData(nightNow(s, showNight))
+    // The showers move a little every few seconds.
+    if (showRain && tick % 3 === 0) (m.getSource('climate') as GeoJSONSource).setData(climateGeo(s, true, t))
     if (showEvents && s.events.some((e) => e.weather === 'hurricane' || e.weather === 'typhoon' || e.weather === 'cyclone')) (m.getSource('events') as GeoJSONSource).setData(evText(eventsGeo(s, showEvents)))
-  }, [s, tick, showNight])
+  }, [s, tick, showNight, showRain])
+
+  useEffect(() => {
+    localStorage.setItem('airline-game-rain', showRain ? '1' : '0')
+    const m = map.current
+    if (!m || !ready.current) return
+    ;(m.getSource('climate') as GeoJSONSource).setData(climateGeo(s, showRain, t))
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [showRain, s.day])
+
+  // The wind streaks: a canvas over the map that only runs while switched on.
+  useEffect(() => {
+    localStorage.setItem('airline-game-wind', showWind ? '1' : '0')
+    const m = map.current
+    if (!showWind || !m) return
+    const o = new WindOverlay(m, () => {
+      const g = sRef.current
+      const doy = g.day % 365
+      return { month: Math.min(11, Math.floor(doy / 30.42)), t: g.day + dayFraction(g, Date.now()) }
+    }, () => darkRef.current)
+    return () => o.remove()
+  }, [showWind])
 
   useEffect(() => {
     const m = map.current
@@ -444,7 +467,6 @@ export function MapView({ s, tick, range, selectedRoute, onAirport, onRoute, foc
     if (!m || !ready.current) return
     ;(m.getSource('rivals') as GeoJSONSource).setData(rivalsGeo(s, showRivals, showAllies, focusAirline))
     ;(m.getSource('events') as GeoJSONSource).setData(evText(eventsGeo(s, showEvents)))
-    ;(m.getSource('climate') as GeoJSONSource).setData(climateGeo(s, showEvents, t))
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [showRivals, showAllies, focusAirline, showEvents, s.day, s.events.length, s.ai.length])
 
@@ -507,6 +529,8 @@ export function MapView({ s, tick, range, selectedRoute, onAirport, onRoute, foc
         </select>
         <label className="map-toggle"><input type="checkbox" checked={showEvents} onChange={(e) => setShowEvents(e.target.checked)} /> {t('map.events')}</label>
         <label className="map-toggle"><input type="checkbox" checked={showNight} onChange={(e) => setShowNight(e.target.checked)} /> {t('map.night')}</label>
+        <label className="map-toggle"><input type="checkbox" checked={showRain} onChange={(e) => setShowRain(e.target.checked)} /> {t('map.rain')}</label>
+        <label className="map-toggle"><input type="checkbox" checked={showWind} onChange={(e) => setShowWind(e.target.checked)} /> {t('map.wind')}</label>
         {s.settings.trafficRights === 'realistic' && <div className="map-legend-scale"><span>● {t('map.forbidden')}</span></div>}
       </div>
     </div>
