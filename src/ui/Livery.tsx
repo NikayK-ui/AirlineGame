@@ -168,9 +168,11 @@ export function LiveryCard() {
             <LogoBadge livery={{ ...draft, symbol: sym, logo: undefined }} name={name} size={30} />
           </button>
         ))}
-        <button className={'logo-pick upload' + (draft.logo ? ' on' : '')} onClick={() => file.current?.click()} title={t('liv.upload')}>
-          {draft.logo ? <LogoBadge livery={draft} name={name} size={30} /> : '⤒'}
-        </button>
+        {draft.logo && (
+          <button className="logo-pick on" title={t('liv.upload')}>
+            <LogoBadge livery={draft} name={name} size={30} />
+          </button>
+        )}
         <input
           ref={file}
           type="file"
@@ -188,7 +190,11 @@ export function LiveryCard() {
           }}
         />
       </div>
-      <p className="muted small">{t('liv.uploadHelp')}</p>
+      <div className="livery-upload">
+        <button onClick={() => file.current?.click()}>📤 {draft.logo ? t('liv.uploadOther') : t('liv.upload')}</button>
+        {draft.logo && <button onClick={() => set({ logo: undefined })}>{t('liv.removeLogo')}</button>}
+        <p className="muted small">{t('liv.uploadHelp')}</p>
+      </div>
       <div className="buttons">
         <button className="primary" disabled={!changed} onClick={() => act((g) => setLivery(g, draft))}>{t('liv.save')}</button>
         <button disabled={!changed} onClick={() => setDraft(liveryOf(s.livery))}>{t('liv.undo')}</button>

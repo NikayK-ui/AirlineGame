@@ -7,7 +7,7 @@ export class WindOverlay {
   private ctx: CanvasRenderingContext2D
   private parts: { lon: number; lat: number; age: number; max: number }[] = []
   private raf = 0
-  private moving = false
+  private moved = false
   private map: MapLibre
   private clock: () => { month: number; t: number }
   private dark: () => boolean
@@ -19,20 +19,18 @@ export class WindOverlay {
     this.canvas.className = 'wind-canvas'
     map.getContainer().appendChild(this.canvas)
     this.ctx = this.canvas.getContext('2d')!
-    map.on('movestart', this.onMoveStart)
-    map.on('moveend', this.onMoveEnd)
-    map.on('resize', this.onMoveEnd)
+    map.on('move', this.onMove)
+    map.on('resize', this.onResize)
     this.resize()
     this.raf = requestAnimationFrame(this.frame)
   }
-  private onMoveStart = () => {
-    this.moving = true
-    this.ctx.clearRect(0, 0, this.canvas.width, this.canvas.height)
+  // The streaks live in map coordinates, so they stay where they are while you pan or zoom; only the old trails are
+  // wiped, because they were drawn for the previous view.
+  private onMove = () => {
+    this.moved = true
   }
-  private onMoveEnd = () => {
-    this.moving = false
+  private onResize = () => {
     this.resize()
-    this.parts = []
   }
   private resize() {
     const c = this.map.getContainer()
@@ -45,11 +43,10 @@ export class WindOverlay {
     const b = this.map.getBounds()
     const s = Math.max(-80, b.getSouth())
     const n = Math.min(80, b.getNorth())
-    return { lon: b.getWest() + Math.random() * (b.getEast() - b.getWest()), lat: s + Math.random() * (n - s), age: 0, max: 40 + Math.random() * 60 }
+    return { lon: b.getWest() + Math.random() * (b.getEast() - b.getWest()), lat: s + Math.random() * (n - s), age: 0, max: 80 + Math.random() * 120 }
   }
   private frame = () => {
     this.raf = requestAnimationFrame(this.frame)
-    if (this.moving) return
     const c = this.map.getContainer()
     const w = c.clientWidth
     const h = c.clientHeight
@@ -62,13 +59,18 @@ export class WindOverlay {
     if (this.parts.length > want) this.parts.length = want
     const ctx = this.ctx
     // Fade the old trails a little each frame.
-    ctx.globalCompositeOperation = 'destination-in'
-    ctx.fillStyle = 'rgba(0, 0, 0, 0.94)'
-    ctx.fillRect(0, 0, w, h)
-    ctx.globalCompositeOperation = 'source-over'
+    if (this.moved) {
+      this.moved = false
+      ctx.clearRect(0, 0, w, h)
+    } else {
+      ctx.globalCompositeOperation = 'destination-in'
+      ctx.fillStyle = 'rgba(0, 0, 0, 0.95)'
+      ctx.fillRect(0, 0, w, h)
+      ctx.globalCompositeOperation = 'source-over'
+    }
     const { month, t } = this.clock()
     const zoom = this.map.getZoom()
-    const step = 0.0009 * Math.pow(2, -Math.max(0, zoom - 2) * 0.8) // degrees per km/h per frame
+    const step = 0.0003 * Math.pow(2, -Math.max(0, zoom - 2) * 0.8) // degrees per km/h per frame
     ctx.lineWidth = 1.5
     const dark = this.dark()
     for (let i = 0; i < this.parts.length; i++) {
@@ -93,9 +95,8 @@ export class WindOverlay {
   }
   remove() {
     cancelAnimationFrame(this.raf)
-    this.map.off('movestart', this.onMoveStart)
-    this.map.off('moveend', this.onMoveEnd)
-    this.map.off('resize', this.onMoveEnd)
+    this.map.off('move', this.onMove)
+    this.map.off('resize', this.onResize)
     this.canvas.remove()
   }
 }

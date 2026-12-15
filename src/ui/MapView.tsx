@@ -17,7 +17,7 @@ import type { RangeCircle } from './uiState'
 import { ICON_KINDS, iconKind, planeIcon } from './planeIcons'
 import { WEATHER_COLOR, lightSources, lightsGeo, nightGeo, weatherIcon } from './mapArt'
 import { AIRPORT_PAX } from '../engine/airportTraffic'
-import { itczLat, rainCellsAt, rainPoints } from '../engine/winds'
+import { itczLat, pressureSystemsAt, rainCellsAt, rainPoints } from '../engine/winds'
 import { WindOverlay } from './windLayer'
 import { alongTrack, flightTrack } from './tracks'
 import { liveryOf, logoImage } from './Livery'
@@ -200,10 +200,17 @@ function ring(lat: number, lon: number, km: number): [number, number][] {
 const EVENT_COLOR: Record<string, string> = { storm: '#5f3dc4', boom: '#2f9e44', recession: '#e8590c', closure: '#c92a2a', fuelCrisis: '#e67700', strike: '#c2255c' }
 
 /** Shower cells right now (they grow, fade and drift), as heat map points, plus a label on the rain belt. */
-function climateGeo(s: GameState, on: boolean, t: (k: string) => string) {
+function climateGeo(s: GameState, on: boolean, t: (k: string) => string, wind = false) {
   const features: GeoJSON.Feature[] = []
+  const now = s.day + dayFraction(s, Date.now())
+  // With the wind on, an L marks each low and an H each high, like on a weather map.
+  if (wind) {
+    for (const p of pressureSystemsAt(now)) {
+      if (p.speed < 15) continue
+      features.push({ type: 'Feature', geometry: { type: 'Point', coordinates: [p.lon, p.lat] }, properties: { kind: 'press', text: p.kind === 'low' ? 'L' : 'H', low: p.kind === 'low' ? 1 : 0 } })
+    }
+  }
   if (on) {
-    const now = s.day + dayFraction(s, Date.now())
     for (const p of rainPoints(rainCellsAt(now))) features.push({ type: 'Feature', geometry: { type: 'Point', coordinates: [p.lon, p.lat] }, properties: { kind: 'rain', w: p.w } })
     features.push({ type: 'Feature', geometry: { type: 'Point', coordinates: [-30, itczLat(s.day % 365) - 7] }, properties: { kind: 'label', text: t('map.itcz') } })
   }
@@ -379,7 +386,7 @@ export function MapView({ s, tick, range, selectedRoute, onAirport, onRoute, foc
       m.addSource('events', { type: 'geojson', data: evText(eventsGeo(s, showEvents)) })
       m.addSource('night', { type: 'geojson', data: nightNow(s, showNight) })
       m.addSource('lights', { type: 'geojson', data: lightsNow(s, showNight) })
-      m.addSource('climate', { type: 'geojson', data: climateGeo(s, showRain, t) })
+      m.addSource('climate', { type: 'geojson', data: climateGeo(s, showRain, t, showWind) })
       // Showers look like a satellite picture: blue at the edges, through green and yellow to red in the heart.
       m.addLayer({
         id: 'rain', type: 'heatmap', source: 'climate', filter: ['==', ['get', 'kind'], 'rain'],
@@ -471,6 +478,11 @@ export function MapView({ s, tick, range, selectedRoute, onAirport, onRoute, foc
         layout: { 'text-field': ['get', 'text'], 'text-size': 11, 'text-font': ['Noto Sans Regular'] },
         paint: { 'text-color': '#4263eb', 'text-halo-color': '#fff', 'text-halo-width': 1.2, 'text-opacity': 0.8 },
       })
+      m.addLayer({
+        id: 'pressure', type: 'symbol', source: 'climate', filter: ['==', ['get', 'kind'], 'press'],
+        layout: { 'text-field': ['get', 'text'], 'text-size': ['interpolate', ['linear'], ['zoom'], 1, 16, 5, 26], 'text-font': ['Noto Sans Bold'], 'text-allow-overlap': true },
+        paint: { 'text-color': ['case', ['==', ['get', 'low'], 1], '#e03131', '#1c7ed6'], 'text-halo-color': '#fff', 'text-halo-width': 1.5, 'text-opacity': 0.85 },
+      })
       m.on('click', 'airports', (e) => {
         const f = e.features?.[0]
         if (f) {
@@ -514,17 +526,17 @@ export function MapView({ s, tick, range, selectedRoute, onAirport, onRoute, foc
     ;(m.getSource('night') as GeoJSONSource).setData(nightNow(s, showNight))
     if (tick % 4 === 0 || !showNight) (m.getSource('lights') as GeoJSONSource).setData(lightsNow(s, showNight))
     // The showers move a little every few seconds.
-    if (showRain && tick % 3 === 0) (m.getSource('climate') as GeoJSONSource).setData(climateGeo(s, true, t))
+    if ((showRain || showWind) && tick % 3 === 0) (m.getSource('climate') as GeoJSONSource).setData(climateGeo(s, showRain, t, showWind))
     if (showEvents && s.events.some((e) => e.weather === 'hurricane' || e.weather === 'typhoon' || e.weather === 'cyclone')) (m.getSource('events') as GeoJSONSource).setData(evText(eventsGeo(s, showEvents)))
-  }, [s, tick, showNight, showRain])
+  }, [s, tick, showNight, showRain, showWind])
 
   useEffect(() => {
     localStorage.setItem('airline-game-rain', showRain ? '1' : '0')
     const m = map.current
     if (!m || !ready.current) return
-    ;(m.getSource('climate') as GeoJSONSource).setData(climateGeo(s, showRain, t))
+    ;(m.getSource('climate') as GeoJSONSource).setData(climateGeo(s, showRain, t, showWind))
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [showRain, s.day])
+  }, [showRain, showWind, s.day])
 
   // Repaint your planes and the logo above your bases when the livery changes.
   const liveryKey = JSON.stringify(s.livery ?? null) + s.settings.airlineName

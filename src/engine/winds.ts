@@ -139,7 +139,90 @@ export function windField(lon: number, lat: number, month: number, t: number): [
   const v = u * slope * mid * (lat >= 0 ? 1 : -1) * Math.cos((lat * Math.PI) / 180)
   // Trade winds turn a little towards the rain belt.
   const trade = -Math.sign(lat - itczLat(month * 30.4 + 15)) * 8 * Math.exp(-((lat / 20) ** 2))
-  return [u, v + trade]
+  const [su, sv, inside] = swirl(lon, lat, t)
+  const keep = 1 - 0.6 * inside // inside a system the wind mostly turns round it
+  return [u * keep + su, (v + trade) * keep + sv]
+}
+
+export interface PressureSystem {
+  id: number
+  kind: 'low' | 'high'
+  lon: number
+  lat: number
+  radius: number // degrees
+  speed: number // strongest wind around it in km/h
+  age: number // 0..1 through its life
+  born: number
+}
+
+const pressCache = { t: NaN, list: [] as PressureSystem[] }
+
+/** Low and high pressure areas of the westerlies at game time t. Lows are born at 40-60 degrees, deepen, drift east
+ *  (and a little towards the pole) and fill up after a few days; more of them in winter. Highs sit nearer 30-45 degrees
+ *  and move slower. The wind turns around them: anticlockwise round a low in the north, clockwise in the south. */
+export function pressureSystemsAt(t: number): PressureSystem[] {
+  if (Math.abs(pressCache.t - t) < 0.01) return pressCache.list
+  const out: PressureSystem[] = []
+  const day = Math.floor(t)
+  for (let d = day - 6; d <= day; d++) {
+    const doy = ((d % 365) + 365) % 365
+    const month = Math.min(11, Math.floor(doy / 30.42))
+    for (const north of [true, false]) {
+      const sgn = north ? 1 : -1
+      const per = frontsPerDay(month, north)
+      const lows = Math.floor(per) + (hash(d, 7000 + (north ? 1 : 2)) < per % 1 ? 1 : 0)
+      for (let k = 0; k < 4; k++) {
+        const isLow = k < lows
+        if (!isLow && k >= lows + (hash(d, 7100 + k + (north ? 0 : 9)) < 0.6 ? 1 : 0)) continue
+        const id = (d + 10000) * 16 + (north ? 0 : 8) + k
+        const born = d + hash(id, 1)
+        const life = isLow ? 3 + 2.5 * hash(id, 2) : 4 + 3 * hash(id, 2)
+        const age = (t - born) / life
+        if (age <= 0 || age >= 1) continue
+        const lon0 = -180 + 360 * hash(id, 5)
+        const lat0 = isLow ? 42 + 18 * hash(id, 6) : 30 + 15 * hash(id, 6)
+        const dt = t - born
+        const lon = lon0 + (isLow ? 9 : 5) * dt
+        const lat = sgn * (lat0 + (isLow ? 1.2 * dt : 0))
+        const grow = Math.sin(Math.PI * age) ** 0.7
+        out.push({
+          id, kind: isLow ? 'low' : 'high', born, age,
+          lon: ((lon + 540) % 360) - 180, lat,
+          radius: isLow ? 7 + 5 * hash(id, 7) : 11 + 6 * hash(id, 7),
+          speed: grow * (isLow ? 80 + 50 * hash(id, 8) : 40 + 20 * hash(id, 8)),
+        })
+      }
+    }
+  }
+  pressCache.t = t
+  pressCache.list = out
+  return out
+}
+
+/** Extra wind from the pressure systems at one place, km/h (u east, v north). */
+function swirl(lon: number, lat: number, t: number): [number, number, number] {
+  let u = 0
+  let v = 0
+  let inside = 0
+  const k = Math.cos((lat * Math.PI) / 180)
+  for (const p of pressureSystemsAt(t)) {
+    const dy = lat - p.lat
+    if (Math.abs(dy) > p.radius * 3) continue
+    const dx = (((lon - p.lon + 540) % 360) - 180) * k
+    if (Math.abs(dx) > p.radius * 3) continue
+    const r = Math.hypot(dx, dy) / p.radius
+    if (r < 1e-6 || r > 3) continue
+    const vt = p.speed * r * Math.exp(0.5 * (1 - r * r)) // strongest at one radius, calm in the eye
+    // Anticlockwise round a northern low; the turn flips for highs and in the south.
+    const dir = (p.kind === 'low' ? 1 : -1) * (p.lat >= 0 ? 1 : -1)
+    const d = Math.hypot(dx, dy)
+    // Turn the wind a little inward for a low (and outward for a high), as near the ground.
+    const inward = p.kind === 'low' ? 0.25 : -0.2
+    u += (vt * (-dy * dir - inward * dx)) / d
+    v += (vt * (dx * dir - inward * dy)) / d
+    inside = Math.max(inside, Math.exp(-r * r * 0.5) * Math.min(1, p.speed / 40))
+  }
+  return [u, v, inside]
 }
 
 export interface RainCell {
@@ -159,13 +242,26 @@ function hash(a: number, b: number): number {
 }
 
 /** Places that get extra showers in their wet season: [lon range, lat range, months, cells per day]. */
-const SHOWER_SPOTS: { lon: [number, number]; lat: [number, number]; months: number[]; n: number }[] = [
+const SHOWER_SPOTS: { lon: [number, number]; lat: [number, number]; months: number[]; n: number; east?: boolean }[] = [
   { lon: [-92, -60], lat: [12, 28], months: [5, 6, 7, 8, 9, 10], n: 6 }, // Caribbean, Gulf of Mexico, Florida
   { lon: [70, 122], lat: [8, 26], months: [5, 6, 7, 8, 9], n: 10 }, // South and Southeast Asian monsoon
   { lon: [-10, 40], lat: [5, 14], months: [5, 6, 7, 8], n: 5 }, // West African monsoon
   { lon: [120, 150], lat: [-20, -10], months: [11, 0, 1, 2], n: 6 }, // northern Australia
   { lon: [-65, -40], lat: [-25, -5], months: [10, 11, 0, 1, 2], n: 5 }, // South American summer
+  // Summer thunderstorms over the land at mid latitudes; these move east with the westerlies.
+  { lon: [-104, -80], lat: [30, 46], months: [4, 5, 6, 7], n: 6, east: true }, // US plains and Midwest
+  { lon: [-5, 30], lat: [42, 55], months: [5, 6, 7], n: 4, east: true }, // Europe
+  { lon: [100, 125], lat: [24, 36], months: [5, 6], n: 6, east: true }, // plum rain in China and Japan
+  { lon: [128, 142], lat: [30, 38], months: [5, 6], n: 3, east: true }, // rainy season in Japan
+  { lon: [-62, -48], lat: [-36, -24], months: [10, 11, 0, 1], n: 4, east: true }, // Argentina and southern Brazil
 ]
+
+/** Rain fronts of the westerlies: how many start per day in each hemisphere, by month (more in winter). */
+function frontsPerDay(month: number, north: boolean): number {
+  const winter = north ? [10, 11, 0, 1, 2].includes(month) : [4, 5, 6, 7, 8].includes(month)
+  const summer = north ? [5, 6, 7].includes(month) : [11, 0, 1].includes(month)
+  return winter ? 2.2 : summer ? 1.1 : 1.6
+}
 
 /** Shower cells at game time t (days since 1 January of the start year, with fractions). Cells are born, grow, fade and
  *  drift west with the trade winds, so a route gets showers on some days and not on others. The same cells are drawn
@@ -173,18 +269,18 @@ const SHOWER_SPOTS: { lon: [number, number]; lat: [number, number]; months: numb
 export function rainCellsAt(t: number): RainCell[] {
   const out: RainCell[] = []
   const day = Math.floor(t)
-  for (let d = day - 2; d <= day; d++) {
+  for (let d = day - 6; d <= day; d++) {
     const doy = ((d % 365) + 365) % 365
     const centre = itczLat(doy)
     const month = Math.min(11, Math.floor(doy / 30.42))
-    const add = (i: number, lon: number, lat: number) => {
+    const add = (i: number, lon: number, lat: number, drift = -4, minLife = 0.8, sizeMul = 1) => {
       const born = d + hash(d, i * 7 + 1)
-      const life = 0.8 + 1.4 * hash(d, i * 7 + 2)
+      const life = minLife + 1.4 * hash(d, i * 7 + 2)
       const age = (t - born) / life
       if (age <= 0 || age >= 1) return
       const strength = Math.sin(Math.PI * age) * (0.5 + 0.5 * hash(d, i * 7 + 3))
-      lon -= 4 * (t - born) // drift west
-      out.push({ lon: ((lon + 540) % 360) - 180, lat, size: 0.7 + 1.8 * hash(d, i * 13 + 8), strength, seed: d * 977 + i })
+      lon += drift * (t - born) // trade-wind showers drift west, mid-latitude weather east
+      out.push({ lon: ((lon + 540) % 360) - 180, lat, size: (0.7 + 1.8 * hash(d, i * 13 + 8)) * sizeMul, strength, seed: d * 977 + i })
     }
     // The rain belt along the equator, busiest over Africa, the Amazon and the islands of Southeast Asia.
     for (let i = 0; i < 70; i++) {
@@ -204,9 +300,30 @@ export function rainCellsAt(t: number): RainCell[] {
       const busy = hash(d, 9000 + i) // some days are much wetter than others
       const n = Math.round(sp.n * 2 * busy * busy)
       for (let k = 0; k < n; k++, i++) {
-        add(i, sp.lon[0] + (sp.lon[1] - sp.lon[0]) * hash(d, i * 7 + 4), sp.lat[0] + (sp.lat[1] - sp.lat[0]) * hash(d, i * 7 + 7))
+        add(i, sp.lon[0] + (sp.lon[1] - sp.lon[0]) * hash(d, i * 7 + 4), sp.lat[0] + (sp.lat[1] - sp.lat[0]) * hash(d, i * 7 + 7), sp.east ? 5 : -4)
       }
       i += 40
+    }
+    // Cold fronts: a curved band of rain that trails from each low towards the equator and the west, and moves
+    // with the low. They cross the oceans and the continents, so Europe, North America, East Asia and the southern
+    // oceans get rainy days too.
+    for (const p of pressureSystemsAt(t)) {
+      if (p.kind !== 'low' || p.born < d || p.born >= d + 1) continue
+      if (p.age < 0.12 || p.age > 0.92) continue
+      const sgn = p.lat >= 0 ? 1 : -1
+      const fade = Math.sin(Math.PI * Math.min(1, (p.age - 0.12) / 0.8))
+      const len = 10 + 12 * hash(p.id, 3)
+      const m = 5 + Math.floor(len / 3)
+      for (let k = 0; k < m; k++) {
+        const q = k / (m - 1)
+        const j = p.id * 40 + k
+        const patchy = hash(p.id, k * 7 + 3)
+        if (patchy < 0.15) continue // gaps along the band
+        // From just east of the low's centre down to the south-west, bowing east like a real cold front.
+        const lat = p.lat - sgn * (2 + q * len)
+        const lon = p.lon + 4 - q * len * (0.5 + 0.5 * hash(p.id, 4)) + Math.sin(Math.PI * q) * 5
+        out.push({ lon: ((lon + 540) % 360) - 180, lat, size: 1.1 + 1.3 * hash(p.id, k * 13 + 8), strength: fade * (0.45 + 0.55 * patchy) * (1 - 0.3 * q), seed: j })
+      }
     }
   }
   return out

@@ -293,8 +293,8 @@ code.invite { font-size: 1.15em; letter-spacing: 2px; font-weight: 700; user-sel
 .logo-picks { display: flex; flex-wrap: wrap; gap: 6px; margin: 8px 0 4px; }
 .logo-pick { padding: 3px; border-radius: 50%; border: 2px solid transparent; background: none; line-height: 0; width: 40px; height: 40px; display: inline-flex; align-items: center; justify-content: center; }
 .logo-pick.on { border-color: var(--accent); }
-.logo-pick.upload { border: 2px dashed var(--line); font-size: 16px; line-height: 1; }
-.logo-pick.upload.on { border-style: solid; border-color: var(--accent); }
+.livery-upload { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 6px 0 10px; padding: 10px; border: 1px dashed var(--line); border-radius: 8px; }
+.livery-upload p { flex-basis: 100%; margin: 0; }
 
 /* Charts and dashboard */
 .chart-box { margin: 4px 0 10px; }
