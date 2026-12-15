@@ -1,7 +1,8 @@
 import { useState } from 'react'
 import { useRunningGame } from '../game'
 import { ResearchPanel } from './Research'
-import { setMaintThreshold } from '../engine/actions'
+import { setMaintThreshold, setMarketingBudget } from '../engine/actions'
+import { DEFAULT_BUDGET, marketingRoom } from '../engine/marketing'
 import { money2020 } from '../engine/economy'
 import { AGENTS, agentMonthly, CONTRACT_MONTHS, contractPrice, hedgedShare, marketFuelPrice } from '../engine/fuel'
 import { buyFuelContract, deliveredCount, fireAgent, hireAgent } from '../engine/actions'
@@ -49,6 +50,8 @@ export function Agents() {
                 {cur && <button className="danger" onClick={() => act((g) => fireAgent(g, d.kind))}>{t('agent.fire')}</button>}
                 {d.kind === 'research' && <ResearchPanel />}
                 {d.kind === 'maintenance' && cur && <MaintThreshold />}
+                {d.kind === 'price' && cur && <PriceAgentInfo />}
+                {d.kind === 'marketing' && cur && <MarketingBudget />}
               </>
             )}
           </div>
@@ -144,6 +147,35 @@ export function MaintThreshold() {
         <input type="range" min={20} max={95} step={5} value={v} onChange={(e) => act((g) => setMaintThreshold(g, Number(e.target.value)))} />
       </label>
       <p className="muted small">{t('mnt.thresholdHelp')}</p>
+    </div>
+  )
+}
+
+export function PriceAgentInfo() {
+  const { s, t, date } = useRunningGame()
+  const a = s.agents.price!
+  const manual = s.routes.filter((r) => r.manualPrice).length
+  return (
+    <div className="card inset">
+      <p className="small">{a.last ? t('price.last', { date: date(a.last.day), n: a.last.routes, up: a.last.up, down: a.last.down }) : t('price.none')}</p>
+      <p className="muted small">{t('price.help', { manual })}</p>
+    </div>
+  )
+}
+
+export function MarketingBudget() {
+  const { s, t, money, act } = useRunningGame()
+  const v = s.marketingBudget ?? DEFAULT_BUDGET
+  const room = marketingRoom(s)
+  const mine = s.campaigns.filter((c) => c.byAgent && c.endDay > s.day).length
+  return (
+    <div className="card inset">
+      <label className="inline">
+        {t('mktAgent.budget', { pct: (v * 100).toFixed(1) })}
+        <input type="range" min={0.5} max={5} step={0.5} value={v * 100} onChange={(e) => act((g) => setMarketingBudget(g, Number(e.target.value) / 100))} />
+      </label>
+      <p className="small">{t('mktAgent.spent', { spent: money(room.spent), budget: money(room.budget), n: mine })}</p>
+      <p className="muted small">{t('mktAgent.help')}</p>
     </div>
   )
 }

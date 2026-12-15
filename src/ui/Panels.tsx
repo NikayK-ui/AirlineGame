@@ -1,3 +1,4 @@
+import { EventNote } from './EventNote'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { useRunningGame } from '../game'
 import { AIRCRAFT, aircraft, airport, availableNew } from '../engine/data'
@@ -10,7 +11,7 @@ import {
   HUB_MIN_PLANES, USED_MARKET_FROM_DAY, assign, bulkDiscount, deliveredCount, baseCost, baseOf, buyNew, buyPrice, buyUsed, checkCost, closeRoute,
   companyValue, countByType, delayChance, deliveryDays, effectiveRunway, firstPlaneCap, gateFactor,
   isOver, leaseMonthly, leaseNew, ledgerCosts, ledgerIncome, orderTotal, maxExtraWeekly, minTurnaround, openBase, openRoute, planeAgeYears,
-  convertPlane, staffCount, planeHoursPerWeek, repayLoan, setCargoPrice, routeProblem, sellPlane, setPrices, setReg, setReserve,
+  convertPlane, staffCount, planeHoursPerWeek, repayLoan, setCargoPrice, routeProblem, sellPlane, setPrices, setManualPrice, setReg, setReserve,
   setTurnaround, slotsAt, slotsUsed, startCheck, startUpgrade, upgradeCost,
 } from '../engine/actions'
 import { CLASSES, type AircraftType, type LedgerDay, type Plane, type Route } from '../engine/types'
@@ -586,6 +587,7 @@ function RouteCard({ r, open, onToggle }: { r: Route; open: boolean; onToggle: (
     if (open) ref.current?.scrollIntoView({ block: 'nearest', behavior: 'smooth' })
   }, [open])
   const [prices, setP] = useState(r.prices)
+  const agentPrices = !!s.agents.price && !r.manualPrice
   const rivals = rivalsOn(s, r.from, r.to)
   const [cargoP, setCargoP] = useState(Number(routeCargoRate(s, r).toFixed(2)))
   const load = r.stats.seats ? r.stats.pax / r.stats.seats : 0
@@ -641,11 +643,20 @@ function RouteCard({ r, open, onToggle }: { r: Route; open: boolean; onToggle: (
           )}
           <AssignToRoute r={r} />
           <h4>{t('route.prices')}</h4>
+          {s.agents.price && (
+            <label className="map-toggle inline">
+              <input type="checkbox" checked={!r.manualPrice} onChange={(e) => { const on = e.target.checked; if (!on) setP(r.prices); act((g) => setManualPrice(g, r.id, !on)) }} /> {t('route.byPriceAgent')}
+            </label>
+          )}
           <div className="grid4">
             {CLASSES.map((k) => (
               <label key={k}>
                 {t('cls.' + k)}
-                <input type="number" min={1} value={prices[k]} onChange={(e) => setP({ ...prices, [k]: Number(e.target.value) })} />
+                {agentPrices ? (
+                  <b className="price-agent">{money(r.prices[k])}{r.stats.ratio?.[k] !== undefined ? <span className="muted small"> · {t('route.wantPct', { pct: Math.round(r.stats.ratio[k]! * 100) })}</span> : null}</b>
+                ) : (
+                  <input type="number" min={1} value={prices[k]} onChange={(e) => setP({ ...prices, [k]: Number(e.target.value) })} />
+                )}
                 <span className="muted small">{t('route.suggested', { p: money(refFare(s, r.distance, k)) })}</span>
               </label>
             ))}
@@ -658,7 +669,7 @@ function RouteCard({ r, open, onToggle }: { r: Route; open: boolean; onToggle: (
             <span className="muted small">{t('route.suggested', { p: rate(refCargoRate(s, r.distance)) })}/kg</span>
           </div>
           <div className="buttons">
-            <button onClick={() => act((g) => { setPrices(g, r.id, prices); setCargoPrice(g, r.id, cargoP) })}>{t('route.save')}</button>
+            <button onClick={() => act((g) => { if (!agentPrices) setPrices(g, r.id, prices); setCargoPrice(g, r.id, cargoP) })}>{t('route.save')}</button>
             <button className="danger" onClick={() => act((g) => closeRoute(g, r.id))}>{t('route.close')}</button>
           </div>
         </div>
@@ -858,6 +869,7 @@ function AirportCard({ iata }: { iata: string }) {
     <div className="card">
       <h3>{a.iata} · {a.city}</h3>
       <p className="muted">{a.name} ({a.country}) · {t('ap.size.' + a.size)}</p>
+      <EventNote s={s} iata={iata} />
       <div className="facts">
         <span>{t('ap.runway')}: {effectiveRunway(s, a)} m</span>
         <span>{t('ap.slots')}: {slotsUsed(s, iata)} {t('ap.used')} / {slotsAt(s, a)}</span>

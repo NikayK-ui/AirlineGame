@@ -69,6 +69,7 @@ function Campaigns() {
                 <td>
                   <b>{t('mkt.kind.' + c.kind)}</b>{' '}
                   {c.kind === 'region' && c.target ? t('mkt.country', { country: c.target }) : routeName(c.target)}
+                  {c.byAgent && <span className="muted small"> · {t('mkt.byAgent')}</span>}
                 </td>
                 <td className="muted">{c.endDay > s.day ? t('fuel.until', { date: date(c.endDay) }) : t('fuel.ended')}</td>
                 <td>{money(c.cost)}</td>

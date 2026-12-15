@@ -1,3 +1,4 @@
+import { EventNote, eventsAt } from './EventNote'
 import { useEffect, useRef, useState } from 'react'
 import * as maplibregl from 'maplibre-gl'
 import type { GeoJSONSource } from 'maplibre-gl'
@@ -306,13 +307,15 @@ export function MapView({ s, tick, range, selectedRoute, onAirport, onRoute, foc
   const [showEvents, setShowEvents] = useState(() => localStorage.getItem('airline-game-events') !== '0')
   const [showNight, setShowNight] = useState(() => localStorage.getItem('airline-game-night') !== '0')
   // On phones the legend starts folded; the fold button is only shown there (CSS).
+  // A note on the map about the events at the airport you clicked.
+  const [noteAt, setNoteAt] = useState<string | null>(null)
   const [legendOpen, setLegendOpen] = useState(() => !window.matchMedia('(max-width: 800px)').matches)
   const evText = (geo: ReturnType<typeof eventsGeo>) => {
     for (const f of geo.features) {
       const p = f.properties as { label?: string; text?: string }
       if (p.label) {
         const [kind, end] = p.label.split('|')
-        p.text = t('map.ev.' + kind) + '\n' + t('news.until', { date: date(Number(end)) })
+        p.text = t('map.ev.' + kind) + '\n' + t('map.evUntil', { date: date(Number(end) - 1) })
       }
     }
     return geo
@@ -392,7 +395,10 @@ export function MapView({ s, tick, range, selectedRoute, onAirport, onRoute, foc
       })
       m.on('click', 'airports', (e) => {
         const f = e.features?.[0]
-        if (f) cb.current.onAirport(f.properties.iata as string)
+        if (f) {
+          setNoteAt(f.properties.iata as string)
+          cb.current.onAirport(f.properties.iata as string)
+        }
       })
       m.on('click', 'routes', (e) => {
         const f = e.features?.[0]
@@ -479,6 +485,15 @@ export function MapView({ s, tick, range, selectedRoute, onAirport, onRoute, foc
   return (
     <div className="map">
       <div ref={el} className="map-canvas" />
+      {noteAt && eventsAt(s, noteAt).length > 0 && (
+        <div className="map-note">
+          <div className="row spread">
+            <b>{noteAt} · {airport(noteAt).city}</b>
+            <button className="plain-btn" onClick={() => setNoteAt(null)}>✕</button>
+          </div>
+          <EventNote s={s} iata={noteAt} />
+        </div>
+      )}
       <button className={`map-legend-fold${legendOpen ? ' open' : ''}`} onClick={() => setLegendOpen((o) => !o)}>{legendOpen ? '✕' : `☰ ${t('map.legend')}`}</button>
       <div className={`map-legend${legendOpen ? '' : ' folded'}`}>
         <span>{t('map.freq')}</span>

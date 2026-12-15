@@ -10,7 +10,8 @@ import { AGENTS, agentSalaryPerDay, contractProblem, effectiveFuelPrice, runFuel
 import { newStudy, stepResearch, studyProblem } from './research'
 import { ME, ALLIANCE_MIN_PLANES, FOUND_MIN_PLANES, FOUND_MIN_REP, allianceDailyIncome, allianceFoundCost, foundProblem, homeRival, inviteProblem, membersOf, allianceDailyFee, allianceJoinCost, allianceProblem, codeshareCost, codeshareProblem, competitionFactor, createAI, partnerFeed, partnerIds, stepAI } from './ai'
 import { CARGO_DIVISION_PLANES, cargoDemand, cargoDivisionCost, cargoHandling, cargoShare, conversionInfo, flightCargoKg, isFreighter, refCargoRate, routeCargoRate, sizeOf } from './cargo'
-import { campaignBoost, campaignProblem, loungeBuildCost, loungeDailyCost, loungeLevel, loyaltyDay, loyaltyLaunchCost, loyaltyShareFactor, loyaltyStrength, newCampaign, reputationBoost } from './marketing'
+import { runPriceAgent } from './pricing'
+import { runMarketingAgent, campaignBoost, campaignProblem, loungeBuildCost, loungeDailyCost, loungeLevel, loyaltyDay, loyaltyLaunchCost, loyaltyShareFactor, loyaltyStrength, newCampaign, reputationBoost } from './marketing'
 import { weeklyStars } from './stars'
 import { WEATHER_IMPACT, monthOf, moveStorms, rollWeather, weatherOf } from './weather'
 import { crossesItcz, routeBlockHours } from './winds'
@@ -541,7 +542,8 @@ export function setMaintThreshold(s: GameState, pct: number) {
  *  at the base when the plane is only just under the limit. Level 3: no limit and 10% cheaper. */
 function runMaintAgent(s: GameState) {
   const a = s.agents.maintenance
-  if (!a) return
+  // In administration nothing may be bought, so the manager waits (startCheck would refuse and stop the whole day).
+  if (!a || s.financeState === 'administration' || s.financeState === 'bankrupt') return
   const limit = s.maintThreshold ?? 60
   let busy = s.planes.filter((p) => p.status === 'check').length
   const worn = s.planes.filter((p) => (p.status === 'active' || p.status === 'reserve') && p.condition < limit).sort((x, y) => x.condition - y.condition)
@@ -580,6 +582,17 @@ export function openRoute(s: GameState, from: string, to: string): Route {
 export function closeRoute(s: GameState, routeId: string) {
   for (const p of s.planes) p.schedule = p.schedule.filter((a) => a.routeId !== routeId)
   s.routes = s.routes.filter((r) => r.id !== routeId)
+}
+
+export function setManualPrice(s: GameState, routeId: string, manual: boolean) {
+  const r = s.routes.find((x) => x.id === routeId)
+  if (!r) return
+  if (manual) r.manualPrice = true
+  else delete r.manualPrice
+}
+
+export function setMarketingBudget(s: GameState, share: number) {
+  s.marketingBudget = Math.min(0.05, Math.max(0.005, share))
 }
 
 export function setPrices(s: GameState, routeId: string, prices: Cabin) {
@@ -999,6 +1012,7 @@ export function simulateDay(s: GameState, world = true) {
   const carried = new Map<string, Cabin>() // per direction per day
   const left = new Map<string, Cabin>()
   const ticketRev = new Map<string, number>()
+  const wanted = new Map<string, Partial<Cabin>>() // passengers who wanted a seat, per seat offered
   const onTime = new Map<string, number>()
   const cancelShare = new Map<string, number>()
   const quality = new Map<string, number>()
@@ -1021,6 +1035,8 @@ export function simulateDay(s: GameState, world = true) {
       const demand = marketDemand(s, r.from, r.to, r.distance, c) * feed
       const share = marketShare(s, r.prices[c], refFare(s, r.distance, c), c, q, agg.weekly, avgScore(agg, c)) * loyaltyShareFactor(s, r, c, loyal) * comp
       got[c] = Math.min(perDir, demand * share * boost.factor)
+      if (!wanted.has(r.id)) wanted.set(r.id, {})
+      wanted.get(r.id)![c] = (demand * share * boost.factor) / perDir
       if (boost.by.length) {
         const extra = (Math.min(perDir, demand * share * boost.factor) - Math.min(perDir, demand * share)) * 2
         for (const cmp of boost.by) cmp.extraPax += extra / boost.by.length
@@ -1173,7 +1189,7 @@ export function simulateDay(s: GameState, world = true) {
     r.stats = {
       pax, seats, revenue: tickets + svcRev + shop, cost: agg.cost + paxFees + compensation + svcCost,
       onTime: onTime.get(r.id)!, cancelled: agg.cancelled, service: seatsAll ? (agg.score.Y + agg.score.W + agg.score.J + agg.score.F) / seatsAll : 0,
-      transfer: transfer.get(r.id) ?? 0, missed: miss,
+      transfer: transfer.get(r.id) ?? 0, missed: miss, ratio: wanted.get(r.id),
     }
     const ckg = cargoGot.get(r.id)! * 2
     const crev = cargoRev.get(r.id)!
@@ -1207,6 +1223,9 @@ export function simulateDay(s: GameState, world = true) {
   s.cash += ledgerIncome(L) - ledgerCosts(L)
   s.ledger.push(L)
   if (s.ledger.length > 400) s.ledger.shift()
+  runPriceAgent(s)
+  const ads = runMarketingAgent(s, () => nid(s, 'c'))
+  if (ads.length) news(s, 'news.marketingAgent', { n: ads.length })
 
   // reputation
   if (flightsTotal > 0) {

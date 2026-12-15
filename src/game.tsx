@@ -3,12 +3,12 @@ import { DEFAULT_LANG, formatDate, formatMoney, translate, type Lang } from './i
 import { GameError, catchUp, migrate, newGame, simulateDay } from './engine/sim'
 import { record } from './engine/actions'
 import type { GameState, Settings } from './engine/types'
-import { getLastWorld, setLastWorld, wsUrl, type ChatMessage, type OnlineWorld } from './online'
+import { setLastWorld, wsUrl, type ChatMessage, type OnlineWorld } from './online'
 
 const SAVE_KEY = 'airline-game-save'
 const LANG_KEY = 'airline-game-lang'
 
-function load(): GameState | null {
+export function loadSolo(): GameState | null {
   try {
     const raw = localStorage.getItem(SAVE_KEY)
     if (!raw) return null
@@ -46,10 +46,14 @@ interface Ctx {
   /** Messages that arrived since the chat was last looked at. */
   unread: number
   markRead: () => void
-  /** The online screens (login, lobby) are open instead of a game. */
-  lobby: boolean
+  /** Which screen shows when no game is open: the start menu, the new solo game form, or the online lobby. */
+  screen: 'home' | 'newSolo' | 'lobby'
   openLobby: () => void
-  closeLobby: () => void
+  /** Back to the start menu, from a game or another screen. A solo game is saved first. */
+  goHome: () => void
+  /** Open the saved solo game, or the new game form when there is none. */
+  playSolo: () => void
+  newSolo: () => void
   /** Chosen look: light, dark, or follow the computer's setting. */
   theme: Theme
   setTheme: (t: Theme) => void
@@ -63,13 +67,14 @@ const THEME_KEY = 'airline-game-theme'
 const GameContext = createContext<Ctx | null>(null)
 
 export function GameProvider({ children }: { children: ReactNode }) {
-  const [worldId, setWorldId] = useState(getLastWorld)
-  const ref = useRef<GameState | null>(worldId ? null : load())
+  // The page always opens on the start menu, so you pick which game to play.
+  const [worldId, setWorldId] = useState('')
+  const ref = useRef<GameState | null>(null)
   const [online, setOnline] = useState<OnlineWorld | null>(null)
   const [conn, setConn] = useState<'off' | 'connecting' | 'open' | 'lost'>('off')
   const wsRef = useRef<WebSocket | null>(null)
   const nextMsg = useRef(1)
-  const [lobby, setLobby] = useState(false)
+  const [screen, setScreen] = useState<'home' | 'newSolo' | 'lobby'>('home')
   const [chat, setChat] = useState<ChatMessage[]>([])
   const [unread, setUnread] = useState(0)
   const [theme, setThemeState] = useState<Theme>(() => (localStorage.getItem(THEME_KEY) as Theme) || 'auto')
@@ -157,11 +162,10 @@ export function GameProvider({ children }: { children: ReactNode }) {
         if (stop) return
         // A refused connection (not in this world, server gone) closes before it ever opened: give up after a few tries.
         if (!opened && retry >= 3) {
-          setLastWorld('')
           setWorldId('')
           setOnline(null)
           ref.current = null
-          setLobby(true)
+          setScreen('home')
           showToast(translate(lang, 'mp.cantConnect'))
           bump()
           return
@@ -236,6 +240,7 @@ export function GameProvider({ children }: { children: ReactNode }) {
       reset: () => {
         localStorage.removeItem(SAVE_KEY)
         ref.current = null
+        setScreen('newSolo')
         bump()
       },
       nextDay: () => {
@@ -253,7 +258,7 @@ export function GameProvider({ children }: { children: ReactNode }) {
       enterWorld: (id) => {
         setChat([])
         setUnread(0)
-        setLobby(false)
+        setScreen('home')
         setLastWorld(id)
         ref.current = null
         setOnline(null)
@@ -262,13 +267,31 @@ export function GameProvider({ children }: { children: ReactNode }) {
       leaveWorld: () => {
         setChat([])
         setUnread(0)
-        setLastWorld('')
         setWorldId('')
         setOnline(null)
         ref.current = null
-        setLobby(true)
+        setScreen('lobby')
       },
-      lobby,
+      screen,
+      goHome: () => {
+        save()
+        setChat([])
+        setUnread(0)
+        setWorldId('')
+        setOnline(null)
+        ref.current = null
+        setScreen('home')
+        bump()
+      },
+      playSolo: () => {
+        ref.current = loadSolo()
+        setScreen(ref.current ? 'home' : 'newSolo')
+        bump()
+      },
+      newSolo: () => {
+        ref.current = null
+        setScreen('newSolo')
+      },
       chat,
       unread,
       markRead: () => setUnread(0),
@@ -280,19 +303,16 @@ export function GameProvider({ children }: { children: ReactNode }) {
         setThemeState(th)
       },
       openLobby: () => {
+        save()
         ref.current = null
-        setLobby(true)
-      },
-      closeLobby: () => {
-        ref.current = load()
-        setLobby(false)
+        setScreen('lobby')
       },
       sendPause: (on) => void send({ t: 'pause', on }),
       sendSpeed: (minutes) => void send({ t: 'speed', minutes }),
       showToast,
     }),
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [lang, t, act, toast, tick, online, conn, worldId, send, lobby, theme, dark, chat, unread],
+    [lang, t, act, toast, tick, online, conn, worldId, send, screen, theme, dark, chat, unread],
   )
 
   return <GameContext.Provider value={value}>{children}</GameContext.Provider>

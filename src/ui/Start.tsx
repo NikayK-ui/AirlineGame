@@ -1,0 +1,104 @@
+import { useEffect, useMemo, useState } from 'react'
+import { loadSolo, useGame } from '../game'
+import { formatDate, formatMoney } from '../i18n'
+import { ApiFail, getLastWorld, getToken, logout, me, SERVER_URL, type Me } from '../online'
+
+// ---------- the start menu: pick the solo game or one of your online worlds ----------
+
+export function Start() {
+  const { t, lang, setLang, playSolo, newSolo, enterWorld, openLobby, showToast } = useGame()
+  const solo = useMemo(() => loadSolo(), [])
+  const [user, setUser] = useState<Me | null>(null)
+  const [loading, setLoading] = useState(!!getToken() && !!SERVER_URL)
+  const [confirmNew, setConfirmNew] = useState(false)
+  const last = getLastWorld()
+
+  useEffect(() => {
+    if (!getToken() || !SERVER_URL) return
+    me()
+      .then(setUser)
+      .catch(async (e) => {
+        if (e instanceof ApiFail && e.key === 'mp.notLoggedIn') await logout().catch(() => {})
+        else showToast(t(e instanceof ApiFail ? e.key : 'mp.serverError'))
+      })
+      .finally(() => setLoading(false))
+  }, [showToast, t])
+
+  return (
+    <div className="newgame">
+      <div className="card newgame-card start">
+        <div className="row spread">
+          <h1>✈ {t('app.title')}</h1>
+          <select value={lang} onChange={(e) => setLang(e.target.value as 'nl' | 'en')}>
+            <option value="nl">Nederlands</option>
+            <option value="en">English</option>
+          </select>
+        </div>
+        <h2>{t('start.title')}</h2>
+
+        <section className="start-box">
+          <h3>👤 {t('start.solo')}</h3>
+          {solo ? (
+            <div className="row spread world-row">
+              <span>
+                <b>{solo.settings.airlineName}</b>{' '}
+                <span className="muted small">
+                  {solo.settings.homeIata} · {formatDate(lang, solo.settings.startYear, solo.day)} · {formatMoney(lang, solo.cash)}
+                </span>
+              </span>
+              <button className="primary" onClick={playSolo}>{t('start.continue')}</button>
+            </div>
+          ) : (
+            <p className="muted small">{t('start.noSolo')}</p>
+          )}
+          {!solo ? (
+            <button onClick={newSolo}>＋ {t('start.newSolo')}</button>
+          ) : confirmNew ? (
+            <div className="alert warn">
+              <p>{t('start.replaceWarn')}</p>
+              <div className="row">
+                <button className="danger" onClick={newSolo}>{t('start.replaceYes')}</button>
+                <button onClick={() => setConfirmNew(false)}>{t('start.cancel')}</button>
+              </div>
+            </div>
+          ) : (
+            <button onClick={() => setConfirmNew(true)}>＋ {t('start.newSolo')}</button>
+          )}
+        </section>
+
+        <section className="start-box">
+          <h3>🌐 {t('start.online')}</h3>
+          {!SERVER_URL ? (
+            <p className="muted small">{t('mp.noServer')}</p>
+          ) : loading ? (
+            <p className="muted small">{t('mp.loading')}</p>
+          ) : user ? (
+            <>
+              <p className="muted small">{t('mp.loggedInAs', { u: user.user })}</p>
+              {user.worlds.length === 0 && <p className="muted small">{t('mp.noWorlds')}</p>}
+              {user.worlds.map((w) => (
+                <div key={w.id} className="row spread world-row">
+                  <span>
+                    <b>{w.name}</b>{' '}
+                    <span className="muted small">
+                      {t('mp.playersCount', { n: w.players, max: w.maxPlayers })}
+                      {w.admin === user.uid ? ' · ' + t('mp.youAdmin') : ''}
+                      {w.id === last ? ' · ' + t('start.lastPlayed') : ''}
+                    </span>
+                  </span>
+                  <button className="primary" onClick={() => enterWorld(w.id)}>{t('mp.enter')}</button>
+                </div>
+              ))}
+              <button onClick={openLobby}>{t('start.joinOrCreate')}</button>
+            </>
+          ) : (
+            <>
+              <p className="muted small">{t('mp.playOnlineHelp')}</p>
+              <button onClick={openLobby}>{t('start.login')}</button>
+            </>
+          )}
+        </section>
+      </div>
+    </div>
+  )
+}

@@ -4,16 +4,15 @@ import { airport } from '../engine/data'
 import { startCash } from '../engine/economy'
 import { AirportSearch } from './AirportSearch'
 import type { Settings, TrafficRights } from '../engine/types'
-import { SERVER_URL } from '../online'
 
 interface Props {
-  /** Opens the online part (login, lobby). Only on the solo screen. */
-  onOnline?: () => void
+  /** Back to the start menu. Only on the solo screen. */
+  onBack?: () => void
   /** Set when this form makes a new online world instead of a solo game. */
   world?: { onSubmit: (settings: Settings, worldName: string, maxPlayers: number) => void; onBack: () => void; busy?: boolean }
 }
 
-export function NewGame({ onOnline, world }: Props) {
+export function NewGame({ onBack, world }: Props) {
   const { t, start, lang, setLang } = useGame()
   const [name, setName] = useState('')
   const [worldName, setWorldName] = useState('')
@@ -41,12 +40,6 @@ export function NewGame({ onOnline, world }: Props) {
           </select>
         </div>
         <h2>{t(world ? 'mp.newWorld' : 'new.title')}</h2>
-        {!world && onOnline && (
-          <div className="online-cta">
-            <button onClick={onOnline} disabled={!SERVER_URL}>🌐 {t('mp.playOnline')}</button>
-            <span className="muted small">{SERVER_URL ? t('mp.playOnlineHelp') : t('mp.noServer')}</span>
-          </div>
-        )}
         {world && (
           <div className="grid2">
             <label>
@@ -115,7 +108,13 @@ export function NewGame({ onOnline, world }: Props) {
         {(() => {
           const settings: Settings = { airlineName: name.trim(), homeIata: home, startYear, endYear, difficulty, minutesPerDay: minutes, trafficRights: rights, openSkies, historicEvents: historic, realAirlines: realAI }
           const bad = !name.trim() || startYear < 1937 || startYear > 2025 || endYear <= startYear
-          if (!world) return <button className="primary big" disabled={bad} onClick={() => start(settings)}>{t('new.start')}</button>
+          if (!world)
+            return (
+              <div className="row">
+                {onBack && <button onClick={onBack}>← {t('start.home')}</button>}
+                <button className="primary big grow" disabled={bad} onClick={() => start(settings)}>{t('new.start')}</button>
+              </div>
+            )
           return (
             <div className="row">
               <button onClick={world.onBack}>← {t('mp.back')}</button>

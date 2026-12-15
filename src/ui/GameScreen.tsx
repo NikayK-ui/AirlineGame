@@ -18,7 +18,7 @@ const TABS: Tab[] = ['overview', 'fleet', 'templates', 'routes', 'market', 'mark
 type Layout = 'map' | 'split' | 'panel'
 
 export function GameScreen() {
-  const { s, t, money, date, act, nextDay, tick, lang, setLang, reset, online, conn, sendPause, sendSpeed, leaveWorld, openLobby, theme, setTheme, unread } = useRunningGame()
+  const { s, t, money, date, act, nextDay, tick, lang, setLang, reset, online, conn, sendPause, sendSpeed, goHome, theme, setTheme, unread } = useRunningGame()
   const [tab, setTab] = useState<Tab>('overview')
   const [airportSel, setAirportSel] = useState<string | null>(null)
   const [routeSel, setRouteSel] = useState<string | null>(null)
@@ -118,11 +118,11 @@ export function GameScreen() {
                     ))}
                   </ul>
                 </div>
-                <button className="ok" onClick={leaveWorld}>{t('mp.leave')}</button>
+                <button className="ok" onClick={goHome}>🏠 {t('start.home')}</button>
               </>
             ) : (
               <>
-                <button className="ok" onClick={openLobby}>🌐 {t('mp.playOnline')}</button>
+                <button className="ok" onClick={goHome}>🏠 {t('start.home')}</button>
                 <button className="danger" onClick={() => { if ((prompt(t('menu.confirm')) ?? '').trim().toUpperCase() === (lang === 'nl' ? 'JA' : 'YES')) reset() }}>
                   {t('menu.newGame')}
                 </button>

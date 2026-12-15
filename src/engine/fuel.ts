@@ -95,8 +95,8 @@ export const AGENTS: AgentDef[] = [
   { kind: 'maintenance', minPlanes: 3, salary: [6_000, 20_000, 50_000], perPlane: [800, 3_000, 9_000], available: true },
   { kind: 'research', minPlanes: 0, salary: [4_000, 15_000, 40_000], available: true },
   { kind: 'fuel', minPlanes: 10, salary: [8_000, 15_000, 25_000], available: true },
-  { kind: 'marketing', minPlanes: 20, salary: [10_000, 18_000, 30_000], available: false },
-  { kind: 'price', minPlanes: 75, salary: [15_000, 30_000, 50_000], available: false },
+  { kind: 'marketing', minPlanes: 20, salary: [10_000, 18_000, 30_000], perPlane: [150, 500, 1_200], available: true },
+  { kind: 'price', minPlanes: 50, salary: [15_000, 30_000, 50_000], perPlane: [300, 1_200, 3_500], available: true },
   { kind: 'alliance', minPlanes: 10, salary: [12_000, 22_000, 35_000], available: true },
 ]
 

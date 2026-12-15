@@ -9,7 +9,7 @@ export const CAMPAIGN_KINDS: CampaignKind[] = ['route', 'opening', 'region', 'br
 export const CAMPAIGN_DAYS: Record<CampaignKind, number> = { route: 28, opening: 56, region: 56, brand: 90, sponsor: 365 }
 
 /** Base effect: extra demand (route, opening, region) or extra reputation points (brand, sponsor). */
-const CAMPAIGN_EFFECT: Record<CampaignKind, number> = { route: 0.15, opening: 0.3, region: 0.12, brand: 8, sponsor: 14 }
+export const CAMPAIGN_EFFECT: Record<CampaignKind, number> = { route: 0.15, opening: 0.3, region: 0.12, brand: 8, sponsor: 14 }
 
 /** Price in current-year dollars. */
 export function campaignCost(s: GameState, kind: CampaignKind, target?: string): number {
@@ -146,4 +146,100 @@ export function loungeBuildCost(s: GameState, iata: string, level: number): numb
 
 export function loungeDailyCost(s: GameState): number {
   return s.bases.reduce((v, b) => v + (b.lounge ? money2020(s, [1_500, 4_000, 9_000][b.lounge - 1]) : 0), 0)
+}
+
+// ---------- the marketing manager ----------
+// Spends a share of ticket revenue on campaigns. Level 1 only announces new routes. Level 2 also promotes routes and
+// countries where planes fly half empty, when the extra passengers should pay back the campaign. Level 3 also looks
+// after the brand (brand campaigns and sponsoring), bargains 10% off and skips campaigns that would work too weakly.
+
+export const MARKETING_EVERY = [7, 3, 1]
+export const DEFAULT_BUDGET = 0.015
+
+/** What the manager may still spend now: its budget over the last 90 days minus what it spent in that time. */
+export function marketingRoom(s: GameState): { budget: number; spent: number; room: number } {
+  const days = s.ledger.slice(-90)
+  const revenue = days.reduce((v, d) => v + d.revenue, 0) * (90 / Math.max(1, days.length))
+  const budget = revenue * (s.marketingBudget ?? DEFAULT_BUDGET)
+  const spent = s.campaigns.filter((c) => c.byAgent && c.startDay > s.day - 90).reduce((v, c) => v + c.cost, 0)
+  return { budget, spent, room: budget - spent }
+}
+
+function loadOf(r: Route): number {
+  return r.stats.seats > 0 ? r.stats.pax / r.stats.seats : 1
+}
+
+/** Money the extra passengers of a demand campaign on these routes should bring in during the campaign. */
+function payoff(routes: Route[], effect: number, days: number): number {
+  let v = 0
+  for (const r of routes) {
+    if (r.stats.pax <= 0) continue
+    const fare = r.stats.revenue / r.stats.pax
+    const extra = Math.min(r.stats.seats - r.stats.pax, r.stats.pax * effect)
+    v += Math.max(0, extra) * fare * 0.6 * days // about 60% of the fare is profit on a seat that would fly empty
+  }
+  return v
+}
+
+/** Picks and starts campaigns. Returns the campaigns it started. */
+export function runMarketingAgent(s: GameState, newId: () => string): Campaign[] {
+  const a = s.agents.marketing
+  if (!a || s.financeState !== 'ok') return []
+  const lv = a.level
+  if ((s.day - a.since) % MARKETING_EVERY[lv - 1] !== 0) return []
+  let { room } = marketingRoom(s)
+  const started: Campaign[] = []
+  const discount = lv === 3 ? 0.9 : 1
+  const tryStart = (kind: CampaignKind, target: string | undefined, score: number) => {
+    if (campaignProblem(s, kind, target)) return
+    if (lv === 3 && repeatFactor(s, kind, target) < 0.6) return
+    const c = newCampaign(s, newId(), kind, target)
+    c.cost *= discount
+    c.byAgent = true
+    if (c.cost > room || c.cost > s.cash * 0.2) return
+    if (score < 1) return
+    room -= c.cost
+    s.cash -= c.cost
+    const last = s.ledger[s.ledger.length - 1]
+    if (last) last.marketing = (last.marketing ?? 0) + c.cost
+    s.campaigns.unshift(c)
+    if (s.campaigns.length > 60) s.campaigns.length = 60
+    started.push(c)
+  }
+  // 1. New routes get an opening campaign while they are still filling up.
+  for (const r of s.routes) {
+    if (s.day - r.openedDay > 60 || r.stats.seats <= 0 || loadOf(r) > 0.9) continue
+    if (s.campaigns.some((c) => c.kind === 'opening' && c.target === r.id)) continue
+    tryStart('opening', r.id, 1)
+  }
+  if (lv >= 2) {
+    // 2. Half-empty routes, best payback first.
+    const need = lv === 3 ? 1.3 : 1.5
+    const cands = s.routes
+      .filter((r) => r.stats.seats > 0 && loadOf(r) < 0.75 && s.day - r.openedDay > 30)
+      .map((r) => ({ r, score: payoff([r], CAMPAIGN_EFFECT.route, CAMPAIGN_DAYS.route) / campaignCost(s, 'route', r.id) }))
+      .sort((x, y) => y.score - x.score)
+    for (const c of cands.slice(0, 5)) tryStart('route', c.r.id, c.score / need)
+    // 3. Countries with several half-empty routes.
+    const byCountry = new Map<string, Route[]>()
+    for (const r of s.routes) {
+      for (const iata of new Set([r.from, r.to])) {
+        const cc = airport(iata).country
+        if (s.bases.some((b) => airport(b.iata).country === cc)) continue // the home market knows you already
+        byCountry.set(cc, [...(byCountry.get(cc) ?? []), r])
+      }
+    }
+    for (const [cc, rs] of byCountry) {
+      if (rs.length < 4) continue
+      const load = rs.reduce((v, r) => v + r.stats.pax, 0) / Math.max(1, rs.reduce((v, r) => v + r.stats.seats, 0))
+      if (load > 0.75) continue
+      tryStart('region', cc, payoff(rs, CAMPAIGN_EFFECT.region, CAMPAIGN_DAYS.region) / campaignCost(s, 'region', cc) / need)
+    }
+  }
+  if (lv === 3) {
+    // 4. The brand: reputation brings passengers on every route.
+    if (s.reputation < 70) tryStart('brand', undefined, 1)
+    else if (s.reputation < 85 && s.planes.length >= 60) tryStart('sponsor', undefined, 1)
+  }
+  return started
 }

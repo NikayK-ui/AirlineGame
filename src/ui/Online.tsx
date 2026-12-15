@@ -79,7 +79,7 @@ export function Online({ onBack }: { onBack: () => void }) {
       ))}
       <Join onJoined={(id) => enterWorld(id)} fail={fail} />
       <button className="big" onClick={() => setView('create')}>＋ {t('mp.newWorld')}</button>
-      <button className="plain-btn" onClick={onBack}>← {t('mp.backSolo')}</button>
+      <button className="plain-btn" onClick={onBack}>← {t('start.home')}</button>
     </Shell>
   )
 }
@@ -146,7 +146,7 @@ function Login({ onDone, onBack }: { onDone: () => void; onBack: () => void }) {
         )}
         <button className="primary big" type="submit" disabled={busy || !name.trim() || !password}>{t(mode === 'login' ? 'mp.login' : 'mp.register')}</button>
       </form>
-      <button className="plain-btn" onClick={onBack}>← {t('mp.backSolo')}</button>
+      <button className="plain-btn" onClick={onBack}>← {t('start.home')}</button>
     </Shell>
   )
 }

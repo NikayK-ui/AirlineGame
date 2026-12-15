@@ -113,6 +113,7 @@ export interface Route {
   cargoPrice?: number // USD per kg
   openedDay: number
   stats: RouteStats
+  manualPrice?: boolean // the price agent leaves this route alone
 }
 
 export interface RouteStats {
@@ -128,6 +129,7 @@ export interface RouteStats {
   cargo?: number // kg per day, both directions
   cargoCap?: number // kg capacity per day, both directions
   cargoRevenue?: number
+  ratio?: Partial<Cabin> // local passengers who wanted a seat per seat offered, per class (above 1: planes are too full)
 }
 
 export interface Base {
@@ -232,6 +234,7 @@ export type AgentKind = 'research' | 'maintenance' | 'fuel' | 'marketing' | 'pri
 export interface Agent {
   level: 1 | 2 | 3
   since: number
+  last?: { day: number; routes: number; up: number; down: number } // price agent: its last round of changes
 }
 
 export interface GameState {
@@ -259,6 +262,7 @@ export interface GameState {
   fuelHistory: number[] // market price per kg, last 365 days
   fuelContracts: FuelContract[]
   agents: Partial<Record<AgentKind, Agent>>
+  marketingBudget?: number // marketing manager: share of ticket revenue it may spend, 0.005..0.05
   historicDone: string[]
   campaigns: Campaign[]
   loyalty: Loyalty | null
@@ -290,6 +294,7 @@ export interface Campaign {
   effect: number // extra demand share, or reputation points
   cost: number
   extraPax: number // measured extra passengers
+  byAgent?: boolean // started by the marketing manager
 }
 
 export interface Loyalty {

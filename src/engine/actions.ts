@@ -16,7 +16,7 @@ const LIST = {
   leaseNew: S.leaseNew, leaveAlliance: S.leaveAlliance, openBase: S.openBase, openCargoDivision: S.openCargoDivision, openRoute: S.openRoute,
   renameAlliance: S.renameAlliance, repayLoan: S.repayLoan, saveTemplate: S.saveTemplate, sellPlane: S.sellPlane,
   setAllianceFee: S.setAllianceFee, setAllianceRule: S.setAllianceRule, setCargoPrice: S.setCargoPrice, setConfig: S.setConfig,
-  setMaintThreshold: S.setMaintThreshold, setPrices: S.setPrices, setReg: S.setReg, setRegPrefix: S.setRegPrefix, setReserve: S.setReserve,
+  setMaintThreshold: S.setMaintThreshold, setManualPrice: S.setManualPrice, setMarketingBudget: S.setMarketingBudget, setPrices: S.setPrices, setReg: S.setReg, setRegPrefix: S.setRegPrefix, setReserve: S.setReserve,
   setTurnaround: S.setTurnaround, signCodeshare: S.signCodeshare, startCampaign: S.startCampaign, startCheck: S.startCheck,
   startStudy: S.startStudy, startUpgrade: S.startUpgrade,
 }
@@ -87,6 +87,8 @@ export const setAllianceRule = wrap('setAllianceRule', S.setAllianceRule)
 export const setCargoPrice = wrap('setCargoPrice', S.setCargoPrice)
 export const setConfig = wrap('setConfig', S.setConfig)
 export const setMaintThreshold = wrap('setMaintThreshold', S.setMaintThreshold)
+export const setManualPrice = wrap('setManualPrice', S.setManualPrice)
+export const setMarketingBudget = wrap('setMarketingBudget', S.setMarketingBudget)
 export const setPrices = wrap('setPrices', S.setPrices)
 export const setReg = wrap('setReg', S.setReg)
 export const setRegPrefix = wrap('setRegPrefix', S.setRegPrefix)

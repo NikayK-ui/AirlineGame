@@ -326,7 +326,7 @@ export function totalSeats(c: Cabin): number {
 
 const CLASS_FARE: Record<ClassKey, number> = { Y: 1, W: 1.6, J: 3.5, F: 6 }
 const CLASS_SHARE: Record<ClassKey, number> = { Y: 0.8, W: 0.08, J: 0.09, F: 0.03 }
-const ELASTICITY: Record<ClassKey, number> = { Y: 1.6, W: 1.2, J: 0.9, F: 0.7 }
+export const ELASTICITY: Record<ClassKey, number> = { Y: 1.6, W: 1.2, J: 0.9, F: 0.7 }
 
 /** Reference one-way fare in current-year dollars. */
 /** Flying used to be far more expensive in real terms; fares fall towards today's level by 1990. */
