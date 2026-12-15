@@ -114,6 +114,33 @@ export interface Route {
   openedDay: number
   stats: RouteStats
   manualPrice?: boolean // the price agent leaves this route alone
+  hist?: RouteMonth[] // last 24 months
+}
+
+/** One month of a route: totals of its daily numbers. */
+export interface RouteMonth {
+  m: number // month since the start of the game
+  days: number
+  pax: number
+  seats: number
+  revenue: number
+  cost: number
+}
+
+/** One month of the airline: totals of the days, and the state at its last day. */
+export interface MonthStat {
+  m: number
+  days: number
+  income: number
+  costs: number
+  tickets: number
+  fuel: number
+  pax: number
+  seats: number
+  cash: number
+  planes: number
+  routes: number
+  rep: number
 }
 
 export interface RouteStats {
@@ -231,6 +258,17 @@ export interface FuelContract {
 
 export type AgentKind = 'research' | 'maintenance' | 'fuel' | 'marketing' | 'price' | 'alliance'
 
+export type LogoSymbol = 'initial' | 'star' | 'bird' | 'wave' | 'tulip' | 'globe' | 'swoosh' | 'crown' | 'none'
+
+/** Your airline's look: colours of the plane and the logo on the tail (a symbol, or a picture you uploaded). */
+export interface Livery {
+  body: string // fuselage colour
+  tail: string // tail fin colour, also the colour of your planes on the map
+  accent: string // cheatline along the windows and the logo colour
+  symbol: LogoSymbol
+  logo?: string // uploaded picture as a small PNG data URL; replaces the symbol
+}
+
 export interface Agent {
   level: 1 | 2 | 3
   since: number
@@ -262,6 +300,8 @@ export interface GameState {
   fuelHistory: number[] // market price per kg, last 365 days
   fuelContracts: FuelContract[]
   agents: Partial<Record<AgentKind, Agent>>
+  livery?: Livery
+  history?: MonthStat[] // one entry per month for the whole game
   marketingBudget?: number // marketing manager: share of ticket revenue it may spend, 0.005..0.05
   historicDone: string[]
   campaigns: Campaign[]

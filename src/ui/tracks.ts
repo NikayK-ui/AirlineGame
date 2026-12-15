@@ -1,0 +1,115 @@
+import { airport } from '../engine/data'
+import { distanceKm, greatCircle } from '../engine/geo'
+import { jetCores, rainCellsAt, type RainCell } from '../engine/winds'
+
+// ---------- the tracks planes fly on the map ----------
+// Only for show: flight times and delays come from the engine. Eastbound flights in the mid-latitudes bend towards the
+// jet stream to ride it, westbound flights stay out of it, and every flight steers round the shower cells on its way.
+
+type Pt = [number, number]
+
+function bendForWind(pts: Pt[], month: number, km: number): Pt[] {
+  const n = pts.length - 1
+  if (km < 900) return pts
+  const midLat = pts[Math.floor(n / 2)][1]
+  const k = Math.cos((midLat * Math.PI) / 180)
+  const dLon = (pts[n][0] - pts[0][0]) * k
+  const dLat = pts[n][1] - pts[0][1]
+  const east = dLon / Math.max(1e-6, Math.hypot(dLon, dLat)) // +1 due east, -1 due west
+  if (Math.abs(east) < 0.3) return pts
+  const [north, south] = jetCores(month)
+  const jet = midLat >= 0 ? north : south
+  const gap = jet - midLat
+  if (Math.abs(gap) > 25) return pts
+  const reach = Math.min(1, km / 5000)
+  // East: move towards the core. West: move away from it, most when the route runs close to it.
+  const A = east > 0 ? Math.max(-6, Math.min(6, gap * 0.6)) * east * reach : -Math.sign(gap || 1) * Math.max(0, 6 - Math.abs(gap) * 0.25) * -east * reach
+  return pts.map(([x, y], i) => [x, y + A * Math.sin((Math.PI * i) / n)])
+}
+
+function avoidShowers(pts: Pt[], cells: RainCell[]): Pt[] {
+  const n = pts.length - 1
+  const out = pts.map((p) => [p[0], p[1]] as Pt)
+  for (const c of cells) {
+    const R = c.size + 0.6
+    const k = Math.cos((c.lat * Math.PI) / 180)
+    // Find the closest point of the track to the cell; skip cells the track does not touch.
+    let best = -1
+    let bestD = Infinity
+    for (let i = 0; i <= n; i++) {
+      const dx = (((out[i][0] - c.lon + 540) % 360) - 180) * k
+      const d = Math.hypot(dx, out[i][1] - c.lat)
+      if (d < bestD) {
+        bestD = d
+        best = i
+      }
+    }
+    if (bestD >= R || best < 3 || best > n - 3) continue
+    // Pass on the side where the track already is (or north when it runs right through the middle).
+    const i0 = Math.max(0, best - 1)
+    const i1 = Math.min(n, best + 1)
+    let tx = (out[i1][0] - out[i0][0]) * k
+    let ty = out[i1][1] - out[i0][1]
+    const tl = Math.hypot(tx, ty) || 1
+    tx /= tl
+    ty /= tl
+    let nx = -ty
+    let ny = tx
+    const vx = (((out[best][0] - c.lon + 540) % 360) - 180) * k
+    const vy = out[best][1] - c.lat
+    if (vx * nx + vy * ny < 0 || (Math.abs(vx * nx + vy * ny) < 0.05 && ny < 0)) {
+      nx = -nx
+      ny = -ny
+    }
+    for (let i = 3; i <= n - 3; i++) {
+      const px = (((out[i][0] - c.lon + 540) % 360) - 180) * k
+      const py = out[i][1] - c.lat
+      const along = px * tx + py * ty
+      const perp = px * nx + py * ny
+      if (Math.abs(along) >= R) continue
+      const edge = Math.sqrt(R * R - along * along)
+      if (perp >= edge) continue
+      const push = edge - perp
+      out[i] = [out[i][0] + (nx * push) / k, out[i][1] + ny * push]
+    }
+  }
+  // Smooth the bends so planes turn gently.
+  for (let pass = 0; pass < 4; pass++) {
+    for (let i = 2; i <= n - 2; i++) {
+      out[i] = [(out[i - 1][0] + 2 * out[i][0] + out[i + 1][0]) / 4, (out[i - 1][1] + 2 * out[i][1] + out[i + 1][1]) / 4]
+    }
+  }
+  return out
+}
+
+const cache = new Map<string, { at: number; day: number; pts: Pt[] }>()
+let cellCache = { at: 0, cells: [] as RainCell[] }
+
+/** The track from one airport to the other right now, in the direction of flight. */
+export function flightTrack(from: string, to: string, day: number, t: number, showers: boolean): Pt[] {
+  const key = from + '>' + to + (showers ? '' : '!')
+  const now = Date.now()
+  const hit = cache.get(key)
+  if (hit && hit.day === day && now - hit.at < 20_000) return hit.pts
+  if (now - cellCache.at > 10_000) cellCache = { at: now, cells: rainCellsAt(t).filter((c) => c.strength > 0.35) }
+  const a = airport(from)
+  const b = airport(to)
+  const km = distanceKm(a.lat, a.lon, b.lat, b.lon)
+  const month = Math.min(11, Math.floor(((day % 365) + 365) % 365 / 30.42))
+  let pts = greatCircle(a.lat, a.lon, b.lat, b.lon, 80) as Pt[]
+  pts = bendForWind(pts, month, km)
+  if (showers) pts = avoidShowers(pts, cellCache.cells)
+  cache.set(key, { at: now, day, pts })
+  return pts
+}
+
+/** A point part-way along a track, with the heading there. */
+export function alongTrack(pts: Pt[], f: number): { at: Pt; bearing: number } {
+  const x = Math.max(0, Math.min(1, f)) * (pts.length - 1)
+  const i = Math.min(pts.length - 2, Math.floor(x))
+  const u = x - i
+  const [x1, y1] = pts[i]
+  const [x2, y2] = pts[i + 1]
+  const k = Math.cos((y1 * Math.PI) / 180)
+  return { at: [x1 + (x2 - x1) * u, y1 + (y2 - y1) * u], bearing: (Math.atan2((x2 - x1) * k, y2 - y1) * 180) / Math.PI }
+}

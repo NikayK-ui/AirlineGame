@@ -1,4 +1,5 @@
-import type { AircraftType } from '../engine/types'
+import type { AircraftType, Livery } from '../engine/types'
+import { LogoShape, pickContrast } from './Livery'
 import { sizeOf } from '../engine/cargo'
 
 export type Layout = 'prop' | 'rear' | 'wide' | 'jumbo' | 'superjumbo' | 'tri' | 'super' | 'narrow' | 'highwing'
@@ -33,10 +34,16 @@ interface Props {
   type: AircraftType
   color?: string
   width?: number
+  /** Paint the plane in an airline's colours, with its logo on the tail. */
+  livery?: Livery
+  airline?: string
 }
 
 /** A simple side-view drawing of an aircraft type, made from its layout and size. */
-export function AircraftArt({ type, color = '#1c7ed6', width = 220 }: Props) {
+export function AircraftArt({ type, color: plain = '#1c7ed6', width = 220, livery, airline = '' }: Props) {
+  const color = livery ? livery.tail : plain
+  const bodyFill = livery ? livery.body : '#f8f9fa'
+  const stripe = livery ? livery.accent : plain
   const l = layout(type)
   const n = engines(type, l)
   // Fuselage length grows with seats, within the drawing.
@@ -79,10 +86,15 @@ export function AircraftArt({ type, color = '#1c7ed6', width = 220 }: Props) {
     <svg viewBox="0 0 220 90" width={width} className="art" role="img" aria-label={type.name}>
       <ellipse cx={110} cy={84} rx={len / 2} ry={3} fill="rgba(0,0,0,0.08)" />
       <path d={fin} fill={color} />
+      {livery && (
+        <g transform={`translate(${x1 - 22 - tailUp * 0.12} ${top - tailUp * 0.78}) scale(${(tailUp * 0.62) / 24})`}>
+          <LogoShape livery={livery} name={airline} color={pickContrast(livery.tail, livery.accent)} />
+        </g>
+      )}
       <rect x={x1 - 34} y={tailplaneY} width={22} height={3} rx={1.5} fill={color} opacity={0.85} />
-      <path d={body} fill="#f8f9fa" stroke="#adb5bd" strokeWidth={0.8} />
-      {l === 'jumbo' && <path d={`M ${x0 + nose - 2} ${top + 1} Q ${x0 + 30} ${top - 9} ${x0 + len * 0.38} ${top - 8} L ${x0 + len * 0.42} ${top} Z`} fill="#f8f9fa" stroke="#adb5bd" strokeWidth={0.8} />}
-      <rect x={x0 + nose} y={yc + 1} width={len - nose - 30} height={2.2} fill={color} />
+      <path d={body} fill={bodyFill} stroke="#adb5bd" strokeWidth={0.8} />
+      {l === 'jumbo' && <path d={`M ${x0 + nose - 2} ${top + 1} Q ${x0 + 30} ${top - 9} ${x0 + len * 0.38} ${top - 8} L ${x0 + len * 0.42} ${top} Z`} fill={bodyFill} stroke="#adb5bd" strokeWidth={0.8} />}
+      <rect x={x0 + nose} y={yc + 1} width={len - nose - 30} height={2.2} fill={stripe} />
       {wins.map((x) => (
         <rect key={x} x={x} y={top + 3.5} width={2.2} height={2.6} rx={0.6} fill="#495057" />
       ))}

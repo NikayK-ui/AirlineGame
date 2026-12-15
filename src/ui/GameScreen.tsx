@@ -1,3 +1,5 @@
+import { LogoBadge } from './Livery'
+import { Dashboard } from './Dashboard'
 import { useMemo, useState } from 'react'
 import { useRunningGame, type Theme } from '../game'
 import { setRegPrefix } from '../engine/actions'
@@ -13,8 +15,8 @@ import { UiContext, type RangeCircle } from './uiState'
 import { Stars } from './Stars'
 import { Chat } from './Chat'
 
-type Tab = 'chat' | 'overview' | 'fleet' | 'templates' | 'routes' | 'market' | 'marketing' | 'cargo' | 'maintenance' | 'airports' | 'competition' | 'rankings' | 'agents' | 'news' | 'finance'
-const TABS: Tab[] = ['overview', 'fleet', 'templates', 'routes', 'market', 'marketing', 'cargo', 'maintenance', 'airports', 'competition', 'rankings', 'agents', 'news', 'finance']
+type Tab = 'chat' | 'overview' | 'dashboard' | 'fleet' | 'templates' | 'routes' | 'market' | 'marketing' | 'cargo' | 'maintenance' | 'airports' | 'competition' | 'rankings' | 'agents' | 'news' | 'finance'
+const TABS: Tab[] = ['overview', 'dashboard', 'fleet', 'templates', 'routes', 'market', 'marketing', 'cargo', 'maintenance', 'airports', 'competition', 'rankings', 'agents', 'news', 'finance']
 type Layout = 'map' | 'split' | 'panel'
 
 export function GameScreen() {
@@ -51,7 +53,7 @@ export function GameScreen() {
     <UiContext.Provider value={ui}>
     <div className={'game layout-' + layout}>
       <header className="top">
-        <div className="brand">✈ {s.settings.airlineName}</div>
+        <div className="brand"><LogoBadge livery={s.livery} name={s.settings.airlineName} /> {s.settings.airlineName}</div>
         <div className="stat">{date(s.day)}</div>
         <div className={'stat' + (s.cash < 0 ? ' bad' : '')}>{t('top.cash')}: {money(s.cash)}</div>
         <div className="stat">{t('top.rep')}: {Math.round(s.reputation)}</div>
@@ -151,6 +153,7 @@ export function GameScreen() {
           <div className="panel-body">
             {tab === 'chat' && online && <Chat />}
             {tab === 'overview' && <Overview />}
+            {tab === 'dashboard' && <Dashboard />}
             {tab === 'fleet' && <Fleet focus={planeSel} onFocus={setPlaneSel} />}
             {tab === 'routes' && <Routes focus={routeSel} onFocus={setRouteSel} />}
             {tab === 'templates' && <Templates focusType={tplFocus.typeId} focusTemplate={tplFocus.templateId} />}

@@ -11,6 +11,7 @@ import { newStudy, stepResearch, studyProblem } from './research'
 import { ME, ALLIANCE_MIN_PLANES, FOUND_MIN_PLANES, FOUND_MIN_REP, allianceDailyIncome, allianceFoundCost, foundProblem, homeRival, inviteProblem, membersOf, allianceDailyFee, allianceJoinCost, allianceProblem, codeshareCost, codeshareProblem, competitionFactor, createAI, partnerFeed, partnerIds, stepAI } from './ai'
 import { CARGO_DIVISION_PLANES, cargoDemand, cargoDivisionCost, cargoHandling, cargoShare, conversionInfo, flightCargoKg, isFreighter, refCargoRate, routeCargoRate, sizeOf } from './cargo'
 import { runPriceAgent } from './pricing'
+import { backfillHistory, recordDay } from './history'
 import { runMarketingAgent, campaignBoost, campaignProblem, loungeBuildCost, loungeDailyCost, loungeLevel, loyaltyDay, loyaltyLaunchCost, loyaltyShareFactor, loyaltyStrength, newCampaign, reputationBoost } from './marketing'
 import { weeklyStars } from './stars'
 import { WEATHER_IMPACT, monthOf, moveStorms, rollWeather, weatherOf } from './weather'
@@ -21,7 +22,7 @@ export const ITCZ_DETOUR_H = 0.25
 import { baseProblem, historicActive, noDutyFree, routeRightsProblem, runHistoric, skipPastHistoric } from './rules'
 import {
   CLASSES, type ActiveEvent, type AircraftType, type Airport, type Base, type Cabin, type Config, type EventKind, type GameState,
-  type AgentKind, type CampaignKind, type LedgerDay, type NewsItem, type Plane, type Route, type Settings, type UpgradeKind,
+  type AgentKind, type CampaignKind, type LedgerDay, type Livery, type NewsItem, type Plane, type Route, type Settings, type UpgradeKind,
 } from './types'
 
 export const SAVE_VERSION = 10
@@ -589,6 +590,16 @@ export function setManualPrice(s: GameState, routeId: string, manual: boolean) {
   if (!r) return
   if (manual) r.manualPrice = true
   else delete r.manualPrice
+}
+
+const COLOR = /^#[0-9a-f]{6}$/i
+const SYMBOLS = ['initial', 'star', 'bird', 'wave', 'tulip', 'globe', 'swoosh', 'crown', 'none']
+export const LOGO_MAX_CHARS = 60_000
+
+export function setLivery(s: GameState, l: Livery) {
+  if (!COLOR.test(l.body) || !COLOR.test(l.tail) || !COLOR.test(l.accent) || !SYMBOLS.includes(l.symbol)) throw new GameError('err.livery')
+  if (l.logo !== undefined && (!/^data:image\/png;base64,[A-Za-z0-9+/=]+$/.test(l.logo) || l.logo.length > LOGO_MAX_CHARS)) throw new GameError('err.logo')
+  s.livery = { body: l.body, tail: l.tail, accent: l.accent, symbol: l.symbol as Livery['symbol'], ...(l.logo ? { logo: l.logo } : {}) }
 }
 
 export function setMarketingBudget(s: GameState, share: number) {
@@ -1222,8 +1233,10 @@ export function simulateDay(s: GameState, world = true) {
   // Profit tax: a quarter of each day's profit. Losses are not taxed.
   L.tax = Math.max(0, ledgerIncome(L) - ledgerCosts(L)) * TAX_RATE
   s.cash += ledgerIncome(L) - ledgerCosts(L)
+  backfillHistory(s)
   s.ledger.push(L)
   if (s.ledger.length > 400) s.ledger.shift()
+  recordDay(s, L)
   runPriceAgent(s)
   const ads = runMarketingAgent(s, () => nid(s, 'c'))
   if (ads.length) news(s, 'news.marketingAgent', { n: ads.length })

@@ -12,12 +12,15 @@ import { greatCircle } from '../engine/geo'
 import { dayFraction } from '../engine/actions'
 import { routeRightsProblem } from '../engine/rules'
 import { partnerIds } from '../engine/ai'
-import type { AircraftType, GameState } from '../engine/types'
+import type { AircraftType, GameState, Livery } from '../engine/types'
 import type { RangeCircle } from './uiState'
 import { ICON_KINDS, iconKind, planeIcon } from './planeIcons'
-import { WEATHER_COLOR, nightGeo, weatherIcon } from './mapArt'
+import { WEATHER_COLOR, lightSources, lightsGeo, nightGeo, weatherIcon } from './mapArt'
+import { AIRPORT_PAX } from '../engine/airportTraffic'
 import { itczLat, rainCellsAt, rainPoints } from '../engine/winds'
 import { WindOverlay } from './windLayer'
+import { alongTrack, flightTrack } from './tracks'
+import { liveryOf, logoImage } from './Livery'
 import type { WeatherKind } from '../engine/types'
 import { useGame } from '../game'
 
@@ -45,7 +48,13 @@ function applyMapTheme(m: maplibregl.Map, dark: boolean) {
   set('airport-labels', 'text-color', dark ? '#d5dbe2' : '#343a40')
   for (const l of ['airport-labels', 'events-label', 'climate-label']) set(l, 'text-halo-color', halo)
   set('climate-label', 'text-color', dark ? '#91a7ff' : '#4263eb')
-  set('night', 'fill-opacity', dark ? 0.22 : 0.11)
+  // Many thin night bands are stacked, so each one is faint.
+  set('night', 'fill-opacity', dark ? 0.03 : 0.0175)
+  set('lights-glow', 'circle-color', dark ? '#ffa94d' : '#f59f00')
+  set('lights-glow', 'circle-opacity', ['*', ['get', 'b'], dark ? 0.75 : 0.6])
+  set('lights-halo', 'circle-opacity', ['*', ['get', 'b'], dark ? 0.28 : 0.2])
+  set('lights-city', 'circle-color', dark ? '#ffe8a3' : '#fab005')
+  set('lights-city', 'circle-opacity', ['*', ['get', 'b'], dark ? 0.95 : 0.85])
   set('night', 'fill-color', dark ? '#000000' : '#0b1d3a')
 }
 
@@ -128,8 +137,9 @@ function planeScale(t: AircraftType): number {
   return Math.max(0.35, Math.min(1.25, 0.25 + Math.sqrt(n) * 0.045))
 }
 
-function planesGeo(s: GameState) {
+function planesGeo(s: GameState, showers: boolean) {
   const frac = dayFraction(s, Date.now())
+  const now = s.day + frac
   const features = []
   for (const p of s.planes) {
     if (p.status !== 'active' || p.schedule.length === 0) continue
@@ -140,20 +150,32 @@ function planesGeo(s: GameState) {
     const offset = (parseInt(p.id.slice(1), 10) * 0.37) % 1
     const phase = (frac * trips + offset) % 1
     const t = aircraft(p.typeId)
-    const pts = path(r.from, r.to)
-    const along = phase < 0.5 ? phase * 2 : 2 - phase * 2
-    const i = Math.min(pts.length - 2, Math.floor(along * (pts.length - 1)))
-    const [x1, y1] = pts[i]
-    const [x2, y2] = pts[i + 1]
-    let bearing = (Math.atan2(x2 - x1, y2 - y1) * 180) / Math.PI
-    if (phase >= 0.5) bearing += 180
+    // Out and back fly their own tracks: bent by the jet stream and around showers.
+    const back = phase >= 0.5
+    const pts = back ? flightTrack(r.to, r.from, s.day, now, showers) : flightTrack(r.from, r.to, s.day, now, showers)
+    const { at, bearing } = alongTrack(pts, back ? phase * 2 - 1 : phase * 2)
     features.push({
       type: 'Feature' as const,
-      geometry: { type: 'Point' as const, coordinates: pts[i] },
+      geometry: { type: 'Point' as const, coordinates: at },
       properties: { bearing, scale: planeScale(t), icon: `${isFreighter(p) ? 'pc' : 'pp'}-${iconKind(t)}` },
     })
   }
   return { type: 'FeatureCollection' as const, features }
+}
+
+/** The tracks flown today on the selected route, as thin dashed lines beside the straight route line. */
+function tracksGeo(s: GameState, selected: string | null, showers: boolean) {
+  const r = s.routes.find((x) => x.id === selected)
+  if (!r) return { type: 'FeatureCollection' as const, features: [] }
+  const now = s.day + dayFraction(s, Date.now())
+  return {
+    type: 'FeatureCollection' as const,
+    features: [flightTrack(r.from, r.to, s.day, now, showers), flightTrack(r.to, r.from, s.day, now, showers)].map((pts) => ({
+      type: 'Feature' as const,
+      geometry: { type: 'LineString' as const, coordinates: pts },
+      properties: {},
+    })),
+  }
 }
 
 function ring(lat: number, lon: number, km: number): [number, number][] {
@@ -189,6 +211,27 @@ function climateGeo(s: GameState, on: boolean, t: (k: string) => string) {
 }
 
 /** Day and night at the current moment of the game day. */
+/** Your planes on the map wear the tail colour, unless it is too pale to see. */
+function mapPlaneColor(l: Livery | undefined): string {
+  const v = liveryOf(l)
+  const n = parseInt(v.tail.slice(1), 16)
+  const lum = (0.299 * ((n >> 16) & 255) + 0.587 * ((n >> 8) & 255) + 0.114 * (n & 255)) / 255
+  return lum > 0.85 ? v.accent : v.tail
+}
+
+function basesGeo(s: GameState) {
+  return {
+    type: 'FeatureCollection' as const,
+    features: s.bases.map((b) => ({ type: 'Feature' as const, geometry: { type: 'Point' as const, coordinates: [airport(b.iata).lon, airport(b.iata).lat] }, properties: {} })),
+  }
+}
+
+/** City and airport lights in the part of the world where it is night. */
+function lightsNow(s: GameState, on: boolean) {
+  if (!on) return { type: 'FeatureCollection' as const, features: [] }
+  return lightsGeo(lightSources(AIRPORTS, AIRPORT_PAX), dayFraction(s, Date.now()), s.day % 365, new Set(s.bases.map((b) => b.iata)))
+}
+
 function nightNow(s: GameState, on: boolean) {
   if (!on) return { type: 'FeatureCollection' as const, features: [] }
   return nightGeo(dayFraction(s, Date.now()), s.day % 365)
@@ -323,16 +366,19 @@ export function MapView({ s, tick, range, selectedRoute, onAirport, onRoute, foc
     m.addControl(new maplibregl.NavigationControl({ showCompass: false }), 'bottom-right')
     m.on('load', () => {
       for (const k of ICON_KINDS) {
-        m.addImage(`pp-${k}`, planeIcon(k, '#d6336c'), { pixelRatio: 4 })
+        m.addImage(`pp-${k}`, planeIcon(k, mapPlaneColor(s.livery)), { pixelRatio: 4 })
         m.addImage(`pc-${k}`, planeIcon(k, '#e8590c'), { pixelRatio: 4 })
       }
       m.addSource('routes', { type: 'geojson', data: routesGeo(s, selectedRoute) })
       m.addSource('airports', { type: 'geojson', data: airportsGeo(s) })
-      m.addSource('planes', { type: 'geojson', data: planesGeo(s) })
+      m.addSource('mybases', { type: 'geojson', data: basesGeo(s) })
+      m.addSource('planes', { type: 'geojson', data: planesGeo(s, showRain) })
+      m.addSource('tracks', { type: 'geojson', data: tracksGeo(s, selectedRoute, showRain) })
       m.addSource('range', { type: 'geojson', data: circleGeo(range) })
       m.addSource('rivals', { type: 'geojson', data: rivalsGeo(s, showRivals, showAllies, focusAirline) })
       m.addSource('events', { type: 'geojson', data: evText(eventsGeo(s, showEvents)) })
       m.addSource('night', { type: 'geojson', data: nightNow(s, showNight) })
+      m.addSource('lights', { type: 'geojson', data: lightsNow(s, showNight) })
       m.addSource('climate', { type: 'geojson', data: climateGeo(s, showRain, t) })
       // Showers look like a satellite picture: blue at the edges, through green and yellow to red in the heart.
       m.addLayer({
@@ -346,7 +392,33 @@ export function MapView({ s, tick, range, selectedRoute, onAirport, onRoute, foc
         },
       })
       for (const w of Object.keys(WEATHER_COLOR) as WeatherKind[]) m.addImage('wx-' + w, weatherIcon(w), { pixelRatio: 2 })
-      m.addLayer({ id: 'night', type: 'fill', source: 'night', paint: { 'fill-color': '#0b1d3a', 'fill-opacity': 0.11, 'fill-antialias': false } })
+      m.addLayer({ id: 'night', type: 'fill', source: 'night', paint: { 'fill-color': '#0b1d3a', 'fill-opacity': 0.0175, 'fill-antialias': false } })
+      // Lights: a soft glow around each airport (bigger for busy ones), a scatter of city lights, and your own bases pulse.
+      m.addLayer({
+        id: 'lights-halo', type: 'circle', source: 'lights', filter: ['>', ['get', 'g'], 2],
+        paint: {
+          'circle-radius': ['interpolate', ['exponential', 2], ['zoom'], 1, ['*', ['get', 'g'], 2.2], 4, ['*', ['get', 'g'], 7], 7, ['*', ['get', 'g'], 26]],
+          'circle-blur': 1, 'circle-color': '#ff922b', 'circle-opacity': ['*', ['get', 'b'], 0.22],
+        },
+      })
+      m.addLayer({
+        id: 'lights-glow', type: 'circle', source: 'lights', filter: ['>', ['get', 'g'], 0],
+        paint: {
+          'circle-radius': ['interpolate', ['exponential', 2], ['zoom'], 1, ['+', 2, ['*', ['get', 'g'], 0.9]], 4, ['+', 5, ['*', ['get', 'g'], 3]], 7, ['+', 14, ['*', ['get', 'g'], 10]]],
+          'circle-blur': 0.9, 'circle-color': '#f59f00', 'circle-opacity': ['*', ['get', 'b'], 0.6],
+        },
+      })
+      m.addLayer({
+        id: 'lights-city', type: 'circle', source: 'lights', filter: ['==', ['get', 'g'], 0], minzoom: 2,
+        paint: {
+          'circle-radius': ['interpolate', ['linear'], ['zoom'], 2, 1, 5, 2, 8, 3.5],
+          'circle-blur': 0.4, 'circle-color': '#fab005', 'circle-opacity': ['*', ['get', 'b'], 0.85],
+        },
+      })
+      m.addLayer({
+        id: 'lights-base', type: 'circle', source: 'lights', filter: ['==', ['get', 'base'], 1],
+        paint: { 'circle-radius': 10, 'circle-blur': 0.9, 'circle-color': '#ffd43b', 'circle-opacity': 0 },
+      })
       m.addLayer({ id: 'events-fill', type: 'fill', source: 'events', filter: ['==', ['geometry-type'], 'Polygon'], paint: { 'fill-color': ['get', 'color'], 'fill-opacity': 0.15 } })
       m.addLayer({ id: 'events-line', type: 'line', source: 'events', filter: ['==', ['geometry-type'], 'Polygon'], paint: { 'line-color': ['get', 'color'], 'line-width': 1.5, 'line-dasharray': [3, 2] } })
       m.addLayer({ id: 'rivals', type: 'line', source: 'rivals', paint: { 'line-color': ['get', 'color'], 'line-width': ['match', ['get', 'kind'], 'focus', 2.5, 'ally', 1.5, 1], 'line-opacity': ['match', ['get', 'kind'], 'focus', 0.9, 'ally', 0.6, 0.35] } })
@@ -360,6 +432,7 @@ export function MapView({ s, tick, range, selectedRoute, onAirport, onRoute, foc
           'line-opacity': 0.85,
         },
       })
+      m.addLayer({ id: 'tracks', type: 'line', source: 'tracks', paint: { 'line-color': '#f08c00', 'line-width': 1.5, 'line-opacity': 0.9, 'line-dasharray': [2, 2] } })
       m.addLayer({
         id: 'airports', type: 'circle', source: 'airports',
         paint: {
@@ -374,6 +447,11 @@ export function MapView({ s, tick, range, selectedRoute, onAirport, onRoute, foc
         filter: ['any', ['==', ['get', 'size'], 'L'], ['>', ['get', 'kind'], 0]],
         layout: { 'text-field': ['get', 'iata'], 'text-size': 11, 'text-offset': [0, 1.1], 'text-font': ['Noto Sans Regular'] },
         paint: { 'text-color': '#343a40', 'text-halo-color': '#fff', 'text-halo-width': 1.2 },
+      })
+      // Your logo floats above each of your bases.
+      m.addLayer({
+        id: 'base-logos', type: 'symbol', source: 'mybases', minzoom: 2,
+        layout: { 'icon-image': 'my-logo', 'icon-size': ['interpolate', ['linear'], ['zoom'], 2, 0.5, 6, 0.8], 'icon-offset': [0, -40], 'icon-allow-overlap': true, 'icon-ignore-placement': true },
       })
       m.addLayer({
         id: 'planes', type: 'symbol', source: 'planes',
@@ -423,6 +501,7 @@ export function MapView({ s, tick, range, selectedRoute, onAirport, onRoute, foc
     const m = map.current
     if (!m || !ready.current) return
     ;(m.getSource('routes') as GeoJSONSource).setData(routesGeo(s, selectedRoute))
+    ;(m.getSource('tracks') as GeoJSONSource).setData(tracksGeo(s, selectedRoute, showRain))
     ;(m.getSource('airports') as GeoJSONSource).setData(airportsGeo(s))
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [s.routes.length, s.bases.length, selectedRoute, s.planes.length, tick % 10 === 0])
@@ -430,8 +509,10 @@ export function MapView({ s, tick, range, selectedRoute, onAirport, onRoute, foc
   useEffect(() => {
     const m = map.current
     if (!m || !ready.current) return
-    ;(m.getSource('planes') as GeoJSONSource).setData(planesGeo(s))
+    ;(m.getSource('planes') as GeoJSONSource).setData(planesGeo(s, showRain))
+    if (tick % 5 === 0) (m.getSource('tracks') as GeoJSONSource).setData(tracksGeo(s, selectedRoute, showRain))
     ;(m.getSource('night') as GeoJSONSource).setData(nightNow(s, showNight))
+    if (tick % 4 === 0 || !showNight) (m.getSource('lights') as GeoJSONSource).setData(lightsNow(s, showNight))
     // The showers move a little every few seconds.
     if (showRain && tick % 3 === 0) (m.getSource('climate') as GeoJSONSource).setData(climateGeo(s, true, t))
     if (showEvents && s.events.some((e) => e.weather === 'hurricane' || e.weather === 'typhoon' || e.weather === 'cyclone')) (m.getSource('events') as GeoJSONSource).setData(evText(eventsGeo(s, showEvents)))
@@ -444,6 +525,47 @@ export function MapView({ s, tick, range, selectedRoute, onAirport, onRoute, foc
     ;(m.getSource('climate') as GeoJSONSource).setData(climateGeo(s, showRain, t))
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [showRain, s.day])
+
+  // Repaint your planes and the logo above your bases when the livery changes.
+  const liveryKey = JSON.stringify(s.livery ?? null) + s.settings.airlineName
+  useEffect(() => {
+    const m = map.current
+    if (!m) return
+    let stop = false
+    const paint = async () => {
+      const img = await logoImage(s.livery, s.settings.airlineName, 96)
+      if (stop) return
+      if (m.hasImage('my-logo')) m.updateImage('my-logo', img)
+      else m.addImage('my-logo', img, { pixelRatio: 2 })
+      for (const k of ICON_KINDS) if (m.hasImage(`pp-${k}`)) m.updateImage(`pp-${k}`, planeIcon(k, mapPlaneColor(s.livery)))
+      if (m.getSource('mybases')) (m.getSource('mybases') as GeoJSONSource).setData(basesGeo(s))
+    }
+    if (ready.current) void paint()
+    else m.once('load', () => void paint())
+    return () => {
+      stop = true
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [liveryKey, s.bases.length])
+
+  // Your bases breathe softly at night: the glow grows and fades every few seconds.
+  useEffect(() => {
+    const m = map.current
+    if (!showNight || !m) return
+    let raf = 0
+    let last = 0
+    const step = (now: number) => {
+      raf = requestAnimationFrame(step)
+      if (now - last < 50 || !m.getLayer('lights-base')) return
+      last = now
+      const p = 0.5 + 0.5 * Math.sin(now / 700)
+      const z = m.getZoom()
+      m.setPaintProperty('lights-base', 'circle-radius', (6 + 4 * p) * Math.pow(1.6, Math.max(0, z - 2)))
+      m.setPaintProperty('lights-base', 'circle-opacity', ['*', ['get', 'b'], 0.25 + 0.45 * p])
+    }
+    raf = requestAnimationFrame(step)
+    return () => cancelAnimationFrame(raf)
+  }, [showNight])
 
   // The wind streaks: a canvas over the map that only runs while switched on.
   useEffect(() => {

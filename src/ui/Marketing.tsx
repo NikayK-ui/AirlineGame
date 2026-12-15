@@ -4,12 +4,14 @@ import { airport } from '../engine/data'
 import { CAMPAIGN_DAYS, CAMPAIGN_KINDS, TIER_SHARE, campaignCost, campaignProblem, loyaltyLaunchCost, loyaltyStrength, repeatFactor } from '../engine/marketing'
 import { launchLoyalty, startCampaign } from '../engine/actions'
 import type { CampaignKind } from '../engine/types'
+import { LiveryCard } from './Livery'
 
 const pct = (v: number) => Math.round(v * 100) + '%'
 
 export function Marketing() {
   return (
     <div>
+      <LiveryCard />
       <Campaigns />
       <LoyaltyCard />
     </div>

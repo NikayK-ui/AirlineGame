@@ -114,16 +114,32 @@ export function weatherIcon(kind: WeatherKind): ImageData {
   return g.getImageData(0, 0, size, size)
 }
 
-/** Night on the map: bands where the sun is below 0, 6 and 12 degrees, for a soft twilight edge.
- *  `frac` is the time of the game day (0 = midnight UTC), `dayOfYear` sets the season. */
-export function nightGeo(frac: number, dayOfYear: number) {
-  const rad = Math.PI / 180
+/** Where the sun stands: the longitude where it is noon and its declination (degrees). */
+export function sunPos(frac: number, dayOfYear: number): { sunLon: number; decl: number } {
   let decl = -23.44 * Math.cos(((2 * Math.PI) / 365) * (dayOfYear + 10))
   if (Math.abs(decl) < 0.3) decl = decl < 0 ? -0.3 : 0.3
-  const sunLon = 180 - frac * 360
+  return { sunLon: 180 - frac * 360, decl }
+}
+
+/** Height of the sun above the horizon in degrees at a place. */
+export function sunAltitude(lon: number, lat: number, sunLon: number, decl: number): number {
+  const rad = Math.PI / 180
+  const H = (lon - sunLon) * rad
+  return Math.asin(Math.sin(lat * rad) * Math.sin(decl * rad) + Math.cos(lat * rad) * Math.cos(decl * rad) * Math.cos(H)) / rad
+}
+
+/** Altitudes of the sun where night bands start: many thin layers from just above the horizon to deep night, so the
+ *  twilight is a smooth gradient instead of steps. */
+export const NIGHT_STEPS = Array.from({ length: 34 }, (_, i) => 2 - i * 0.6)
+
+/** Night on the map: one polygon per band where the sun is below that altitude. Stacked with a low opacity each,
+ *  the dark deepens gradually. `frac` is the time of the game day (0 = midnight UTC), `dayOfYear` sets the season. */
+export function nightGeo(frac: number, dayOfYear: number) {
+  const rad = Math.PI / 180
+  const { sunLon, decl } = sunPos(frac, dayOfYear)
   const d = decl * rad
   const features: GeoJSON.Feature[] = []
-  for (const alt of [0, -6, -12]) {
+  for (const alt of NIGHT_STEPS) {
     const C = Math.sin(alt * rad)
     const pts: [number, number][] = []
     for (let lon = -180; lon <= 180; lon += 2) {
@@ -142,6 +158,76 @@ export function nightGeo(frac: number, dayOfYear: number) {
     const pole = decl > 0 ? -85 : 85
     const ring = [...pts, [180, pole], [-180, pole], pts[0]] as [number, number][]
     features.push({ type: 'Feature', geometry: { type: 'Polygon', coordinates: [ring] }, properties: {} })
+  }
+  return { type: 'FeatureCollection' as const, features }
+}
+
+// ---------- city and airport lights at night ----------
+
+interface LightSource {
+  lon: number
+  lat: number
+  glow: number // 0 = a small sparkle of the city, above 0 = the airport's glow (grows with its traffic)
+  b: number // own brightness 0..1
+  iata?: string
+}
+
+let lightCache: LightSource[] | null = null
+
+function hash2(a: number, b: number): number {
+  let h = Math.imul(a ^ 0x9e3779b9, 0x85ebca6b) ^ Math.imul(b + 0x27d4eb2f, 0xc2b2ae35)
+  h ^= h >>> 15
+  h = Math.imul(h, 0x2c1b3c6d)
+  h ^= h >>> 12
+  return (h >>> 0) / 4294967296
+}
+
+/** Every airport gets a glow and its city a scatter of small lights; busier airports have bigger, brighter cities. */
+export function lightSources(airports: { iata: string; lon: number; lat: number; size: string }[], pax: Record<string, number>): LightSource[] {
+  if (lightCache) return lightCache
+  const out: LightSource[] = []
+  airports.forEach((a, i) => {
+    const w = pax[a.iata] ?? (a.size === 'L' ? 8 : 1.5)
+    const root = Math.sqrt(w)
+    out.push({ lon: a.lon, lat: a.lat, glow: root, b: Math.min(1, 0.45 + root / 12), iata: a.iata })
+    const n = root < 2 ? Math.round(root) : Math.min(44, Math.round(root * 3.8))
+    const spread = 0.12 + 0.07 * root
+    const k = 1 / Math.max(0.3, Math.cos((a.lat * Math.PI) / 180))
+    // A city is a bright core with a few roads running out of it, lit by towns along the way.
+    const arms = 2 + Math.floor(hash2(i, 999) * 3)
+    const armAng = Array.from({ length: arms }, (_, q) => hash2(i, 1000 + q) * Math.PI * 2)
+    for (let j = 0; j < n; j++) {
+      const onArm = hash2(i, j * 5 + 4) < 0.55
+      let ang: number
+      let r: number
+      if (onArm) {
+        ang = armAng[j % arms] + (hash2(i, j * 5 + 1) - 0.5) * 0.35
+        r = spread * (0.3 + 1.1 * hash2(i, j * 5 + 2))
+      } else {
+        ang = hash2(i, j * 5 + 1) * Math.PI * 2
+        r = spread * 0.45 * Math.pow(hash2(i, j * 5 + 2), 1.3)
+      }
+      const fade = 1 - (r / (spread * 1.4)) * 0.6
+      out.push({ lon: a.lon + Math.cos(ang) * r * k, lat: a.lat + Math.sin(ang) * r, glow: 0, b: (0.35 + 0.65 * hash2(i, j * 5 + 3)) * fade })
+    }
+  })
+  lightCache = out
+  return out
+}
+
+/** The lights that are on now: only where the sun is below the horizon, fading in through twilight. */
+export function lightsGeo(sources: LightSource[], frac: number, dayOfYear: number, bases: Set<string>) {
+  const { sunLon, decl } = sunPos(frac, dayOfYear)
+  const features: GeoJSON.Feature[] = []
+  for (const l of sources) {
+    const alt = sunAltitude(l.lon, l.lat, sunLon, decl)
+    if (alt > -1) continue
+    const dark = Math.min(1, (-1 - alt) / 9) // lights switch on during dusk
+    features.push({
+      type: 'Feature',
+      geometry: { type: 'Point', coordinates: [l.lon, l.lat] },
+      properties: { g: l.glow, b: l.b * dark, base: l.iata && bases.has(l.iata) ? 1 : 0 },
+    })
   }
   return { type: 'FeatureCollection' as const, features }
 }
