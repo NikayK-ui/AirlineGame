@@ -27,7 +27,8 @@ const WINTER_SHARE = 0.35
 export const winterCost = (s: GameState, iata: string) => money2020(s, WINTER_PRICE[airport(iata).size])
 export const winterYearly = (s: GameState, iata: string) => money2020(s, WINTER_YEARLY[airport(iata).size])
 
-const winterAt = (s: GameState, iata: string) => !!s.bases.find((b) => b.iata === iata)?.winter
+/** Whether a winter service runs at this airport: your own, or in a multiplayer world another player's. */
+export const winterAt = (s: GameState, iata: string) => !!s.bases.find((b) => b.iata === iata)?.winter || !!s.sharedWorks?.[iata]?.winter
 
 /** Snow trouble at an airport today, after your winter service (0..1). */
 export function snowTrouble(s: GameState, iata: string): number {
@@ -45,15 +46,58 @@ export function otherDepartures(s: GameState, iata: string): number {
   const growth = Math.min(1.15, Math.max(0.06, Math.exp((year - 2019) * 0.055)))
   const perFlight = pax >= 30 ? 140 : 110
   let deps = (pax * 1e6 * growth) / 2 / 365 / perFlight
-  for (const a2 of s.ai) for (const r of a2.routes) if (a2.hub === iata || r.to === iata) deps += r.weekly / 7
+  for (const a2 of s.ai) if (!a2.human) for (const r of a2.routes) if (a2.hub === iata || r.to === iata) deps += r.weekly / 7
   return deps
 }
 
-/** What the winter service earns today from other airlines (only when it snows). */
+/** Departures per day of the other players at an airport (multiplayer). */
+export function playerDepartures(s: GameState, iata: string): number {
+  return (s.otherSlots?.[iata] ?? 0) / 7
+}
+
+/** Your own departures per day at an airport. */
+export function ownDepartures(s: GameState, iata: string): number {
+  let n = 0
+  const routes = new Map(s.routes.map((r) => [r.id, r]))
+  for (const p of s.planes) {
+    for (const a of p.schedule) {
+      const r = routes.get(a.routeId)
+      if (r && (r.from === iata || r.to === iata)) n += a.weekly / 7
+    }
+  }
+  return n
+}
+
+const snowPay = (snow: number) => (snow <= 0.05 ? 0 : Math.min(1, snow * 1.5))
+
+/** What the winter service earns today from other airlines (only when it snows). Computer airlines partly have their
+ *  own handler; other players at the airport all use your service. */
 export function winterIncome(s: GameState, iata: string): number {
-  const snow = snowAtAirport(s, iata)
-  if (snow <= 0.05) return 0
-  return Math.min(1, snow * 1.5) * WINTER_SHARE * otherDepartures(s, iata) * money2020(s, DEICE_FEE)
+  const k = snowPay(snowAtAirport(s, iata))
+  if (!k) return 0
+  return k * (WINTER_SHARE * otherDepartures(s, iata) + playerDepartures(s, iata)) * money2020(s, DEICE_FEE)
+}
+
+/** What you pay today for another player's winter service at an airport (multiplayer, only when it snows). */
+export function winterFee(s: GameState, iata: string): number {
+  if (!s.sharedWorks?.[iata]?.winter || s.bases.some((b) => b.iata === iata && b.winter)) return 0
+  const k = snowPay(snowAtAirport(s, iata))
+  return k ? k * ownDepartures(s, iata) * money2020(s, DEICE_FEE) : 0
+}
+
+/** Runway charge per departure at an airport where another player built an extra runway (USD 2020, per runway). */
+const RUNWAY_FEE = 150
+
+/** What you pay today for runways other players built (multiplayer). */
+export function runwayFee(s: GameState, iata: string): number {
+  const n = s.sharedWorks?.[iata]?.extraRunways ?? 0
+  return n ? n * ownDepartures(s, iata) * money2020(s, RUNWAY_FEE) : 0
+}
+
+/** What your extra runways earn today from the other players' flights (multiplayer). */
+export function runwayIncome(s: GameState, iata: string): number {
+  const n = s.bases.find((b) => b.iata === iata)?.extraRunways ?? 0
+  return n ? n * playerDepartures(s, iata) * money2020(s, RUNWAY_FEE) : 0
 }
 
 /** Daily costs and income of the winter services at your bases. */
@@ -66,6 +110,15 @@ export function winterDay(s: GameState, L: LedgerDay) {
     const inc = winterIncome(s, b.iata)
     income += inc
     b.winterEarned = (b.winterEarned ?? 0) + inc
+  }
+  // Multiplayer: pay for and earn from runways and winter services that belong to one player but serve everyone.
+  if (s.sharedWorks) {
+    for (const b of s.bases) income += runwayIncome(s, b.iata)
+    const airports = new Set(s.routes.flatMap((r) => [r.from, r.to]))
+    for (const iata of airports) {
+      if (!s.sharedWorks[iata]) continue
+      cost += winterFee(s, iata) + runwayFee(s, iata)
+    }
   }
   if (cost) L.facilities = (L.facilities ?? 0) + cost
   if (income) L.facilityIncome = (L.facilityIncome ?? 0) + income

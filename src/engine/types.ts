@@ -377,6 +377,17 @@ export interface GameState {
   aiUsed?: string[] // real airline names that have been in this world (they do not come back)
   playerId?: string // multiplayer: this airline's user id (used as alliance leader)
   otherSlots?: Record<string, number> // multiplayer: weekly slots other players use per airport
+  /** Multiplayer: what other players built at airports. Runways and a winter service belong to the airport, so
+   *  everyone there profits; whoever built them is paid by the others. Filled in when the world is attached. */
+  sharedWorks?: Record<string, SharedWorks>
+}
+
+export interface SharedWorks {
+  runwayBonus: number // metres added by other players
+  extraRunways: number // extra runways built by other players
+  runwayOwner?: string // airline name of a player who built an extra runway
+  winter?: string // airline name of the player who runs the winter service
+  building?: UpgradeKind[] // runway works or a winter service another player has under way
 }
 
 export type CampaignKind = 'route' | 'opening' | 'region' | 'brand' | 'sponsor'
@@ -427,6 +438,7 @@ export interface AIAirline {
   founded: number // game day
   monthProfit?: number // last full month
   human?: string // set when this is another player in a multiplayer world (their user id)
+  player?: string // that player's login name, shown with a 👤
   stars?: number // a player's own rating; computer airlines get theirs from aiStars()
 }
 

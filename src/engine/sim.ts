@@ -20,7 +20,7 @@ import { LIVERY_NEW_EFFECT, liveryCost, liveryChangeBoosts, liveryNewFactor, run
 import { weeklyStars } from './stars'
 import { WEATHER_IMPACT, monthOf, moveStorms, rollWeather, weatherOf } from './weather'
 import { rainAtAirport, routeBlockHours, showersOnRoute } from './winds'
-import { SNOW_CANCEL, SNOW_DELAY, WINTER_DAYS, WINTER_LEFT, snowTrouble, winterCost, winterDay } from './winter'
+import { SNOW_CANCEL, SNOW_DELAY, WINTER_DAYS, WINTER_LEFT, snowTrouble, winterAt, winterCost, winterDay } from './winter'
 
 /** Extra hours per flight to steer around thunderstorms (cumulonimbus) on the route. */
 export const ITCZ_DETOUR_H = 0.25
@@ -99,14 +99,24 @@ export function baseOf(s: GameState, iata: string): Base | undefined {
   return s.bases.find((b) => b.iata === iata)
 }
 
+// In a multiplayer world runways belong to the airport: what any player built there counts for everyone.
+export const MAX_RUNWAY_BONUS = 1000
+export const MAX_EXTRA_RUNWAYS = 2
+
+export function runwayBonusAt(s: GameState, iata: string): number {
+  return Math.min(MAX_RUNWAY_BONUS, (baseOf(s, iata)?.runwayBonus ?? 0) + (s.sharedWorks?.[iata]?.runwayBonus ?? 0))
+}
+
+export function extraRunwaysAt(s: GameState, iata: string): number {
+  return Math.min(MAX_EXTRA_RUNWAYS, (baseOf(s, iata)?.extraRunways ?? 0) + (s.sharedWorks?.[iata]?.extraRunways ?? 0))
+}
+
 export function effectiveRunway(s: GameState, a: Airport): number {
-  const b = baseOf(s, a.iata)
-  return runwayOf(a) + (b ? b.runwayBonus : 0)
+  return runwayOf(a) + runwayBonusAt(s, a.iata)
 }
 
 export function slotsAt(s: GameState, a: Airport): number {
-  const b = baseOf(s, a.iata)
-  return Math.round(weeklySlots(a) * (1 + 0.5 * (b ? b.extraRunways : 0)))
+  return Math.round(weeklySlots(a) * (1 + 0.5 * extraRunwaysAt(s, a.iata)))
 }
 
 /** Weekly departures this airline uses at an airport. */
@@ -757,8 +767,11 @@ export function startUpgrade(s: GameState, iata: string, kind: UpgradeKind) {
   const b = baseOf(s, iata)
   if (!b) throw new GameError('err.needBase')
   if (b.upgrade) throw new GameError('err.upgradeBusy')
-  if (kind === 'runway' && b.runwayBonus >= 1000) throw new GameError('err.maxUpgrade')
-  if (kind === 'extraRunway' && b.extraRunways >= 2) throw new GameError('err.maxUpgrade')
+  const shared = s.sharedWorks?.[iata]
+  if ((kind === 'runway' || kind === 'extraRunway' || kind === 'winter') && shared?.building?.includes(kind)) throw new GameError('err.otherBuilding')
+  if (kind === 'runway' && runwayBonusAt(s, iata) >= MAX_RUNWAY_BONUS) throw new GameError('err.maxUpgrade')
+  if (kind === 'extraRunway' && extraRunwaysAt(s, iata) >= MAX_EXTRA_RUNWAYS) throw new GameError('err.maxUpgrade')
+  if (kind === 'winter' && shared?.winter) throw new GameError('err.winterOther', { name: shared.winter })
   if (kind === 'terminal' && b.terminal) throw new GameError('err.maxUpgrade')
   if (kind === 'hub' && b.hub) throw new GameError('err.maxUpgrade')
   if (kind === 'lounge' && (b.lounge ?? 0) >= 3) throw new GameError('err.maxUpgrade')
@@ -1038,7 +1051,7 @@ export function simulateDay(s: GameState, world = true) {
       if (strike) opShare -= strike.factor
       const storm = s.events.find((e) => e.kind === 'storm' && e.region && (inRegion(airport(r.from), e.region) || inRegion(airport(r.to), e.region)))
       // Ice and snow storms hurt less where you run your own winter service.
-      const iceGuard = (k: string) => (k === 'ice' || k === 'snow') && (baseOf(s, r.from)?.winter || baseOf(s, r.to)?.winter) ? WINTER_LEFT : 1
+      const iceGuard = (k: string) => (k === 'ice' || k === 'snow') && (winterAt(s, r.from) || winterAt(s, r.to)) ? WINTER_LEFT : 1
       if (storm) opShare -= WEATHER_IMPACT[weatherOf(storm)].cancel * iceGuard(weatherOf(storm))
       // Snow on the airports at either end.
       const snowFrom = snowTrouble(s, r.from)

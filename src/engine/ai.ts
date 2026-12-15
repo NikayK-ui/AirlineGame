@@ -649,3 +649,8 @@ export function codeshareProblem(s: GameState, aiId: string, delivered: number):
   if (s.codeshares.length >= maxCodeshares(s)) return 'err.codeshareMax'
   return null
 }
+
+/** Name of a competitor as shown in lists: another player gets a 👤 and their login name. */
+export function rivalName(ai: { name: string; player?: string }): string {
+  return ai.player ? `${ai.name} (👤 ${ai.player})` : ai.name
+}

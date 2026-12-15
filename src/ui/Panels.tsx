@@ -30,7 +30,7 @@ import { bellyKg, conversionInfo, flightCargoKg, isFreighter, refCargoRate, rout
 import { rate, tonnes } from './Cargo'
 import { DemandBox } from './Research'
 import { routeBlockHours, showersOnRoute, snowAtAirport } from '../engine/winds'
-import { WINTER_DAYS, WINTER_LEFT, otherDepartures, winterIncome, winterYearly } from '../engine/winter'
+import { WINTER_DAYS, WINTER_LEFT, otherDepartures, playerDepartures, winterIncome, winterYearly } from '../engine/winter'
 import { monthOf } from '../engine/weather'
 
 /** Hours as 7:05. */
@@ -39,7 +39,7 @@ function hm(h: number): string {
   return Math.floor(m / 60) + ':' + String(m % 60).padStart(2, '0')
 }
 import { fillableWeekly, studyOf } from '../engine/research'
-import { competitionFactor, rivalsOn } from '../engine/ai'
+import { competitionFactor, rivalName, rivalsOn } from '../engine/ai'
 
 const pct = (v: number) => Math.round(v * 100) + '%'
 
@@ -651,7 +651,7 @@ function RouteCard({ r, open, onToggle }: { r: Route; open: boolean; onToggle: (
                 )}
               </span>
             )}
-            {rivals.length > 0 && <span>{t('route.rivals')}: {rivals.map((x) => `${x.ai.name} ${x.weekly}/${t('fleet.wk')}`).join(', ')} ({t('comp.shareLoss', { pct: pct(1 - competitionFactor(s, r)) })})</span>}
+            {rivals.length > 0 && <span>{t('route.rivals')}: {rivals.map((x) => `${rivalName(x.ai)} ${x.weekly}/${t('fleet.wk')}`).join(', ')} ({t('comp.shareLoss', { pct: pct(1 - competitionFactor(s, r)) })})</span>}
             {(r.stats.cargoCap ?? 0) > 0 && <span>{t('route.cargo')}: {tonnes(r.stats.cargo ?? 0)} / {tonnes(r.stats.cargoCap ?? 0)} · {money(r.stats.cargoRevenue ?? 0)}{(r.stats.cargoSpecial ?? 0) > 0 && <> · ⭐ {t('cargo.specialRoute', { kg: tonnes(r.stats.cargoSpecial ?? 0) })}</>}</span>}
           </div>
           {r.stats.snow && (
@@ -947,6 +947,10 @@ function WinterCard({ iata }: { iata: string }) {
       <h4>{t('winter.title')}</h4>
       {b.winter ? (
         <p className="good">{t('winter.have', { earned: money(b.winterEarned ?? 0) })}</p>
+      ) : s.sharedWorks?.[iata]?.winter ? (
+        <p>{t('winter.other', { name: s.sharedWorks[iata].winter!, pct: Math.round((1 - WINTER_LEFT) * 100) })}</p>
+      ) : s.sharedWorks?.[iata]?.building?.includes('winter') ? (
+        <p className="muted">{t('winter.otherBuilding')}</p>
       ) : b.upgrade?.kind === 'winter' ? (
         <p>{t('ap.upgradeBusy', { date: date(b.upgrade.readyDay) })}</p>
       ) : (
@@ -954,7 +958,7 @@ function WinterCard({ iata }: { iata: string }) {
           {t('winter.build', { cost: money(upgradeCost(s, 'winter', iata)), yearly: money(winterYearly(s, iata)), months: Math.round(WINTER_DAYS / 30.4) })}
         </button>
       )}
-      <p className="muted small">{t('winter.help', { pct: Math.round((1 - WINTER_LEFT) * 100), n: Math.round(otherDepartures(s, iata)) })}</p>
+      <p className="muted small">{t('winter.help', { pct: Math.round((1 - WINTER_LEFT) * 100), n: Math.round(otherDepartures(s, iata) + playerDepartures(s, iata)) })}</p>
       {snow > 0.02 && <p className="small">❄ {t('winter.today', { pct: Math.round(snow * 100), v: money(b.winter ? winterIncome(s, iata) : 0) })}</p>}
     </div>
   )
@@ -975,6 +979,7 @@ function AirportCard({ iata }: { iata: string }) {
         <span>{t('ap.slots')}: {slotsUsed(s, iata)} {t('ap.used')} / {slotsAt(s, a)}</span>
         <span>{t('ap.gateFee')}: {money(gateFee(s, a, 150) * gateFactor(s, iata))}{b?.terminal ? ' (' + t('ap.ownTerminal') + ')' : ''}</span>
       </div>
+      {s.sharedWorks?.[iata]?.runwayOwner && <p className="small muted">🛬 {t('ap.sharedRunway', { name: s.sharedWorks[iata].runwayOwner! })}</p>}
       {b ? (
         <>
           <p className="good">{t('ap.isBase')}</p>

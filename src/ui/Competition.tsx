@@ -6,7 +6,7 @@ import { airport } from '../engine/data'
 import {
   ALLIANCE_MIN_PLANES, ALLIANCE_MIN_REP, CODESHARE_MIN_PLANES, FEE_PER_MEMBER, FOUND_MIN_PLANES, FOUND_MIN_REP, allianceDailyFee, allianceDailyIncome,
   allianceFoundCost, allianceJoinCost, allianceProblem, codeshareCost, codeshareProblem, competitionFactor, foundProblem, homeRival, inviteProblem,
-  maxCodeshares, membersOf, partnerIds, rivalsOn,
+  maxCodeshares, membersOf, partnerIds, rivalName, rivalsOn,
   ME,
 } from '../engine/ai'
 import {
@@ -198,7 +198,7 @@ function Contested() {
                 <td className="small">
                   {rivals.map((x) => (
                     <div key={x.ai.id}>
-                      {x.ai.name} {x.weekly}/{t('fleet.wk')} · {t('comp.fare', { pct: pct(x.fare) })}
+                      {rivalName(x.ai)} {x.weekly}/{t('fleet.wk')} · {t('comp.fare', { pct: pct(x.fare) })}
                       {partners.has(x.ai.id) ? <span className="good"> · {t('comp.partner')}</span> : x.lossMonths > 0 ? <span className="bad"> · {t('comp.losing', { n: x.lossMonths })}</span> : null}
                     </div>
                   ))}
@@ -248,7 +248,7 @@ function AICard({ ai, open, onToggle, partner, isRival }: { ai: AIAirline; open:
     <div className="card inset">
       <button className="card-head" onClick={onToggle}>
         <span>
-          <span className="dot" style={{ background: ai.color }} /> <b>{ai.name}</b> <span className="muted small">{ai.hub} · {airport(ai.hub).city}</span>
+          <span className="dot" style={{ background: ai.color }} /> <b>{rivalName(ai)}</b> <span className="muted small">{ai.hub} · {airport(ai.hub).city}</span>
         </span>
         <span className="small">
           <span className="chip">{t('comp.tier.' + ai.tier)}</span>

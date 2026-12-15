@@ -4,7 +4,7 @@ import { ACTIONS } from './actions'
 import { GameError, closeRoute, hireAgent, newGame, sellPlane, simulateDay, worldDay } from './sim'
 import { stepFuelMarket } from './fuel'
 import { stepAI } from './ai'
-import type { AIAirline, AIRoute, GameState, NewsItem, Settings } from './types'
+import type { AIAirline, AIRoute, GameState, NewsItem, Settings, SharedWorks } from './types'
 
 // ---------- multiplayer worlds ----------
 // A world has one "host" state that holds everything shared (calendar, events, weather, fuel market, used market,
@@ -86,6 +86,14 @@ function slotsByAirport(g: GameState): Map<string, number> {
   return m
 }
 
+/** A fixed, easy to spot colour per player for their routes on the map. */
+const PLAYER_COLORS = ['#d6336c', '#7048e8', '#0ca678', '#f76707', '#1098ad', '#ae3ec9', '#e8590c', '#2f9e44']
+function playerColor(uid: string): string {
+  let h = 0
+  for (let i = 0; i < uid.length; i++) h = (h * 31 + uid.charCodeAt(i)) | 0
+  return PLAYER_COLORS[Math.abs(h) % PLAYER_COLORS.length]
+}
+
 /** Another player as a competitor in your market: one entry per base, like a computer airline. */
 function humansFor(w: World, uid: string): AIAirline[] {
   const out: AIAirline[] = []
@@ -105,10 +113,29 @@ function humansFor(w: World, uid: string): AIAirline[] {
       }
       if (!routes.length) continue
       out.push({
-        id: 'h:' + o.uid + ':' + b.iata, name: g.settings.airlineName, color: '#212529', hub: b.iata, country: airport(b.iata).country,
+        id: 'h:' + o.uid + ':' + b.iata, name: g.settings.airlineName, color: playerColor(o.uid), player: o.user, hub: b.iata, country: airport(b.iata).country,
         tier: fleet >= 60 ? 'major' : fleet >= 15 ? 'mid' : 'small', lowCost: false, strength: Math.max(0.3, Math.min(0.95, 0.35 + (0.55 * g.reputation) / 100)),
         alliance: g.playerAlliance?.id ?? null, routes, cash: 0, founded: 0, human: o.uid, stars: g.stars,
       })
+    }
+  }
+  return out
+}
+
+/** Runways and winter services other players built: they belong to the airport, so they count for everyone. */
+function sharedWorksFor(w: World, uid: string): Record<string, SharedWorks> {
+  const out: Record<string, SharedWorks> = {}
+  for (const o of Object.values(w.players)) {
+    if (o.uid === uid || o.state.financeState === 'bankrupt') continue
+    for (const b of o.state.bases) {
+      const busy = b.upgrade && (b.upgrade.kind === 'runway' || b.upgrade.kind === 'extraRunway' || b.upgrade.kind === 'winter') ? b.upgrade.kind : null
+      if (!b.runwayBonus && !b.extraRunways && !b.winter && !busy) continue
+      const x = (out[b.iata] ??= { runwayBonus: 0, extraRunways: 0 })
+      x.runwayBonus += b.runwayBonus
+      x.extraRunways += b.extraRunways
+      if (b.extraRunways) x.runwayOwner = o.state.settings.airlineName
+      if (b.winter) x.winter = o.state.settings.airlineName
+      if (busy) (x.building ??= []).push(busy)
     }
   }
   return out
@@ -128,6 +155,7 @@ export function attach(w: World, uid: string): GameState {
     for (const [iata, n] of slotsByAirport(o.state)) other[iata] = (other[iata] ?? 0) + n
   }
   g.otherSlots = other
+  g.sharedWorks = sharedWorksFor(w, uid)
   g.playerId = uid
   return g
 }
@@ -149,6 +177,7 @@ export function detach(w: World, uid: string) {
   g.historicDone = []
   g.aiUsed = []
   delete g.otherSlots
+  delete g.sharedWorks
 }
 
 /** A player's state with the world attached, as a plain copy for sending to that player. */

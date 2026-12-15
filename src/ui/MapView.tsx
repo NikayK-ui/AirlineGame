@@ -11,7 +11,7 @@ import { isFreighter, sizeOf } from '../engine/cargo'
 import { greatCircle } from '../engine/geo'
 import { dayFraction } from '../engine/actions'
 import { routeRightsProblem } from '../engine/rules'
-import { partnerIds } from '../engine/ai'
+import { partnerIds, rivalName } from '../engine/ai'
 import type { AircraftType, GameState, Livery } from '../engine/types'
 import type { RangeCircle } from './uiState'
 import { ICON_KINDS, iconKind, planeIcon } from './planeIcons'
@@ -764,7 +764,7 @@ export function MapView({ s, tick, range, selectedRoute, onAirport, onRoute, onE
         <label className="map-toggle"><input type="checkbox" checked={showAllies} onChange={(e) => setShowAllies(e.target.checked)} /> {t('map.allies')}</label>
         <select className="map-select" value={focusAirline ?? ''} onChange={(e) => onFocusAirline(e.target.value || null)}>
           <option value="">{t('map.oneAirline')}</option>
-          {[...s.ai].sort((a, b) => a.name.localeCompare(b.name)).map((a) => <option key={a.id} value={a.id}>{a.name} ({a.hub})</option>)}
+          {[...s.ai].sort((a, b) => Number(!!b.player) - Number(!!a.player) || a.name.localeCompare(b.name)).map((a) => <option key={a.id} value={a.id}>{rivalName(a)} ({a.hub})</option>)}
         </select>
         <label className="map-toggle"><input type="checkbox" checked={showEvents} onChange={(e) => setShowEvents(e.target.checked)} /> {t('map.events')}</label>
         <label className="map-toggle"><input type="checkbox" checked={showNight} onChange={(e) => setShowNight(e.target.checked)} /> {t('map.night')}</label>
