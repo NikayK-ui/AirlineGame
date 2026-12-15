@@ -1,4 +1,5 @@
 import { useRunningGame } from '../game'
+import { aircraft } from '../engine/data'
 import {
   FACILITIES, RETROFIT_MIN_PLANES, deliveredCount, facilityProblem, hasFacility, retrofitCost, retrofitProblem, retrofitProgram, startFacility, startRetrofit,
   type FacilityKind, type RetrofitKind,
@@ -56,7 +57,7 @@ export function BaseFacilities({ iata }: { iata: string }) {
 
 /** Everything in one place, for the finance tab: the training centre, facilities per base and fleet retrofits. */
 export function Investments() {
-  const { s, t, money, act } = useRunningGame()
+  const { s, t, lang, money, act } = useRunningGame()
   const active = s.planes.filter((p) => p.status === 'active' || p.status === 'reserve')
   return (
     <div className="card">
@@ -66,19 +67,36 @@ export function Investments() {
       <h4>{t('fac.retrofits')}</h4>
       <p className="muted small">{t('fac.retroHelp', { n: RETROFIT_MIN_PLANES })}</p>
       {RETRO.map((kind) => {
-        const fit = active.filter((p) => !retrofitProblem(s, p, kind) || retrofitProblem(s, p, kind) === 'err.noCash')
         const done = s.planes.filter((p) => p.retrofits?.includes(kind)).length
-        const total = fit.reduce((v, p) => v + retrofitCost(s, p, kind), 0)
+        // One row per aircraft type in your fleet that this programme exists for.
+        const types = new Map<string, Plane[]>()
+        for (const p of s.planes) if (retrofitProgram(s, p, kind)) types.set(p.typeId, [...(types.get(p.typeId) ?? []), p])
         return (
-          <div key={kind} className="fac-row">
-            <div className="grow">
-              <b>{t('fac.retro.' + kind)}</b>
-              <div className="muted small">{t('fac.retroDone', { done, fit: fit.length })}</div>
-            </div>
-            <button disabled={!fit.length || total > s.cash} onClick={() => act((g) => { for (const p of fit) startRetrofit(g, p.id, kind) })}>
-              {t('fac.retroAll', { n: fit.length, cost: money(total) })}
-            </button>
-          </div>
+          <details key={kind} className="fac-kind">
+            <summary>
+              <b>{t('fac.retro.' + kind)}</b> <span className="muted small">{t('fac.retroDone', { done, fit: active.filter((p) => !retrofitProblem(s, p, kind) || retrofitProblem(s, p, kind) === 'err.noCash').length })}</span>
+            </summary>
+            {types.size === 0 && <p className="muted small">{t('fac.retroNoTypes')}</p>}
+            {[...types.entries()].sort((a, b) => aircraft(a[0]).name.localeCompare(aircraft(b[0]).name)).map(([typeId, planes]) => {
+              const prog = retrofitProgram(s, planes[0], kind)!
+              const fit = planes.filter((p) => (p.status === 'active' || p.status === 'reserve') && (!retrofitProblem(s, p, kind) || retrofitProblem(s, p, kind) === 'err.noCash'))
+              const has = planes.filter((p) => p.retrofits?.includes(kind)).length
+              const total = fit.reduce((v, p) => v + retrofitCost(s, p, kind), 0)
+              return (
+                <div key={typeId} className="fac-row">
+                  <div className="grow">
+                    {aircraft(typeId).name}
+                    <div className="muted small">
+                      {t('fac.from', { year: prog.from })} · −{(prog.saving * 100).toLocaleString(lang === 'nl' ? 'nl-NL' : 'en-GB')}% {t('fac.fuel')} · {t('fac.typeCount', { has, n: planes.length })}
+                    </div>
+                  </div>
+                  <button disabled={!fit.length || total > s.cash} onClick={() => act((g) => { for (const p of fit) startRetrofit(g, p.id, kind) })}>
+                    {t('fac.retroAll', { n: fit.length, cost: money(total) })}
+                  </button>
+                </div>
+              )
+            })}
+          </details>
         )
       })}
     </div>

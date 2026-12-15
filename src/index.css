@@ -368,3 +368,6 @@ button.danger { color: #e03131; }
 .fac-row .grow { flex: 1; min-width: 0; }
 .pill.good { background: #d3f9d8; color: #2b8a3e; }
 .retro { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin: 8px 0; }
+.fac-kind { border-bottom: 1px solid rgba(128, 128, 128, 0.15); padding: 6px 0; }
+.fac-kind summary { cursor: pointer; padding: 4px 0; }
+.fac-kind .fac-row { padding-left: 14px; }
