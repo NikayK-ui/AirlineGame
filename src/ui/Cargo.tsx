@@ -42,6 +42,7 @@ export function Cargo() {
           </>
         )}
         <p className="muted small">{t('cargo.bellyHelp')}</p>
+        <p className="muted small">⭐ {t('cargo.specialHelp')}</p>
       </div>
       <div className="card">
         <h4>{t('cargo.summary')}</h4>
@@ -60,7 +61,7 @@ export function Cargo() {
               {routes.map((r) => (
                 <tr key={r.id}>
                   <td><b>{r.from} ⇄ {r.to}</b></td>
-                  <td>{tonnes(r.stats.cargo ?? 0)} / {tonnes(r.stats.cargoCap ?? 0)}</td>
+                  <td>{tonnes(r.stats.cargo ?? 0)} / {tonnes(r.stats.cargoCap ?? 0)}{(r.stats.cargoSpecial ?? 0) > 0 && <span className="muted"> · ⭐ {tonnes(r.stats.cargoSpecial ?? 0)}</span>}</td>
                   <td className="muted">{rate(routeCargoRate(s, r))}/kg</td>
                   <td>{money(r.stats.cargoRevenue ?? 0)}</td>
                 </tr>

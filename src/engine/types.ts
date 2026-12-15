@@ -170,6 +170,7 @@ export interface RouteStats {
   cargo?: number // kg per day, both directions
   cargoCap?: number // kg capacity per day, both directions
   cargoRevenue?: number
+  cargoSpecial?: number // kg per day of special cargo (outsize, animals, pharma), both directions
   ratio?: Partial<Cabin> // local passengers who wanted a seat per seat offered, per class (above 1: planes are too full)
 }
 

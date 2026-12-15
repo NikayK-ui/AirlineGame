@@ -26,7 +26,7 @@ import { AirportSearch } from './AirportSearch'
 import { starParts } from '../engine/stars'
 import { Stars } from './Stars'
 import { useUi } from './uiState'
-import { bellyKg, conversionInfo, flightCargoKg, isFreighter, refCargoRate, routeCargoRate } from '../engine/cargo'
+import { bellyKg, conversionInfo, flightCargoKg, isFreighter, refCargoRate, routeCargoRate, specialLevel, typeSpecialLevel } from '../engine/cargo'
 import { rate, tonnes } from './Cargo'
 import { DemandBox } from './Research'
 import { routeBlockHours, showersOnRoute, snowAtAirport } from '../engine/winds'
@@ -298,7 +298,7 @@ function PlaneCard({ p, open, onToggle }: { p: Plane; open: boolean; onToggle: (
             <button disabled={reg === p.reg} onClick={() => act((g) => setReg(g, p.id, reg))}>{t('fleet.saveReg')}</button>
           </div>
           {isFreighter(p) ? (
-            <p className="small">{t('cargo.payload')}: <b>{tonnes(flightCargoKg(p, 1000))}</b></p>
+            <p className="small">{t('cargo.payload')}: <b>{tonnes(flightCargoKg(p, 1000))}</b>{specialLevel(p) > 0 && <> · ⭐ {t(specialLevel(p) === 2 ? 'cargo.special2' : 'cargo.special1')}</>}</p>
           ) : (
             <>
               <PlaneProduct p={p} />
@@ -652,7 +652,7 @@ function RouteCard({ r, open, onToggle }: { r: Route; open: boolean; onToggle: (
               </span>
             )}
             {rivals.length > 0 && <span>{t('route.rivals')}: {rivals.map((x) => `${x.ai.name} ${x.weekly}/${t('fleet.wk')}`).join(', ')} ({t('comp.shareLoss', { pct: pct(1 - competitionFactor(s, r)) })})</span>}
-            {(r.stats.cargoCap ?? 0) > 0 && <span>{t('route.cargo')}: {tonnes(r.stats.cargo ?? 0)} / {tonnes(r.stats.cargoCap ?? 0)} · {money(r.stats.cargoRevenue ?? 0)}</span>}
+            {(r.stats.cargoCap ?? 0) > 0 && <span>{t('route.cargo')}: {tonnes(r.stats.cargo ?? 0)} / {tonnes(r.stats.cargoCap ?? 0)} · {money(r.stats.cargoRevenue ?? 0)}{(r.stats.cargoSpecial ?? 0) > 0 && <> · ⭐ {t('cargo.specialRoute', { kg: tonnes(r.stats.cargoSpecial ?? 0) })}</>}</span>}
           </div>
           {planes.length > 0 && (() => {
             const b = routeBlockHours(aircraft(planes[0].typeId), r, monthOf(s.day))
@@ -872,6 +872,7 @@ function TypeCard({ a, base, onRange }: { a: AircraftType; base: string; onRange
       </div>
       <div className="facts small">
         {a.freighter ? <span>{t('cargo.payload')} {tonnes(a.payload ?? 0)} · {a.volume ?? 0} m³</span> : <span>{a.seats} {t('market.seats')}</span>}
+        {typeSpecialLevel(a) > 0 && <span>⭐ {t(typeSpecialLevel(a) === 2 ? 'cargo.special2' : 'cargo.special1')}</span>}
         <span>{t('market.range')} {a.range.toLocaleString()} km</span>
         <span>{a.speed} km/h</span>
         {!a.freighter && a.hold ? <span>{t('market.belly', { kg: tonnes(bellyKg(a, a.seats, 1000)) })}</span> : null}

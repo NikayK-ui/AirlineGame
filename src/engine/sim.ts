@@ -12,7 +12,7 @@ import { LEASE_YEARS, handOver, stepLeases } from './fleet'
 import { SUB_COST_FACTOR, openSubRouteCheck, routeReputation, subReputationDay, subShareFactor } from './subsidiary'
 import { MRO_CHECK_DAYS, MRO_MAINT, TRAINING_CREW, TRAINING_DELAY, TRAINING_REP, TRAINING_STAFF, facilityDay, kitchenOnRoute, retrofitFuelFactor, stepProjects } from './facilities'
 import { ME, ALLIANCE_MIN_PLANES, FOUND_MIN_PLANES, FOUND_MIN_REP, allianceDailyIncome, allianceFoundCost, foundProblem, homeRival, inviteProblem, membersOf, allianceDailyFee, allianceJoinCost, allianceProblem, codeshareCost, codeshareProblem, competitionFactor, createAI, partnerFeed, partnerIds, stepAI } from './ai'
-import { CARGO_DIVISION_PLANES, cargoDemand, cargoDivisionCost, cargoHandling, cargoShare, conversionInfo, flightCargoKg, isFreighter, refCargoRate, routeCargoRate, sizeOf } from './cargo'
+import { CARGO_DIVISION_PLANES, OUTSIZE_SHARE, SPECIAL_RATE, specialDemand, specialLevel, cargoDemand, cargoDivisionCost, cargoHandling, cargoShare, conversionInfo, flightCargoKg, isFreighter, refCargoRate, routeCargoRate, sizeOf } from './cargo'
 import { runPriceAgent } from './pricing'
 import { backfillHistory, recordDay } from './history'
 import { CONNECT_DEMAND, CONNECT_FARE, CONNECT_MISS, addMissed, connectTimeOf, emptyMissed, missedConnections, missedCost, type MissedResult } from './connections'
@@ -987,12 +987,14 @@ export function simulateDay(s: GameState, world = true) {
     flights: number
     cost: number
     cargoCap: number // kg per direction per day
+    specialCap: number // of which on big freighters that take special cargo
+    outsizeCap: number // of which on the biggest freighters that also take outsize pieces
     cargoWeekly: number
   }
   const zero = (): Cabin => ({ Y: 0, W: 0, J: 0, F: 0 })
   const routeAgg = new Map<string, Agg>()
   for (const r of s.routes) {
-    routeAgg.set(r.id, { seats: zero(), weekly: 0, quality: 0, qn: 0, score: zero(), svcCost: zero(), svcRev: zero(), dutyFree: 0, hours: 0, delayP: 0, cancelled: 0, flights: 0, cost: 0, cargoCap: 0, cargoWeekly: 0 })
+    routeAgg.set(r.id, { seats: zero(), weekly: 0, quality: 0, qn: 0, score: zero(), svcCost: zero(), svcRev: zero(), dutyFree: 0, hours: 0, delayP: 0, cancelled: 0, flights: 0, cost: 0, cargoCap: 0, specialCap: 0, outsizeCap: 0, cargoWeekly: 0 })
   }
 
   let cancelledTotal = 0
@@ -1066,7 +1068,11 @@ export function simulateDay(s: GameState, world = true) {
       }
       const freighter = isFreighter(fly)
       if (!freighter) agg.weekly += a.weekly * opShare
-      agg.cargoCap += (a.weekly / 7) * opShare * flightCargoKg(fly, r.distance)
+      const ckg = (a.weekly / 7) * opShare * flightCargoKg(fly, r.distance)
+      agg.cargoCap += ckg
+      const lvl = specialLevel(fly)
+      if (lvl >= 1) agg.specialCap += ckg
+      if (lvl === 2) agg.outsizeCap += ckg
       agg.cargoWeekly += a.weekly * opShare
       const q = (1 - Math.min(0.35, age * 0.012)) * (0.8 + (0.2 * p.condition) / 100)
       agg.quality += q * flown
@@ -1207,6 +1213,7 @@ export function simulateDay(s: GameState, world = true) {
   const cargoGot = new Map<string, number>() // kg per direction per day
   const cargoLeft = new Map<string, number>()
   const cargoRev = new Map<string, number>()
+  const specialGot = new Map<string, number>()
   for (const r of s.routes) {
     const agg = routeAgg.get(r.id)!
     if (agg.cargoCap <= 0) {
@@ -1217,10 +1224,19 @@ export function simulateDay(s: GameState, world = true) {
     }
     const price = routeCargoRate(s, r)
     const share = cargoShare(s, price, refCargoRate(s, r.distance), agg.cargoWeekly, onTime.get(r.id)!)
-    const got = Math.min(agg.cargoCap, cargoDemand(s, r.from, r.to, r.distance) * share)
-    cargoGot.set(r.id, got)
-    cargoLeft.set(r.id, agg.cargoCap - got)
-    cargoRev.set(r.id, got * 2 * price)
+    // Special cargo first: only big freighters take it, at a much higher rate.
+    // Outsize pieces only fit the biggest freighters; the rest (pharma, animals, dangerous goods) any big freighter.
+    let special = 0
+    if (agg.specialCap > 0) {
+      const dem = specialDemand(s, r.from, r.to, r.distance) * share
+      const outsize = Math.min(agg.outsizeCap, dem * OUTSIZE_SHARE)
+      special = outsize + Math.min(agg.specialCap - outsize, dem * (1 - OUTSIZE_SHARE))
+    }
+    const got = Math.min(agg.cargoCap - special, cargoDemand(s, r.from, r.to, r.distance) * share)
+    cargoGot.set(r.id, got + special)
+    cargoLeft.set(r.id, agg.cargoCap - got - special)
+    cargoRev.set(r.id, (got + special * SPECIAL_RATE) * 2 * price)
+    specialGot.set(r.id, special)
   }
   for (const hub of s.bases.filter((b) => b.hub)) {
     const legs = s.routes.filter((r) => (r.from === hub.iata || r.to === hub.iata) && cargoLeft.get(r.id)! > 0)
@@ -1297,6 +1313,7 @@ export function simulateDay(s: GameState, world = true) {
     L.cargoCosts = (L.cargoCosts ?? 0) + ccost
     r.stats.cargo = ckg
     r.stats.cargoCap = agg.cargoCap * 2
+    if (specialGot.get(r.id)) r.stats.cargoSpecial = specialGot.get(r.id)! * 2
     r.stats.cargoRevenue = crev
     r.stats.revenue += crev
     r.stats.cost += ccost

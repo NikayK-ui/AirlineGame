@@ -55,6 +55,44 @@ export function cargoDemand(s: GameState, from: string, to: string, distance: nu
   return kg
 }
 
+// ---------- special cargo ----------
+// Outsize and heavy pieces (machines, engines, cars), live animals, pharmaceuticals at controlled temperatures,
+// dangerous goods and valuables need a main deck with a big cargo door, special handling and care. Only big freighters
+// carry them, and they pay far more per kg than general freight.
+
+/** Smallest payload (kg) of a freighter that takes special cargo (pharma, animals, dangerous goods): the 767-300F
+ *  class and bigger. Outsize pieces need the biggest freighters (747F, 777F, MD-11F, An-124 and the like). */
+export const SPECIAL_MIN_PAYLOAD = 50_000
+export const OUTSIZE_MIN_PAYLOAD = 90_000
+/** Share of special cargo that is outsize. */
+export const OUTSIZE_SHARE = 0.4
+/** Special cargo per kg pays this many times the general rate. */
+export const SPECIAL_RATE = 2
+
+/** Payload of a freighter (built or converted), 0 for a passenger plane. */
+function freighterPayload(p: Plane): number {
+  const t = aircraft(p.typeId)
+  if (t.freighter) return t.payload ?? 0
+  if (p.freighter && t.convert) return Math.min(t.convert.payload, t.convert.volume * LOADABLE * DENSITY)
+  return 0
+}
+
+/** What special cargo a plane takes: 0 none, 1 special, 2 special and outsize. */
+export function specialLevel(p: Plane): 0 | 1 | 2 {
+  const kg = freighterPayload(p)
+  return kg >= OUTSIZE_MIN_PAYLOAD ? 2 : kg >= SPECIAL_MIN_PAYLOAD ? 1 : 0
+}
+
+export function typeSpecialLevel(t: AircraftType): 0 | 1 | 2 {
+  const kg = t.freighter ? t.payload ?? 0 : 0
+  return kg >= OUTSIZE_MIN_PAYLOAD ? 2 : kg >= SPECIAL_MIN_PAYLOAD ? 1 : 0
+}
+
+/** Daily special cargo in kg per direction: a slice of the freight market, mostly on long routes. */
+export function specialDemand(s: GameState, from: string, to: string, distance: number): number {
+  return cargoDemand(s, from, to, distance) * 0.13 * Math.min(1, distance / 4000)
+}
+
 /** Market rate per kg. */
 export function refCargoRate(s: GameState, distance: number): number {
   return money2020(s, 0.4 + 0.00025 * distance)

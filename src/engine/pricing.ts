@@ -7,10 +7,10 @@ import { CLASSES, type GameState } from './types'
 // closer to full planes and dare bigger steps, so they follow a sudden rush quickly.
 
 export const PRICE_EVERY = [7, 2, 1] // days between rounds
-const TARGET = [0.9, 0.94, 0.97] // load it aims for
-const MAX_STEP = [0.1, 0.2, 0.35] // largest change per round
+const TARGET = [1, 1, 1] // local passengers per seat it aims for: about every seat sold, transfers fill any gaps
+const MAX_STEP = [0.08, 0.12, 0.18] // largest change per round
 const DEAD_ZONE = [0.15, 0.06, 0.02] // level 1 leaves small differences alone
-const HIGH = [1.8, 2.3, 2.8] // highest fare as a multiple of the reference fare
+const HIGH = [1.2, 1.3, 1.4] // highest fare as a multiple of the reference fare
 
 export function runPriceAgent(s: GameState): void {
   const a = s.agents.price
