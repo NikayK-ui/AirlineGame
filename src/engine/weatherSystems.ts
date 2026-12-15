@@ -204,7 +204,7 @@ export function pressureSystemsAt(t: number): PressureSystem[] {
 
 export const isLow = (p: PressureSystem): p is Low => p.kind === 'low' && 'depth' in p
 
-type Add = (c: Omit<RainCell, 'snow'> & { snow?: boolean }) => void
+type Add = (c: RainCell) => void
 
 /** The rain of one low: warm front, cold front, occlusion and the showers behind the cold front, by stage. */
 export function lowCells(p: Low, t: number, doy: number, add: Add) {
@@ -214,9 +214,10 @@ export function lowCells(p: Low, t: number, doy: number, add: Add) {
   if (rain < 0.08) return
   // x = degrees east (scaled for latitude), y = degrees towards the pole
   const k = 1 / Math.max(0.35, Math.cos((p.lat * Math.PI) / 180))
-  const put = (x: number, y: number, size: number, strength: number, seed: number, light = false) => {
+  // cb: a towering shower (cold front, showers behind it); the warm front and the occlusion are layered rain
+  const put = (x: number, y: number, size: number, strength: number, seed: number, light = false, cb = false) => {
     if (hash(id, seed * 3 + 1) < p.gaps) return
-    add({ lon: wrap(p.lon + x * k), lat: p.lat + sgn * y, size, strength: Math.min(1, strength * (light ? 0.6 : 1)), seed: id * 512 + seed })
+    add({ lon: wrap(p.lon + x * k), lat: p.lat + sgn * y, size, strength: Math.min(1, strength * (light ? 0.6 : 1)), seed: id * 512 + seed, cb })
   }
   const occl = Math.max(0, Math.min(1, (age - 0.35) / 0.4)) // 0 = open wave, 1 = fully occluded
   const L = p.front
@@ -251,7 +252,7 @@ export function lowCells(p: Low, t: number, doy: number, add: Add) {
       const q = i / Math.max(1, nc - 1)
       const x = tx - q * lc * 0.55 + Math.sin(Math.PI * q) * p.bow
       const y = ty - q * lc
-      put(x, y, 0.8 + 0.7 * hash(id, 200 + i), rain * (0.55 + 0.45 * hash(id, 220 + i)) * (1 - 0.35 * q), 200 + i)
+      put(x, y, 0.8 + 0.7 * hash(id, 200 + i), rain * (0.55 + 0.45 * hash(id, 220 + i)) * (1 - 0.35 * q), 200 + i, false, true)
     }
   }
   // Behind the cold front: loose showers in the cold air, more in the cold half of the year and over the sea.
@@ -266,7 +267,7 @@ export function lowCells(p: Low, t: number, doy: number, add: Add) {
       const cyc = ((a2 % 1) + 1) % 1
       const x = tx - 3 - L * 0.5 * hash(id, 340 + i) - 4 * hash(id, 360 + i)
       const y = ty - L * 0.7 * hash(id, 380 + i) + 2
-      put(x, y, 0.45 + 0.5 * hash(id, 400 + i), (0.35 + 0.55 * hash(id, 420 + i)) * Math.sin(Math.PI * cyc) * fade, 300 + i)
+      put(x, y, 0.45 + 0.5 * hash(id, 400 + i), (0.35 + 0.55 * hash(id, 420 + i)) * Math.sin(Math.PI * cyc) * fade, 300 + i, false, hash(id, 440 + i) < 0.6)
     }
   }
 }
@@ -336,7 +337,7 @@ export function looseCells(d: number, t: number, add: Add) {
     const drift = Math.abs(a.lat) < 20 ? -3 : 4
     add({
       lon: wrap(a.lon + (hash(d, 24000 + i) - 0.5) * 3 + drift * (t - born)), lat: a.lat + (hash(d, 25000 + i) - 0.5) * 2.5,
-      size: 0.45 + 0.6 * hash(d, 26000 + i), strength: Math.sin(Math.PI * age) * (0.45 + 0.55 * hash(d, 27000 + i)), seed: d * 977 + 30000 + i,
+      size: 0.45 + 0.6 * hash(d, 26000 + i), strength: Math.sin(Math.PI * age) * (0.45 + 0.55 * hash(d, 27000 + i)), seed: d * 977 + 30000 + i, cb: true,
     })
   }
   // Night-time storm complexes.
@@ -351,7 +352,7 @@ export function looseCells(d: number, t: number, add: Add) {
       if (age <= 0 || age >= 1) continue
       const lat = m.lat[0] + (m.lat[1] - m.lat[0]) * hash(d, 28400 + j)
       for (let c = 0; c < 4; c++) {
-        add({ lon: wrap(lon + (c - 1.5) * 0.9 + 5 * (t - born)), lat: lat + (hash(j, c) - 0.5) * 1.5, size: 1 + 0.6 * hash(d, 28500 + j * 4 + c), strength: Math.sin(Math.PI * age) * (0.65 + 0.35 * hash(d, 28600 + j * 4 + c)), seed: d * 977 + 31000 + j * 4 + c })
+        add({ lon: wrap(lon + (c - 1.5) * 0.9 + 5 * (t - born)), lat: lat + (hash(j, c) - 0.5) * 1.5, size: 1 + 0.6 * hash(d, 28500 + j * 4 + c), strength: Math.sin(Math.PI * age) * (0.65 + 0.35 * hash(d, 28600 + j * 4 + c)), seed: d * 977 + 31000 + j * 4 + c, cb: true })
       }
     }
   })
@@ -369,7 +370,7 @@ export function looseCells(d: number, t: number, add: Add) {
     for (let c = 0; c < 8; c++) {
       const ang = c * 0.9
       const r = 0.6 + c * 0.25
-      add({ lon: wrap(lon + r * Math.cos(ang) * k), lat: lat + r * Math.sin(ang), size: 0.5 + 0.3 * hash(pi, c), strength: Math.sin(Math.PI * age) * (0.6 + 0.4 * hash(d, 29500 + c)), seed: d * 977 + 32000 + pi * 10 + c, snow: true })
+      add({ lon: wrap(lon + r * Math.cos(ang) * k), lat: lat + r * Math.sin(ang), size: 0.5 + 0.3 * hash(pi, c), strength: Math.sin(Math.PI * age) * (0.6 + 0.4 * hash(d, 29500 + c)), seed: d * 977 + 32000 + pi * 10 + c, snow: true, cb: true })
     }
   })
   // Lake-effect snow: narrow bands that hold for most of a day after cold air comes in.

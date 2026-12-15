@@ -19,11 +19,13 @@ import { CONNECT_DEMAND, CONNECT_FARE, CONNECT_MISS, addMissed, connectTimeOf, e
 import { LIVERY_NEW_EFFECT, liveryCost, liveryChangeBoosts, liveryNewFactor, runMarketingAgent, campaignBoost, campaignProblem, loungeBuildCost, loungeDailyCost, loungeLevel, loyaltyDay, loyaltyLaunchCost, loyaltyShareFactor, loyaltyStrength, newCampaign, reputationBoost } from './marketing'
 import { weeklyStars } from './stars'
 import { WEATHER_IMPACT, monthOf, moveStorms, rollWeather, weatherOf } from './weather'
-import { routeBlockHours, showersOnRoute } from './winds'
+import { rainAtAirport, routeBlockHours, showersOnRoute } from './winds'
 import { SNOW_CANCEL, SNOW_DELAY, WINTER_DAYS, WINTER_LEFT, snowTrouble, winterCost, winterDay } from './winter'
 
-/** Extra hours per flight to steer around the showers of the tropical rain belt. */
+/** Extra hours per flight to steer around thunderstorms (cumulonimbus) on the route. */
 export const ITCZ_DETOUR_H = 0.25
+/** Extra delay chance from rain at the departure or arrival airport (slower approaches and landings). */
+export const APPROACH_RAIN_DELAY = 0.1
 import { baseProblem, historicActive, noDutyFree, routeRightsProblem, runHistoric, skipPastHistoric } from './rules'
 import {
   CLASSES, type ActiveEvent, type AircraftType, type Airport, type Base, type Cabin, type Config, type EventKind, type GameState,
@@ -1042,10 +1044,11 @@ export function simulateDay(s: GameState, world = true) {
       cancelledTotal += flightsToday * (1 - opShare)
       const flown = flightsToday * opShare
       agg.flights += flown
-      // Today's winds make one direction faster than the other; shower cells on the route (the ones drawn on the map)
-      // add a little detour and more delays. Showers come and go, so a route has them on some days only.
+      // Today's winds make one direction faster than the other; thunderstorms on the route (drawn on the map) add a
+      // little detour and more delays. Ordinary rain is flown through and only slows the approach at a wet airport.
       const bhDir = routeBlockHours(ft, r, monthOf(s.day))
       const rain = showersOnRoute(s, r)
+      const wetField = Math.max(rainAtAirport(s, r.from), rainAtAirport(s, r.to))
       const bh = (bhDir.out + bhDir.back) / 2 + (rain > 0 ? ITCZ_DETOUR_H * Math.min(1, rain * 1.5) : 0)
       const kitchen = kitchenOnRoute(s, r.from, r.to)
       agg.hours = bh
@@ -1068,7 +1071,7 @@ export function simulateDay(s: GameState, world = true) {
       const q = (1 - Math.min(0.35, age * 0.012)) * (0.8 + (0.2 * p.condition) / 100)
       agg.quality += q * flown
       agg.qn += flown
-      const dp = Math.min(0.95, delayChance(s, fly) + (storm ? WEATHER_IMPACT[weatherOf(storm)].delay * iceGuard(weatherOf(storm)) : 0) + (rain > 0 ? 0.03 + 0.1 * rain : 0) + SNOW_DELAY * Math.min(1, snow))
+      const dp = Math.min(0.95, delayChance(s, fly) + (storm ? WEATHER_IMPACT[weatherOf(storm)].delay * iceGuard(weatherOf(storm)) : 0) + (rain > 0 ? 0.03 + 0.1 * rain : 0) + APPROACH_RAIN_DELAY * Math.min(1, wetField) + SNOW_DELAY * Math.min(1, snow))
       agg.delayP += dp * flown
       delayedTotal += dp * flown
 

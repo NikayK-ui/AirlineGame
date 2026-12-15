@@ -16,7 +16,7 @@ import type { AircraftType, GameState, Livery } from '../engine/types'
 import type { RangeCircle } from './uiState'
 import { ICON_KINDS, iconKind, planeIcon } from './planeIcons'
 import { SUB_DEFAULT_COLOR } from '../engine/subsidiary'
-import { WEATHER_COLOR, lightSources, lightsGeo, nightGeo, sunAltitude, sunPos, weatherIcon } from './mapArt'
+import { WEATHER_COLOR, lightSources, lightsGeo, nightGeo, sunAltitude, sunPos, weatherIcon, boltIcon } from './mapArt'
 import { AIRPORT_PAX } from '../engine/airportTraffic'
 import { itczLat, pressureSystemsAt, rainCellsAt, rainPoints } from '../engine/winds'
 import { WindOverlay } from './windLayer'
@@ -204,6 +204,9 @@ function ring(lat: number, lon: number, km: number): [number, number][] {
 const EVENT_COLOR: Record<string, string> = { storm: '#5f3dc4', boom: '#2f9e44', recession: '#e8590c', closure: '#c92a2a', fuelCrisis: '#e67700', strike: '#c2255c' }
 
 /** Shower cells right now (they grow, fade and drift), as heat map points, plus a label on the rain belt. */
+/** Each thunderstorm flashes in one of these steps of the flash timer. */
+const FLASH_PHASES = 9
+
 function climateGeo(s: GameState, on: boolean, t: (k: string) => string, wind = false) {
   const features: GeoJSON.Feature[] = []
   const now = s.day + dayFraction(s, Date.now())
@@ -215,7 +218,14 @@ function climateGeo(s: GameState, on: boolean, t: (k: string) => string, wind = 
     }
   }
   if (on) {
-    for (const p of rainPoints(rainCellsAt(now))) features.push({ type: 'Feature', geometry: { type: 'Point', coordinates: [p.lon, p.lat] }, properties: { kind: p.snow ? 'snow' : 'rain', w: p.w } })
+    const cells = rainCellsAt(now)
+    for (const p of rainPoints(cells)) features.push({ type: 'Feature', geometry: { type: 'Point', coordinates: [p.lon, p.lat] }, properties: { kind: p.snow ? 'snow' : p.cb ? 'storm' : 'rain', w: p.w } })
+    // Lightning in the strong thunderstorms: each flashes now and then, at its own moment (see the flash timer).
+    for (const c of cells) {
+      if (!c.cb || c.snow || c.strength < 0.45) continue
+      const ph = c.seed % FLASH_PHASES
+      features.push({ type: 'Feature', geometry: { type: 'Point', coordinates: [c.lon + ((c.seed % 7) - 3) * 0.08 * c.size, c.lat + ((c.seed % 5) - 2) * 0.1 * c.size] }, properties: { kind: 'flash', ph } })
+    }
     features.push({ type: 'Feature', geometry: { type: 'Point', coordinates: [-30, itczLat(s.day % 365) - 7] }, properties: { kind: 'label', text: t('map.itcz') } })
   }
   return { type: 'FeatureCollection' as const, features }
@@ -394,9 +404,21 @@ export function MapView({ s, tick, range, selectedRoute, onAirport, onRoute, onE
       m.addSource('night', { type: 'geojson', data: nightNow(s, showNight) })
       m.addSource('lights', { type: 'geojson', data: lightsNow(s, showNight) })
       m.addSource('climate', { type: 'geojson', data: climateGeo(s, showRain, t, showWind) })
-      // Showers look like a satellite picture: blue at the edges, through green and yellow to red in the heart.
+      // Ordinary (layered) rain: soft purple, blue and green, never a red heart. Planes fly straight through it.
       m.addLayer({
         id: 'rain', type: 'heatmap', source: 'climate', filter: ['==', ['get', 'kind'], 'rain'],
+        paint: {
+          'heatmap-weight': ['get', 'w'],
+          'heatmap-intensity': ['interpolate', ['linear'], ['zoom'], 1, 0.9, 5, 1.6],
+          'heatmap-radius': ['interpolate', ['exponential', 2], ['zoom'], 1, 7, 3, 18, 6, 100],
+          'heatmap-opacity': 0.7,
+          'heatmap-color': ['interpolate', ['linear'], ['heatmap-density'], 0, 'rgba(0,0,0,0)', 0.08, 'rgba(95,61,196,0.3)', 0.25, 'rgba(28,126,214,0.75)', 0.55, '#51cf66', 1, '#2f9e44'],
+        },
+      })
+      // Thunderstorms (cumulonimbus) look like a satellite picture: blue at the edges, through green and yellow to red
+      // in the heart. Planes fly round these.
+      m.addLayer({
+        id: 'storm', type: 'heatmap', source: 'climate', filter: ['==', ['get', 'kind'], 'storm'],
         paint: {
           'heatmap-weight': ['get', 'w'],
           'heatmap-intensity': ['interpolate', ['linear'], ['zoom'], 1, 0.9, 5, 1.6],
@@ -415,6 +437,11 @@ export function MapView({ s, tick, range, selectedRoute, onAirport, onRoute, onE
           'heatmap-opacity': 0.9,
           'heatmap-color': ['interpolate', ['linear'], ['heatmap-density'], 0, 'rgba(0,0,0,0)', 0.08, 'rgba(116,192,252,0.35)', 0.25, '#74c0fc', 0.5, '#a5d8ff', 0.75, '#e7f5ff', 1, '#ffffff'],
         },
+      })
+      m.addImage('bolt', boltIcon(), { pixelRatio: 2 })
+      m.addLayer({
+        id: 'lightning', type: 'symbol', source: 'climate', filter: ['all', ['==', ['get', 'kind'], 'flash'], ['==', ['get', 'ph'], 0]],
+        layout: { 'icon-image': 'bolt', 'icon-size': ['interpolate', ['linear'], ['zoom'], 1, 0.8, 5, 1.3], 'icon-allow-overlap': true, 'icon-ignore-placement': true },
       })
       for (const w of Object.keys(WEATHER_COLOR) as WeatherKind[]) m.addImage('wx-' + w, weatherIcon(w), { pixelRatio: 2 })
       m.addLayer({ id: 'night', type: 'fill', source: 'night', paint: { 'fill-color': '#0b1d3a', 'fill-opacity': 0.0175, 'fill-antialias': false } })
@@ -560,6 +587,21 @@ export function MapView({ s, tick, range, selectedRoute, onAirport, onRoute, onE
     if ((showRain || showWind) && tick % 3 === 0) (m.getSource('climate') as GeoJSONSource).setData(climateGeo(s, showRain, t, showWind))
     if (showEvents && s.events.some((e) => e.weather === 'hurricane' || e.weather === 'typhoon' || e.weather === 'cyclone')) (m.getSource('events') as GeoJSONSource).setData(evText(eventsGeo(s, showEvents)))
   }, [s, tick, showNight, showRain, showWind])
+
+  // Lightning: every few hundred milliseconds another group of thunderstorms flashes. Only the filter of one small
+  // layer changes, so this costs next to nothing.
+  useEffect(() => {
+    if (!showRain) return
+    let step = 0
+    const id = window.setInterval(() => {
+      const m = map.current
+      if (!m || !ready.current || !m.getLayer('lightning')) return
+      step = (step + 1) % (FLASH_PHASES * 2)
+      // every other step is dark, so a flash is short
+      m.setFilter('lightning', ['all', ['==', ['get', 'kind'], 'flash'], ['==', ['get', 'ph'], step % 2 ? -1 : step / 2]])
+    }, 220)
+    return () => window.clearInterval(id)
+  }, [showRain])
 
   useEffect(() => {
     localStorage.setItem('airline-game-rain', showRain ? '1' : '0')

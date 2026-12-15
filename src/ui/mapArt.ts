@@ -231,3 +231,20 @@ export function lightsGeo(sources: LightSource[], frac: number, dayOfYear: numbe
   }
   return { type: 'FeatureCollection' as const, features }
 }
+
+/** A small lightning bolt for thunderstorms on the map: white-yellow with a soft glow. */
+export function boltIcon(): ImageData {
+  const size = 48
+  const c = document.createElement('canvas')
+  c.width = c.height = size
+  const g = c.getContext('2d')!
+  g.shadowColor = 'rgba(255,255,255,0.9)'
+  g.shadowBlur = 8
+  g.fillStyle = '#ffffff'
+  g.strokeStyle = '#1b1f3b'
+  g.lineWidth = 3
+  g.beginPath()
+  g.moveTo(27, 4); g.lineTo(13, 26); g.lineTo(23, 26); g.lineTo(18, 44); g.lineTo(35, 19); g.lineTo(25, 19); g.lineTo(31, 4)
+  g.closePath(); g.fill(); g.stroke()
+  return g.getImageData(0, 0, size, size)
+}

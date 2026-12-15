@@ -27,7 +27,7 @@ function bendForWind(pts: Pt[], month: number, km: number): Pt[] {
   return pts.map(([x, y], i) => [x, y + A * Math.sin((Math.PI * i) / n)])
 }
 
-/** Pilots steer round the heavy cores of the showers and fly through the gaps and the lighter rain. A detour is never
+/** Pilots steer round the heavy cores of thunderstorms (cumulonimbus) and fly straight through ordinary rain and snow. A detour is never
  *  more than a small sideways step (about 4.5% of the route, at most ~450 km): if a front is too long, the plane flies
  *  through it. */
 const CORE_STRENGTH = 0.45
@@ -36,7 +36,7 @@ function avoidShowers(pts: Pt[], cells: RainCell[], km: number): Pt[] {
   const out = pts.map((p) => [p[0], p[1]] as Pt)
   const maxOff = Math.min(4, Math.max(0.6, (km * 0.045) / 111)) // degrees sideways
   for (const c of cells) {
-    if (c.strength < CORE_STRENGTH) continue
+    if (!c.cb || c.strength < CORE_STRENGTH) continue
     const R = c.size * 0.9 + 0.3 // the heart of the cell and a little margin, not the whole cloud
     const k = Math.cos((c.lat * Math.PI) / 180)
     // Find the closest point of the track to the cell; skip cells the track does not touch.
