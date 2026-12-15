@@ -18,7 +18,7 @@ import { ICON_KINDS, iconKind, planeIcon } from './planeIcons'
 import { SUB_DEFAULT_COLOR } from '../engine/subsidiary'
 import { WEATHER_COLOR, lightSources, lightsGeo, nightGeo, sunAltitude, sunPos, weatherIcon, boltIcon } from './mapArt'
 import { AIRPORT_PAX } from '../engine/airportTraffic'
-import { itczLat, pressureSystemsAt, rainCellsAt, rainPoints } from '../engine/winds'
+import { itczLat, pressureSystemsAt, rainCellsAt, rainPoints, snowAtAirport } from '../engine/winds'
 import { WindOverlay } from './windLayer'
 import { alongTrack, flightTrack } from './tracks'
 import { liveryOf, logoImage } from './Livery'
@@ -97,7 +97,11 @@ function airportsGeo(s: GameState) {
     features: AIRPORTS.map((a) => ({
       type: 'Feature' as const,
       geometry: { type: 'Point' as const, coordinates: [a.lon, a.lat] },
-      properties: { iata: a.iata, size: a.size, kind: bases.has(a.iata) ? 2 : served.has(a.iata) ? 1 : 0, no: forbidden.has(a.iata) ? 1 : 0 },
+      properties: {
+        iata: a.iata, size: a.size, kind: bases.has(a.iata) ? 2 : served.has(a.iata) ? 1 : 0, no: forbidden.has(a.iata) ? 1 : 0,
+        // snow today at one of your airports: a snowflake marks it
+        snow: served.has(a.iata) && snowAtAirport(s, a.iata) > 0.08 ? 1 : 0,
+      },
     })),
   }
 }
@@ -495,6 +499,11 @@ export function MapView({ s, tick, range, selectedRoute, onAirport, onRoute, onE
         filter: ['any', ['==', ['get', 'size'], 'L'], ['>', ['get', 'kind'], 0]],
         layout: { 'text-field': ['get', 'iata'], 'text-size': 11, 'text-offset': [0, 1.1], 'text-font': ['Noto Sans Regular'] },
         paint: { 'text-color': '#343a40', 'text-halo-color': '#fff', 'text-halo-width': 1.2 },
+      })
+      // A snowflake beside your airports where snow falls today (it delays and cancels flights there).
+      m.addLayer({
+        id: 'airport-snow', type: 'symbol', source: 'airports', filter: ['==', ['get', 'snow'], 1],
+        layout: { 'icon-image': 'wx-snow', 'icon-size': ['interpolate', ['linear'], ['zoom'], 2, 0.4, 6, 0.65], 'icon-offset': [22, -22], 'icon-allow-overlap': true, 'icon-ignore-placement': true },
       })
       // Your logo floats above each of your bases.
       m.addLayer({

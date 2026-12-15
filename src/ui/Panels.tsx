@@ -654,6 +654,11 @@ function RouteCard({ r, open, onToggle }: { r: Route; open: boolean; onToggle: (
             {rivals.length > 0 && <span>{t('route.rivals')}: {rivals.map((x) => `${x.ai.name} ${x.weekly}/${t('fleet.wk')}`).join(', ')} ({t('comp.shareLoss', { pct: pct(1 - competitionFactor(s, r)) })})</span>}
             {(r.stats.cargoCap ?? 0) > 0 && <span>{t('route.cargo')}: {tonnes(r.stats.cargo ?? 0)} / {tonnes(r.stats.cargoCap ?? 0)} · {money(r.stats.cargoRevenue ?? 0)}{(r.stats.cargoSpecial ?? 0) > 0 && <> · ⭐ {t('cargo.specialRoute', { kg: tonnes(r.stats.cargoSpecial ?? 0) })}</>}</span>}
           </div>
+          {r.stats.snow && (
+            <p className="small snow-line">
+              ❄ {t(r.stats.snow.cancelled >= 0.5 ? 'route.snowCancel' : 'route.snowDelay', { city: airport(r.stats.snow.at).city, pct: Math.round(r.stats.snow.level * 100), n: Math.round(r.stats.snow.cancelled) })}
+            </p>
+          )}
           {planes.length > 0 && (() => {
             const b = routeBlockHours(aircraft(planes[0].typeId), r, monthOf(s.day))
             return (

@@ -170,6 +170,7 @@ export interface RouteStats {
   cargo?: number // kg per day, both directions
   cargoCap?: number // kg capacity per day, both directions
   cargoRevenue?: number
+  snow?: { at: string; level: number; cancelled: number } // snow at the snowiest end today: trouble 0..1, flights cancelled
   cargoSpecial?: number // kg per day of special cargo (outsize, animals, pharma), both directions
   ratio?: Partial<Cabin> // local passengers who wanted a seat per seat offered, per class (above 1: planes are too full)
 }

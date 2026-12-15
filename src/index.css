@@ -75,6 +75,8 @@ label.inline { flex-direction: row; align-items: center; gap: 8px; margin: 4px 0
 .muted { color: var(--muted); }
 .small { font-size: 12px; }
 .good { color: var(--good); }
+.snow-line { color: #1971c2; }
+:root[data-theme="dark"] .snow-line { color: #74c0fc; }
 .bad { color: var(--bad); }
 .row { display: flex; align-items: center; gap: 8px; }
 .row.wrap { flex-wrap: wrap; }

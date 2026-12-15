@@ -989,12 +989,15 @@ export function simulateDay(s: GameState, world = true) {
     cargoCap: number // kg per direction per day
     specialCap: number // of which on big freighters that take special cargo
     outsizeCap: number // of which on the biggest freighters that also take outsize pieces
+    snowCancelled: number // flights per day cancelled because of snow
+    snowAt: string // the snowiest end of the route today
+    snow: number // snow trouble at that end (0..1)
     cargoWeekly: number
   }
   const zero = (): Cabin => ({ Y: 0, W: 0, J: 0, F: 0 })
   const routeAgg = new Map<string, Agg>()
   for (const r of s.routes) {
-    routeAgg.set(r.id, { seats: zero(), weekly: 0, quality: 0, qn: 0, score: zero(), svcCost: zero(), svcRev: zero(), dutyFree: 0, hours: 0, delayP: 0, cancelled: 0, flights: 0, cost: 0, cargoCap: 0, specialCap: 0, outsizeCap: 0, cargoWeekly: 0 })
+    routeAgg.set(r.id, { seats: zero(), weekly: 0, quality: 0, qn: 0, score: zero(), svcCost: zero(), svcRev: zero(), dutyFree: 0, hours: 0, delayP: 0, cancelled: 0, flights: 0, cost: 0, cargoCap: 0, specialCap: 0, outsizeCap: 0, cargoWeekly: 0, snowCancelled: 0, snowAt: '', snow: 0 })
   }
 
   let cancelledTotal = 0
@@ -1038,8 +1041,18 @@ export function simulateDay(s: GameState, world = true) {
       const iceGuard = (k: string) => (k === 'ice' || k === 'snow') && (baseOf(s, r.from)?.winter || baseOf(s, r.to)?.winter) ? WINTER_LEFT : 1
       if (storm) opShare -= WEATHER_IMPACT[weatherOf(storm)].cancel * iceGuard(weatherOf(storm))
       // Snow on the airports at either end.
-      const snow = Math.max(snowTrouble(s, r.from), snowTrouble(s, r.to))
-      if (snow > 0) opShare -= SNOW_CANCEL * Math.min(1, snow)
+      const snowFrom = snowTrouble(s, r.from)
+      const snowTo = snowTrouble(s, r.to)
+      const snow = Math.max(snowFrom, snowTo)
+      if (snow > 0) {
+        const before = Math.max(0, opShare)
+        opShare -= SNOW_CANCEL * Math.min(1, snow)
+        agg.snowCancelled += flightsToday * (before - Math.max(0, opShare))
+        if (snow > agg.snow) {
+          agg.snow = snow
+          agg.snowAt = snowFrom >= snowTo ? r.from : r.to
+        }
+      }
       if (s.events.some((e) => e.kind === 'closure' && e.region && (inRegion(airport(r.from), e.region) || inRegion(airport(r.to), e.region)))) opShare = 0
       opShare = Math.max(0, opShare)
       agg.cancelled += flightsToday * (1 - opShare)
@@ -1270,6 +1283,7 @@ export function simulateDay(s: GameState, world = true) {
   }
 
   // 3. Totals per route: tickets, on-board sales and service, fees.
+  const snowByAirport = new Map<string, number>() // flights cancelled by snow today, by airport
   for (const r of s.routes) {
     const agg = routeAgg.get(r.id)!
     const got = carried.get(r.id)!
@@ -1305,7 +1319,9 @@ export function simulateDay(s: GameState, world = true) {
       pax, seats, revenue: tickets + svcRev + shop, cost: agg.cost + paxFees + compensation + connCost + svcCost,
       onTime: onTime.get(r.id)!, cancelled: agg.cancelled, service: seatsAll ? (agg.score.Y + agg.score.W + agg.score.J + agg.score.F) / seatsAll : 0,
       transfer: transfer.get(r.id) ?? 0, missed: miss, ratio: wanted.get(r.id), ...(how ? { missedHow: how } : {}),
+      ...(agg.snow > 0.02 ? { snow: { at: agg.snowAt, level: agg.snow, cancelled: agg.snowCancelled } } : {}),
     }
+    if (agg.snowCancelled > 0) snowByAirport.set(agg.snowAt, (snowByAirport.get(agg.snowAt) ?? 0) + agg.snowCancelled)
     const ckg = cargoGot.get(r.id)! * 2
     const crev = cargoRev.get(r.id)!
     const ccost = ckg * cargoHandling(s)
@@ -1325,6 +1341,12 @@ export function simulateDay(s: GameState, world = true) {
   // Organisation: office, sales, IT and ground staff. A bigger airline needs more people per aircraft.
   L.overhead = staffCount(s) * money2020(s, STAFF_COST_PER_DAY) * (s.training ? TRAINING_STAFF : 1) + extraBases * money2020(s, 3000) + s.bases.filter((b) => b.hub).length * money2020(s, 20000)
   L.interest = (s.loan * 0.15) / DAYS_PER_YEAR
+  // One news line a day when snow grounded some of your flights, with the worst airports.
+  const snowTotal = [...snowByAirport.values()].reduce((v, n) => v + n, 0)
+  if (snowTotal >= 1) {
+    const list = [...snowByAirport.entries()].filter(([, n]) => n >= 0.5).sort((a, b) => b[1] - a[1]).slice(0, 4).map(([iata, n]) => `${iata} ${Math.round(n)}`).join(', ')
+    news(s, 'news.snow', { n: Math.round(snowTotal), list })
+  }
   L.agents = agentSalaryPerDay(s)
   const loyaltyToday = loyaltyDay(s, L.pax, L.revenue)
   L.loyalty = loyaltyToday.cost
