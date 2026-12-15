@@ -10,5 +10,5 @@
     ]
   },
   "migrations": [{ "tag": "v1", "new_sqlite_classes": ["Accounts", "WorldRoom"] }],
-  "vars": { "ALLOWED_ORIGINS": "https://nikayk-ui.github.io,http://localhost:5173,http://localhost:4173" }
+  "vars": { "ALLOWED_ORIGINS": "https://nikayk-ui.github.io,http://localhost:5173,http://localhost:4173", "ADMIN_NAMES": "NikayK" }
 }

@@ -63,15 +63,15 @@ export function Admin({ onBack }: { onBack: () => void }) {
                 </tr>
               </thead>
               <tbody>
-                {data.users.map((u, i) => (
+                {data.users.map((u) => (
                   <tr key={u.uid} className={u.banned ? 'banned' : ''}>
                     <td>
-                      <b>{u.name}</b> {i === 0 && <span className="pill">{t('admin.owner')}</span>} {u.banned && <span className="pill bad">{t('admin.banned')}</span>}
+                      <b>{u.name}</b> {u.banned && <span className="pill bad">{t('admin.banned')}</span>}
                     </td>
                     <td className="muted">{new Date(u.created).toLocaleDateString(lang === 'nl' ? 'nl-NL' : 'en-GB')}</td>
                     <td className="muted">{u.worlds || '–'}</td>
                     <td>
-                      {i > 0 &&
+                      {
                         (u.banned ? (
                           <button disabled={busy} onClick={() => run(() => adminBan(u.uid, false), t('admin.unbanned', { u: u.name }))}>{t('admin.unban')}</button>
                         ) : (

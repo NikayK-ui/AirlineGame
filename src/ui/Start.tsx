@@ -97,6 +97,9 @@ export function Start() {
                 </div>
               ))}
               <button onClick={openLobby}>{t('start.joinOrCreate')}</button>
+              {user.siteAdmin && (
+                <button onClick={() => { sessionStorage.setItem('airline-game-open-admin', '1'); openLobby() }}>🛠 {t('admin.open')}</button>
+              )}
             </>
           ) : (
             <>

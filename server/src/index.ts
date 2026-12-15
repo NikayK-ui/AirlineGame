@@ -11,6 +11,7 @@ interface Env {
   ACCOUNTS: DurableObjectNamespace<Accounts>
   WORLDS: DurableObjectNamespace<WorldRoom>
   ALLOWED_ORIGINS: string
+  ADMIN_NAMES?: string // extra site admins by account name, comma separated
 }
 
 // ---------- helpers ----------
@@ -87,10 +88,16 @@ export class Accounts extends DurableObject<Env> {
     this.sql.exec(`CREATE TABLE IF NOT EXISTS bans (uid TEXT PRIMARY KEY, at INTEGER)`)
   }
 
-  /** The site owner is the very first account. Only they see the admin portal. */
+  /** Site admins see the admin portal: the accounts in ADMIN_NAMES (wrangler.jsonc), or else the very first account. */
   isSiteAdmin(uid: string): boolean {
-    const r = this.sql.exec(`SELECT uid FROM users ORDER BY created ASC LIMIT 1`).toArray()[0] as { uid: string } | undefined
-    return !!r && r.uid === uid
+    // With ADMIN_NAMES set only those accounts are admins; without it the very first account is.
+    const names = (this.env.ADMIN_NAMES ?? '').split(',').map((x) => x.trim().toLowerCase()).filter(Boolean)
+    if (!names.length) {
+      const r = this.sql.exec(`SELECT uid FROM users ORDER BY created ASC LIMIT 1`).toArray()[0] as { uid: string } | undefined
+      return !!r && r.uid === uid
+    }
+    const u = this.sql.exec(`SELECT name FROM users WHERE uid = ?`, uid).toArray()[0] as { name: string } | undefined
+    return !!u && names.includes(u.name.toLowerCase())
   }
 
   private isBanned(uid: string): boolean {
@@ -113,7 +120,7 @@ export class Accounts extends DurableObject<Env> {
 
   /** A banned account cannot log in, and its open sessions end at once. */
   setBan(uid: string, on: boolean) {
-    if (this.isSiteAdmin(uid)) throw new ApiError('admin.notSelf')
+    if (this.isSiteAdmin(uid)) throw new ApiError('admin.notSelf') // admins cannot ban each other or themselves
     if (on) {
       this.sql.exec(`INSERT OR IGNORE INTO bans VALUES (?, ?)`, uid, Date.now())
       this.sql.exec(`DELETE FROM sessions WHERE uid = ?`, uid)

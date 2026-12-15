@@ -12,7 +12,11 @@ export function Online({ onBack }: { onBack: () => void }) {
   const { t, enterWorld, showToast } = useGame()
   const [user, setUser] = useState<Me | null>(null)
   const [loading, setLoading] = useState(!!getToken())
-  const [view, setView] = useState<'lobby' | 'create' | 'admin'>('lobby')
+  const [view, setView] = useState<'lobby' | 'create' | 'admin'>(() => {
+    const admin = sessionStorage.getItem('airline-game-open-admin') === '1'
+    sessionStorage.removeItem('airline-game-open-admin')
+    return admin ? 'admin' : 'lobby'
+  })
   const [busy, setBusy] = useState(false)
   const fail = useCallback((e: unknown) => showToast(t(e instanceof ApiFail ? e.key : 'mp.serverError')), [showToast, t])
 
