@@ -9,6 +9,7 @@ import { distanceKm } from './geo'
 import { AGENTS, agentSalaryPerDay, contractProblem, effectiveFuelPrice, runFuelAgent, settleContracts, signContract, stepFuelMarket } from './fuel'
 import { newStudy, stepResearch, studyProblem } from './research'
 import { LEASE_YEARS, handOver, stepLeases } from './fleet'
+import { SUB_COST_FACTOR, openSubRouteCheck, routeReputation, subReputationDay, subShareFactor } from './subsidiary'
 import { MRO_CHECK_DAYS, MRO_MAINT, TRAINING_CREW, TRAINING_DELAY, TRAINING_REP, TRAINING_STAFF, facilityDay, kitchenOnRoute, retrofitFuelFactor, stepProjects } from './facilities'
 import { ME, ALLIANCE_MIN_PLANES, FOUND_MIN_PLANES, FOUND_MIN_REP, allianceDailyIncome, allianceFoundCost, foundProblem, homeRival, inviteProblem, membersOf, allianceDailyFee, allianceJoinCost, allianceProblem, codeshareCost, codeshareProblem, competitionFactor, createAI, partnerFeed, partnerIds, stepAI } from './ai'
 import { CARGO_DIVISION_PLANES, cargoDemand, cargoDivisionCost, cargoHandling, cargoShare, conversionInfo, flightCargoKg, isFreighter, refCargoRate, routeCargoRate, sizeOf } from './cargo'
@@ -574,8 +575,9 @@ function runMaintAgent(s: GameState) {
 
 // ---------- routes ----------
 
-export function openRoute(s: GameState, from: string, to: string): Route {
+export function openRoute(s: GameState, from: string, to: string, sub = false): Route {
   if (from === to) throw new GameError('err.sameAirport')
+  if (sub) openSubRouteCheck(s)
   if (!baseOf(s, from)) throw new GameError('err.needBase')
   const rights = routeRightsProblem(s, from, to)
   if (rights) throw new GameError(rights.key, rights.params)
@@ -587,6 +589,7 @@ export function openRoute(s: GameState, from: string, to: string): Route {
     id: nid(s, 'r'), from, to, distance, prices: defaultPrices(s, distance, from, to), openedDay: s.day,
     stats: { pax: 0, seats: 0, revenue: 0, cost: 0, onTime: 1, cancelled: 0 },
   }
+  if (sub) r.sub = true
   s.routes.push(r)
   return r
 }
@@ -660,6 +663,7 @@ export function pickReserve(s: GameState, p: Plane, free: Plane[]): Plane | null
 /** Why a plane cannot fly a route, or null if it can. */
 export function routeProblem(s: GameState, p: Plane, r: Route): string | null {
   const t = aircraft(p.typeId)
+  if (!!p.sub !== !!r.sub) return p.sub ? 'sub.planeIsSub' : 'sub.routeIsSub'
   if (t.range < r.distance) return 'err.range'
   if (t.runway > effectiveRunway(s, airport(r.from)) || t.runway > effectiveRunway(s, airport(r.to))) return 'err.runway'
   return null
@@ -1060,12 +1064,13 @@ export function simulateDay(s: GameState, world = true) {
 
       const hours = flown * bh
       const fuel = ft.fuel * hours * (1 + age * 0.005) * fuelPrice * retrofitFuelFactor(fly)
-      const maint = maintPerHour(ft, yearFrac(s)) * (1 + age / 10) * hours * discount
+      const maint = maintPerHour(ft, yearFrac(s)) * (1 + age / 10) * hours * discount * (r.sub ? SUB_COST_FACTOR : 1)
       const size = sizeOf(ft)
-      const crew = hours * money2020(s, 350 + size * (freighter ? 0.5 : 2.5)) * (s.training ? TRAINING_CREW : 1)
+      const cheap = r.sub ? SUB_COST_FACTOR : 1 // the subsidiary flies on cheaper contracts
+      const crew = hours * money2020(s, 350 + size * (freighter ? 0.5 : 2.5)) * (s.training ? TRAINING_CREW : 1) * cheap
       const landing = (big: boolean) => money2020(s, (150 + 2 * size) * (big ? 1.5 : 1))
-      const fees = (flown / 2) * (landing(airport(r.from).size === 'L') + landing(airport(r.to).size === 'L'))
-      const gates = (flown / 2) * (gateFee(s, airport(r.from), size) * gateFactor(s, r.from) + gateFee(s, airport(r.to), size) * gateFactor(s, r.to))
+      const fees = (flown / 2) * (landing(airport(r.from).size === 'L') + landing(airport(r.to).size === 'L')) * cheap
+      const gates = (flown / 2) * (gateFee(s, airport(r.from), size) * gateFactor(s, r.from) + gateFee(s, airport(r.to), size) * gateFactor(s, r.to)) * cheap
       L.fuel += fuel
       L.maintenance += maint
       L.crew += crew
@@ -1102,7 +1107,7 @@ export function simulateDay(s: GameState, world = true) {
       const perDir = agg.seats[c]
       if (perDir <= 0) continue
       const demand = marketDemand(s, r.from, r.to, r.distance, c) * feed
-      const share = marketShare(s, r.prices[c], refFare(s, r.distance, c, r.from, r.to), c, q, agg.weekly, avgScore(agg, c)) * loyaltyShareFactor(s, r, c, loyal) * comp
+      const share = marketShare(s, r.prices[c], refFare(s, r.distance, c, r.from, r.to), c, q, agg.weekly, avgScore(agg, c), routeReputation(s, r)) * loyaltyShareFactor(s, r, c, loyal) * comp * subShareFactor(s, r, c)
       got[c] = Math.min(perDir, demand * share * boost.factor * fresh)
       if (!wanted.has(r.id)) wanted.set(r.id, {})
       wanted.get(r.id)![c] = (demand * share * boost.factor) / perDir
@@ -1319,6 +1324,7 @@ export function simulateDay(s: GameState, world = true) {
     const missRate = L.pax ? missedTotal / L.pax : 0
     const target = Math.max(0, Math.min(100, 25 + 65 * onTimeAll - 200 * cancelRate + 15 * service - 100 * missRate + reputationBoost(s) + (s.playerAlliance ? 4 : 0) + (s.training ? TRAINING_REP : 0)))
     s.reputation += (target - s.reputation) * 0.03
+    subReputationDay(s, reputationBoost(s) + (s.playerAlliance ? 4 : 0) + (s.training ? TRAINING_REP : 0))
   }
   if (s.day % 7 === 0) weeklyStars(s, () => rng(s), (key, params) => news(s, key, params))
 

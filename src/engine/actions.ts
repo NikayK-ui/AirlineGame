@@ -2,6 +2,7 @@ import * as C from './connections'
 import * as S from './sim'
 import * as F from './facilities'
 import * as FL from './fleet'
+import * as SU from './subsidiary'
 import type { GameState } from './types'
 
 // ---------- player actions ----------
@@ -22,6 +23,7 @@ const LIST = {
   setMaintThreshold: S.setMaintThreshold, setLivery: S.setLivery, setConnectTime: C.setConnectTime, setManualPrice: S.setManualPrice, setMarketingBudget: S.setMarketingBudget, setPrices: S.setPrices, setReg: S.setReg, setRegPrefix: S.setRegPrefix, setReserve: S.setReserve,
   setTurnaround: S.setTurnaround, signCodeshare: S.signCodeshare, startCampaign: S.startCampaign, startCheck: S.startCheck,
   startStudy: S.startStudy, startUpgrade: S.startUpgrade, startFacility: F.startFacility, startRetrofit: F.startRetrofit,
+  foundSubsidiary: SU.foundSubsidiary, editSubsidiary: SU.editSubsidiary, moveToBrand: SU.moveToBrand, subOrder: SU.subOrder,
   buyOutLease: FL.buyOutLease, extendLease: FL.extendLease, setLeaseAutoExtend: FL.setLeaseAutoExtend, replacePlanes: FL.replacePlanes, cancelReplace: FL.cancelReplace,
 }
 
@@ -67,6 +69,11 @@ export const startRetrofit = wrap('startRetrofit', F.startRetrofit)
 export { EXTEND_YEARS, LEASE_YEARS, buyoutPrice, extendMonthly, leasesEnding, marketValue } from './fleet'
 export const buyOutLease = wrap('buyOutLease', FL.buyOutLease)
 export const extendLease = wrap('extendLease', FL.extendLease)
+export const foundSubsidiary = wrap('foundSubsidiary', SU.foundSubsidiary)
+export const editSubsidiary = wrap('editSubsidiary', SU.editSubsidiary)
+export const moveToBrand = wrap('moveToBrand', SU.moveToBrand)
+export const subOrder = wrap('subOrder', SU.subOrder)
+export { SUB_COST, SUB_DAYS, SUB_MIN_PLANES, SUB_MIN_YEARS, SUB_COST_FACTOR, REGIONAL_KM, brandCounts, brandRevenue12, moveGroup, subFoundProblem, subReady, subTooBig } from './subsidiary'
 export const setLeaseAutoExtend = wrap('setLeaseAutoExtend', FL.setLeaseAutoExtend)
 export const replacePlanes = wrap('replacePlanes', FL.replacePlanes)
 export const cancelReplace = wrap('cancelReplace', FL.cancelReplace)

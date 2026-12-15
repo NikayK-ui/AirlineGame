@@ -1,3 +1,4 @@
+import { SubsidiaryTab } from './Subsidiary'
 import { LogoBadge } from './Livery'
 import { Dashboard } from './Dashboard'
 import { PatchNotes } from './PatchNotes'
@@ -17,8 +18,8 @@ import { UiContext, type RangeCircle } from './uiState'
 import { Stars } from './Stars'
 import { Chat } from './Chat'
 
-type Tab = 'chat' | 'overview' | 'dashboard' | 'fleet' | 'templates' | 'routes' | 'market' | 'marketing' | 'cargo' | 'maintenance' | 'airports' | 'competition' | 'rankings' | 'agents' | 'news' | 'finance'
-const TABS: Tab[] = ['overview', 'dashboard', 'fleet', 'templates', 'routes', 'market', 'marketing', 'cargo', 'maintenance', 'airports', 'competition', 'rankings', 'agents', 'news', 'finance']
+type Tab = 'chat' | 'overview' | 'dashboard' | 'fleet' | 'templates' | 'routes' | 'market' | 'marketing' | 'cargo' | 'subsidiary' | 'maintenance' | 'airports' | 'competition' | 'rankings' | 'agents' | 'news' | 'finance'
+const TABS: Tab[] = ['overview', 'dashboard', 'fleet', 'templates', 'routes', 'market', 'marketing', 'cargo', 'subsidiary', 'maintenance', 'airports', 'competition', 'rankings', 'agents', 'news', 'finance']
 type Layout = 'map' | 'split' | 'panel'
 
 export function GameScreen() {
@@ -167,6 +168,7 @@ export function GameScreen() {
             {tab === 'market' && <Market />}
             {tab === 'marketing' && <Marketing />}
             {tab === 'cargo' && <Cargo />}
+            {tab === 'subsidiary' && <SubsidiaryTab />}
             {tab === 'maintenance' && <Maintenance />}
             {tab === 'airports' && <Airports selected={airportSel} onSelect={setAirportSel} />}
             {tab === 'competition' && <Competition />}

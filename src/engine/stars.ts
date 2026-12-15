@@ -12,7 +12,8 @@ export interface StarParts {
   fleetAge: number // average age in years
 }
 
-export function starParts(s: GameState): StarParts | null {
+/** sub: undefined = whole airline, false = only the parent brand, true = only the subsidiary. */
+export function starParts(s: GameState, sub?: boolean): StarParts | null {
   let seats = 0
   let service = 0
   let onTime = 0
@@ -20,7 +21,7 @@ export function starParts(s: GameState): StarParts | null {
   let cancelled = 0
   for (const r of s.routes) {
     const st = r.stats
-    if (st.seats <= 0) continue
+    if (st.seats <= 0 || (sub !== undefined && !!r.sub !== sub)) continue
     seats += st.seats
     service += (st.service ?? 0) * st.seats
     onTime += st.onTime * st.seats
@@ -28,7 +29,7 @@ export function starParts(s: GameState): StarParts | null {
     flights += st.seats
   }
   if (seats <= 0) return null
-  const flying = s.planes.filter((p) => p.status !== 'delivery')
+  const flying = s.planes.filter((p) => p.status !== 'delivery' && (sub === undefined || !!p.sub === sub))
   const year = s.settings.startYear + s.day / 365
   const fleetAge = flying.length ? flying.reduce((v, p) => v + Math.max(0, year - (s.settings.startYear + p.builtDay / 365)), 0) / flying.length : 0
   // cancelled counts flights; seats/flight is roughly constant, so compare flights with flights
@@ -60,7 +61,15 @@ const REVIEW_CHANCE = 0.6 // per week
 
 /** Weekly: new star rating, news when it changes, and now and then a passenger review. */
 export function weeklyStars(s: GameState, rnd: () => number, news: (key: string, params?: NewsItem['params']) => void) {
-  const parts = starParts(s)
+  if (s.subsidiary) {
+    const sp = starParts(s, true)
+    if (sp) {
+      const st = starsFrom(sp)
+      const b = s.subsidiary.stars
+      s.subsidiary.stars = b === undefined ? st : b + Math.max(-0.5, Math.min(0.5, st - b))
+    }
+  }
+  const parts = starParts(s, s.subsidiary ? false : undefined)
   if (!parts) return
   const stars = starsFrom(parts)
   const before = s.stars

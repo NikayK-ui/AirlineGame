@@ -376,3 +376,16 @@ button.danger { color: #e03131; }
 html.dark .lease-box.soon { background: rgba(240, 140, 0, 0.18); }
 .replace-list { max-height: 260px; overflow: auto; margin: 8px 0; border: 1px solid rgba(128, 128, 128, 0.2); border-radius: 6px; padding: 4px 8px; }
 .replace-item { display: block; padding: 3px 0; }
+
+/* subsidiary */
+.sub-badge { display: inline-block; color: #fff; font-size: 11px; font-weight: 600; padding: 1px 6px; border-radius: 8px; vertical-align: middle; }
+.sub-dot { display: inline-block; width: 14px; height: 14px; border-radius: 50%; margin-right: 6px; }
+.sub-req { list-style: none; padding: 0; margin: 6px 0; }
+.sub-req li.good { color: var(--good, #2b8a3e); }
+.sub-req li.bad { color: var(--bad, #c92a2a); }
+.sub-kinds { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin: 8px 0; }
+.sub-kind { display: flex; flex-direction: column; gap: 2px; border: 1px solid var(--line); border-radius: 8px; padding: 8px 10px; cursor: pointer; }
+.sub-kind.on { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent); }
+.sub-kind input { display: none; }
+.sub-bar { height: 10px; border-radius: 5px; background: var(--line); overflow: hidden; margin: 4px 0; }
+.sub-bar > div { height: 100%; }

@@ -442,7 +442,7 @@ export function inRegion(a: Airport, r: { lat: number; lon: number; radius: numb
 }
 
 /** Share of the market this airline wins, from 0 to ~1. */
-export function marketShare(s: GameState, price: number, ref: number, cls: ClassKey, quality: number, weeklyFlights: number, service = 0): number {
+export function marketShare(s: GameState, price: number, ref: number, cls: ClassKey, quality: number, weeklyFlights: number, service = 0, reputation = s.reputation): number {
   // Good service lets you charge more: it raises the price passengers accept.
   ref *= 1 + 0.2 * service * (cls === 'Y' ? 1 : 1.5)
   quality *= 0.9 + 0.2 * service
@@ -451,7 +451,7 @@ export function marketShare(s: GameState, price: number, ref: number, cls: Class
   const priceFactor = Math.pow(r, r < 1 ? ELASTICITY[cls] * ABOVE_REF : ELASTICITY[cls])
   const freqFactor = Math.min(1.2, 0.55 + 0.45 * Math.log10(1 + weeklyFlights))
   const competition = 0.6 - 0.03 * s.settings.difficulty
-  const rep = 0.7 + 0.6 * (s.reputation / 100)
+  const rep = 0.7 + 0.6 * (reputation / 100)
   return Math.min(1, competition * priceFactor * freqFactor * quality * rep)
 }
 

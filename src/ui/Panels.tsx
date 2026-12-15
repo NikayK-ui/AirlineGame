@@ -11,7 +11,7 @@ import { baseProblem, routeRightsProblem } from '../engine/rules'
 import {
   HUB_MIN_PLANES, USED_MARKET_FROM_DAY, assign, bulkDiscount, deliveredCount, baseCost, baseOf, buyNew, buyPrice, buyUsed, checkCost, closeRoute,
   companyValue, countByType, delayChance, deliveryDays, effectiveRunway, firstPlaneCap, gateFactor,
-  isOver, leaseMonthly, leaseNew, ledgerCosts, ledgerIncome, orderTotal, maxExtraWeekly, minTurnaround, openBase, openRoute, planeAgeYears,
+  isOver, leaseMonthly, leaseNew, subOrder, subReady, ledgerCosts, ledgerIncome, orderTotal, maxExtraWeekly, minTurnaround, openBase, openRoute, planeAgeYears,
   convertPlane, staffCount, planeHoursPerWeek, repayLoan, setCargoPrice, routeProblem, sellPlane, setPrices, setManualPrice, setReg, setReserve,
   pickReserve, setConnectTime, setTurnaround, slotsAt, slotsUsed, startCheck, startUpgrade, upgradeCost,
 } from '../engine/actions'
@@ -19,6 +19,7 @@ import { CLASSES, type AircraftType, type LedgerDay, type Plane, type Route } fr
 import { AircraftPhoto } from './AircraftPhoto'
 import { PlaneProduct } from './Templates'
 import { BaseFacilities, Investments, PlaneRetrofits } from './Facilities'
+import { SubBadge } from './Subsidiary'
 import { LeasesEnding, PlaneContract, ReplaceTool } from './FleetRenewal'
 import { FuelPanel, MaintThreshold } from './Agents'
 import { AirportSearch } from './AirportSearch'
@@ -69,7 +70,7 @@ function Tile({ label, value, bad, sub }: { label: string; value: string; bad?: 
 
 function StarsCard() {
   const { s, t } = useRunningGame()
-  const parts = starParts(s)
+  const parts = starParts(s, s.subsidiary ? false : undefined)
   if (!parts) return null
   const pctTxt = (v: number) => Math.round(v * 100) + '%'
   return (
@@ -268,7 +269,7 @@ function PlaneCard({ p, open, onToggle }: { p: Plane; open: boolean; onToggle: (
     <div className={'card plane ' + p.status}>
       <button className="card-head" onClick={onToggle}>
         <span>
-          <b>{p.reg}</b> {type.name}
+          <b>{p.reg}</b> {type.name} <SubBadge show={!!p.sub} />
         </span>
         <span className="muted small">
           {t('fleet.status.' + p.status, { date: date(p.statusUntil) })} · {pct(hours / 168)} · {Math.round(p.condition)}%
@@ -549,6 +550,7 @@ function OpenRoute({ presetTo, onOpened }: { presetTo?: string; onOpened?: (id: 
   const fleetTypes = [...new Set(s.planes.map((p) => p.typeId))].map(aircraft)
   const dist = to && from && to !== from ? Math.round(distKm(from, to)) : null
   const rights = to && from && to !== from ? routeRightsProblem(s, from, to) : null
+  const [forSub, setForSub] = useState(false)
   return (
     <div className="card">
       <h4>{t('route.open')}</h4>
@@ -572,13 +574,18 @@ function OpenRoute({ presetTo, onOpened }: { presetTo?: string; onOpened?: (id: 
         {dist !== null && <span className="muted">{dist.toLocaleString()} km</span>}
         <button className="primary" disabled={!to || !!rights} onClick={() => {
           let id = ''
-          if (act((g) => { id = openRoute(g, from, to).id })) {
+          if (act((g) => { id = openRoute(g, from, to, forSub && subReady(g)).id })) {
             setTo(presetTo ?? '')
             onOpened?.(id)
           }
         }}>
           {t('route.open')}
         </button>
+        {s.subsidiary && subReady(s) && (
+          <label className="inline small">
+            <input type="checkbox" checked={forSub} onChange={(e) => setForSub(e.target.checked)} /> {t('sub.forSub', { name: s.subsidiary.name })}
+          </label>
+        )}
       </div>
       {rights && <div className="alert warn small">{t(rights.key, rights.params)}</div>}
       {to && from && to !== from && !rights && <DemandBox from={from} to={to} />}
@@ -617,7 +624,7 @@ function RouteCard({ r, open, onToggle }: { r: Route; open: boolean; onToggle: (
     <div className="card" ref={ref}>
       <button className="card-head" onClick={onToggle}>
         <span>
-          <b>{r.from} ⇄ {r.to}</b> <span className="muted small">{r.distance} km</span>
+          <b>{r.from} ⇄ {r.to}</b> <SubBadge show={!!r.sub} /> <span className="muted small">{r.distance} km</span>
         </span>
         <span className={'small ' + (profit < 0 ? 'bad' : 'good')}>
           {t('route.load')} {pct(load)} · {money(profit)}
@@ -853,6 +860,8 @@ function TypeCard({ a, base, onRange }: { a: AircraftType; base: string; onRange
   const [count, setCount] = useState(1)
   const days = deliveryDays(s, a.id)
   const disc = bulkDiscount(count)
+  const [forSub, setForSub] = useState(false)
+  const toSub = forSub && !!s.subsidiary && subReady(s)
   return (
     <div className="card type">
       <AircraftPhoto type={a} width={220} />
@@ -884,11 +893,16 @@ function TypeCard({ a, base, onRange }: { a: AircraftType; base: string; onRange
         {disc > 0 && <span className="chip good">{t('market.discount', { pct: pct(disc), n: count })}</span>}
       </div>
       {count > 1 && <p className="small">{t('market.total', { p: money(orderTotal(s, a.id, count)) })}</p>}
+      {s.subsidiary && subReady(s) && (
+        <label className="inline small">
+          <input type="checkbox" checked={forSub} onChange={(e) => setForSub(e.target.checked)} /> {t('sub.forSub', { name: s.subsidiary.name })}
+        </label>
+      )}
       <div className="buttons">
-        <button className="primary" onClick={() => act((g) => { buyNew(g, a.id, base, tpl || undefined, count) })}>
+        <button className="primary" onClick={() => act((g) => { if (toSub) subOrder(g, a.id, base, false, tpl || undefined, count); else buyNew(g, a.id, base, tpl || undefined, count) })}>
           {t('market.buy', { p: money(count > 1 ? orderTotal(s, a.id, count) : buyPrice(s, a.id)) })}
         </button>
-        <button onClick={() => act((g) => { leaseNew(g, a.id, base, tpl || undefined, count) })}>
+        <button onClick={() => act((g) => { if (toSub) subOrder(g, a.id, base, true, tpl || undefined, count); else leaseNew(g, a.id, base, tpl || undefined, count) })}>
           {t('market.lease', { p: money(leaseMonthly(s, a.id) * (1 - disc) * count) })}
         </button>
         <button className="link" onClick={onRange}>{t('market.showRange')}</button>

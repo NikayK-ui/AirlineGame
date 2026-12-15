@@ -111,6 +111,8 @@ export interface Plane {
   replacedBy?: string
   /** A reserve that went to the hangar becomes a reserve again afterwards. */
   backToReserve?: boolean
+  /** Flies for the subsidiary. */
+  sub?: boolean
 }
 
 export interface Route {
@@ -123,6 +125,7 @@ export interface Route {
   openedDay: number
   stats: RouteStats
   manualPrice?: boolean // the price agent leaves this route alone
+  sub?: boolean // flown by the subsidiary
   hist?: RouteMonth[] // last 24 months
 }
 
@@ -296,6 +299,19 @@ export interface Agent {
   last?: { day: number; routes: number; up: number; down: number } // price agent: its last round of changes
 }
 
+// ---------- subsidiary ----------
+export type SubKind = 'budget' | 'regional'
+
+export interface Subsidiary {
+  name: string
+  kind: SubKind
+  color: string
+  foundedDay: number
+  readyDay: number
+  reputation: number
+  stars?: number
+}
+
 export interface GameState {
   version: number
   settings: Settings
@@ -308,6 +324,8 @@ export interface GameState {
   stars?: number // 1..5 in half stars, from passengers' weekly ratings
   planes: Plane[]
   menuNotice?: boolean
+  /** Second brand of your own airline (late game). */
+  subsidiary?: Subsidiary
   /** Leases that reach their end are extended automatically instead of handed back. */
   leaseAutoExtend?: boolean
   /** Own training centre (late game). */

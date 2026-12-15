@@ -104,6 +104,7 @@ export function replacePlanes(s: GameState, oldIds: string[], typeId: string, le
       if (!oldest[i]) return
       p.replaces = oldest[i].id
       oldest[i].replacedBy = p.id
+      if (oldest[i].sub) p.sub = true
     })
   }
 }

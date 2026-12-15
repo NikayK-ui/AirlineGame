@@ -15,6 +15,7 @@ import { partnerIds } from '../engine/ai'
 import type { AircraftType, GameState, Livery } from '../engine/types'
 import type { RangeCircle } from './uiState'
 import { ICON_KINDS, iconKind, planeIcon } from './planeIcons'
+import { SUB_DEFAULT_COLOR } from '../engine/subsidiary'
 import { WEATHER_COLOR, lightSources, lightsGeo, nightGeo, sunAltitude, sunPos, weatherIcon } from './mapArt'
 import { AIRPORT_PAX } from '../engine/airportTraffic'
 import { itczLat, pressureSystemsAt, rainCellsAt, rainPoints } from '../engine/winds'
@@ -160,7 +161,7 @@ function planesGeo(s: GameState, showers: boolean) {
     features.push({
       type: 'Feature' as const,
       geometry: { type: 'Point' as const, coordinates: at },
-      properties: { bearing, scale: planeScale(t), icon: `${isFreighter(p) ? 'pc' : 'pp'}-${iconKind(t)}`, route: r.id },
+      properties: { bearing, scale: planeScale(t), icon: `${isFreighter(p) ? 'pc' : p.sub ? 'ps' : 'pp'}-${iconKind(t)}`, route: r.id },
     })
   }
   return { type: 'FeatureCollection' as const, features }
@@ -380,6 +381,7 @@ export function MapView({ s, tick, range, selectedRoute, onAirport, onRoute, onE
       for (const k of ICON_KINDS) {
         m.addImage(`pp-${k}`, planeIcon(k, mapPlaneColor(s.livery)), { pixelRatio: 4 })
         m.addImage(`pc-${k}`, planeIcon(k, '#e8590c'), { pixelRatio: 4 })
+        m.addImage(`ps-${k}`, planeIcon(k, s.subsidiary?.color ?? SUB_DEFAULT_COLOR), { pixelRatio: 4 })
       }
       m.addSource('routes', { type: 'geojson', data: routesGeo(s, selectedRoute) })
       m.addSource('airports', { type: 'geojson', data: airportsGeo(s) })
@@ -557,7 +559,7 @@ export function MapView({ s, tick, range, selectedRoute, onAirport, onRoute, onE
   }, [showRain, showWind, s.day])
 
   // Repaint your planes and the logo above your bases when the livery changes.
-  const liveryKey = JSON.stringify(s.livery ?? null) + s.settings.airlineName
+  const liveryKey = JSON.stringify(s.livery ?? null) + s.settings.airlineName + (s.subsidiary?.color ?? '')
   useEffect(() => {
     const m = map.current
     if (!m) return
@@ -568,6 +570,7 @@ export function MapView({ s, tick, range, selectedRoute, onAirport, onRoute, onE
       if (m.hasImage('my-logo')) m.updateImage('my-logo', img)
       else m.addImage('my-logo', img, { pixelRatio: 2 })
       for (const k of ICON_KINDS) if (m.hasImage(`pp-${k}`)) m.updateImage(`pp-${k}`, planeIcon(k, mapPlaneColor(s.livery)))
+      for (const k of ICON_KINDS) if (m.hasImage(`ps-${k}`)) m.updateImage(`ps-${k}`, planeIcon(k, s.subsidiary?.color ?? SUB_DEFAULT_COLOR))
       if (m.getSource('mybases')) (m.getSource('mybases') as GeoJSONSource).setData(basesGeo(s))
     }
     if (ready.current) void paint()
