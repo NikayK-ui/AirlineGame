@@ -27,11 +27,17 @@ function bendForWind(pts: Pt[], month: number, km: number): Pt[] {
   return pts.map(([x, y], i) => [x, y + A * Math.sin((Math.PI * i) / n)])
 }
 
-function avoidShowers(pts: Pt[], cells: RainCell[]): Pt[] {
+/** Pilots steer round the heavy cores of the showers and fly through the gaps and the lighter rain. A detour is never
+ *  more than a small sideways step (about 4.5% of the route, at most ~450 km): if a front is too long, the plane flies
+ *  through it. */
+const CORE_STRENGTH = 0.45
+function avoidShowers(pts: Pt[], cells: RainCell[], km: number): Pt[] {
   const n = pts.length - 1
   const out = pts.map((p) => [p[0], p[1]] as Pt)
+  const maxOff = Math.min(4, Math.max(0.6, (km * 0.045) / 111)) // degrees sideways
   for (const c of cells) {
-    const R = c.size + 0.6
+    if (c.strength < CORE_STRENGTH) continue
+    const R = c.size * 0.9 + 0.3 // the heart of the cell and a little margin, not the whole cloud
     const k = Math.cos((c.lat * Math.PI) / 180)
     // Find the closest point of the track to the cell; skip cells the track does not touch.
     let best = -1
@@ -73,6 +79,14 @@ function avoidShowers(pts: Pt[], cells: RainCell[]): Pt[] {
       out[i] = [out[i][0] + (nx * push) / k, out[i][1] + ny * push]
     }
   }
+  // Never step further aside than maxOff from the planned track.
+  for (let i = 0; i <= n; i++) {
+    const k = Math.cos((pts[i][1] * Math.PI) / 180)
+    const dx = (((out[i][0] - pts[i][0] + 540) % 360) - 180) * k
+    const dy = out[i][1] - pts[i][1]
+    const d = Math.hypot(dx, dy)
+    if (d > maxOff) out[i] = [pts[i][0] + (dx * maxOff) / d / k, pts[i][1] + (dy * maxOff) / d]
+  }
   // Smooth the bends so planes turn gently.
   for (let pass = 0; pass < 4; pass++) {
     for (let i = 2; i <= n - 2; i++) {
@@ -98,7 +112,7 @@ export function flightTrack(from: string, to: string, day: number, t: number, sh
   const month = Math.min(11, Math.floor(((day % 365) + 365) % 365 / 30.42))
   let pts = greatCircle(a.lat, a.lon, b.lat, b.lon, 80) as Pt[]
   pts = bendForWind(pts, month, km)
-  if (showers) pts = avoidShowers(pts, cellCache.cells)
+  if (showers) pts = avoidShowers(pts, cellCache.cells, km)
   cache.set(key, { at: now, day, pts })
   return pts
 }

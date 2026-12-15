@@ -160,7 +160,7 @@ function planesGeo(s: GameState, showers: boolean) {
     features.push({
       type: 'Feature' as const,
       geometry: { type: 'Point' as const, coordinates: at },
-      properties: { bearing, scale: planeScale(t), icon: `${isFreighter(p) ? 'pc' : 'pp'}-${iconKind(t)}` },
+      properties: { bearing, scale: planeScale(t), icon: `${isFreighter(p) ? 'pc' : 'pp'}-${iconKind(t)}`, route: r.id },
     })
   }
   return { type: 'FeatureCollection' as const, features }
@@ -482,18 +482,28 @@ export function MapView({ s, tick, range, selectedRoute, onAirport, onRoute, foc
         layout: { 'text-field': ['get', 'text'], 'text-size': ['interpolate', ['linear'], ['zoom'], 1, 16, 5, 26], 'text-font': ['Noto Sans Bold'], 'text-allow-overlap': true },
         paint: { 'text-color': ['case', ['==', ['get', 'low'], 1], '#e03131', '#1c7ed6'], 'text-halo-color': '#fff', 'text-halo-width': 1.5, 'text-opacity': 0.85 },
       })
+      // A plane is small, so it gets a generous hit box. Clicking it shows its route and today's track,
+      // and it wins over the airport or route line underneath.
+      let planeHit = false
+      m.on('click', (e) => {
+        const pad = 10
+        const box: [[number, number], [number, number]] = [[e.point.x - pad, e.point.y - pad], [e.point.x + pad, e.point.y + pad]]
+        const f = m.getLayer('planes') ? m.queryRenderedFeatures(box, { layers: ['planes'] })[0] : undefined
+        planeHit = !!f
+        if (f) cb.current.onRoute(f.properties.route as string)
+      })
       m.on('click', 'airports', (e) => {
         const f = e.features?.[0]
-        if (f) {
+        if (f && !planeHit) {
           setNoteAt(f.properties.iata as string)
           cb.current.onAirport(f.properties.iata as string)
         }
       })
       m.on('click', 'routes', (e) => {
         const f = e.features?.[0]
-        if (f) cb.current.onRoute(f.properties.id as string)
+        if (f && !planeHit) cb.current.onRoute(f.properties.id as string)
       })
-      for (const l of ['airports', 'routes']) {
+      for (const l of ['airports', 'routes', 'planes']) {
         m.on('mouseenter', l, () => (m.getCanvas().style.cursor = 'pointer'))
         m.on('mouseleave', l, () => (m.getCanvas().style.cursor = ''))
       }
