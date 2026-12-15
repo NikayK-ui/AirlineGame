@@ -1,5 +1,5 @@
 /** The game version players see. Bump the minor number (1.1, 1.2, ...) for every update and add a CHANGELOG entry at the top. */
-export const VERSION = '1.0'
+export const VERSION = '1.1'
 
 export interface ChangelogEntry {
   version: string
@@ -9,6 +9,84 @@ export interface ChangelogEntry {
 }
 
 export const CHANGELOG: ChangelogEntry[] = [
+  {
+    version: '1.1',
+    date: '2026-12-15',
+    nl: [
+      {
+        title: 'Overstappen',
+        items: [
+          'Kies per hub een minimale overstaptijd van 45, 60 of 90 minuten. Korter trekt meer overstappers en levert een hogere prijs op, maar meer mensen missen hun aansluiting.',
+          'Een gemiste aansluiting kost geld: omboeken met een voucher, een hotelnacht als de laatste vlucht van de dag weg is, of een ticket bij een andere maatschappij als de route niet dagelijks vliegt. Dit geldt alleen voor overstappers.',
+          'Vanaf 17 februari 2005 betaal je in Europa compensatie volgens de EU-regels (€250, €400 of €600), minder als het weer de schuld is.',
+          'De routekaart laat zien hoeveel overstappers hun aansluiting misten en wat er met ze gebeurde. Bij Financiën staat een eigen regel voor deze kosten.',
+        ],
+      },
+      {
+        title: 'Reservetoestellen',
+        items: [
+          'Een reservetoestel neemt alleen nog vluchten over die het echt kan vliegen (bereik en baanlengte). Een 737 neemt dus geen 777-vlucht naar San Francisco over.',
+          'Een kleiner reservetoestel neemt minder passagiers mee. Bij Vloot zie je per reserve hoeveel toestellen hij kan vervangen.',
+        ],
+      },
+      {
+        title: 'Balans',
+        items: [
+          'De vraag volgt beter het echte aantal passagiers per vliegveld. Opkomende markten in Azië, Zuid-Amerika en Afrika groeien mee met de jaren.',
+          'Landen waar veel binnenlands wordt gevlogen, zoals Indonesië, de Filipijnen, Brazilië en India, hebben meer binnenlandse vraag.',
+          'Ongeveer 60 opkomende vliegvelden toegevoegd met echte passagiersaantallen, zoals Surabaya, Bangkok Don Mueang, São Paulo Congonhas en Dar es Salaam.',
+          'Prijzen verschillen per regio, en ver boven de richtprijs haken passagiers sneller af.',
+          'Kleinere vliegvelden zijn moeilijker, maar een maatschappij beginnen is overal mogelijk.',
+        ],
+      },
+      {
+        title: 'Kaart',
+        items: [
+          'Klik op een vliegtuigje om zijn route en de baan van vandaag te zien.',
+          'Vliegtuigen wijken alleen uit voor zware buien en maken geen grote omwegen of lussen meer.',
+          'In de donkere modus zijn landsgrenzen beter zichtbaar, ook in de nacht.',
+          "De nachtweergave is veel sneller, ook met een grote vloot.",
+        ],
+      },
+    ],
+    en: [
+      {
+        title: 'Transfers',
+        items: [
+          'Choose a minimum connection time of 45, 60 or 90 minutes per hub. Shorter attracts more transfer passengers and a higher fare, but more of them miss their connection.',
+          'A missed connection costs money: rebooking with a voucher, a hotel night when the last flight of the day is gone, or a ticket on another airline when the route is not daily. This applies only to transfer passengers.',
+          'From 17 February 2005 you pay EU compensation in Europe (€250, €400 or €600), less when the weather is to blame.',
+          'The route card shows how many transfer passengers missed their connection and what happened to them. Finance has its own line for these costs.',
+        ],
+      },
+      {
+        title: 'Spare aircraft',
+        items: [
+          'A spare aircraft only takes over flights it can actually fly (range and runway). A 737 will not take over a 777 flight to San Francisco.',
+          'A smaller spare carries fewer passengers. The Fleet tab shows how many aircraft each spare can replace.',
+        ],
+      },
+      {
+        title: 'Balance',
+        items: [
+          'Demand follows the real passenger numbers per airport more closely. Emerging markets in Asia, South America and Africa grow over the years.',
+          'Countries with a lot of domestic flying, such as Indonesia, the Philippines, Brazil and India, have more domestic demand.',
+          'About 60 emerging airports added with real passenger numbers, such as Surabaya, Bangkok Don Mueang, São Paulo Congonhas and Dar es Salaam.',
+          'Fares differ per region, and passengers drop off faster when you price far above the reference fare.',
+          'Smaller airports are harder, but starting an airline is possible everywhere.',
+        ],
+      },
+      {
+        title: 'Map',
+        items: [
+          'Click a plane to see its route and today\'s track.',
+          'Planes only avoid heavy showers and no longer make big detours or loops.',
+          'Country borders are easier to see in dark mode, also at night.',
+          'The night view is much faster, also with a big fleet.',
+        ],
+      },
+    ],
+  },
   {
     version: '1.0',
     date: '2026-12-15',
