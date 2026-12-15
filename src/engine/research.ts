@@ -59,7 +59,7 @@ export function stepResearch(s: GameState, rnd: () => number): Study[] {
     for (const c of CLASSES) {
       market[c] = Math.round(marketDemand(s, st.from, st.to, km, c) * noise)
       // What you could carry at the normal price with a daily service and an average product.
-      expect[c] = Math.round(market[c] * marketShare(s, refFare(s, km, c), refFare(s, km, c), c, 1, 14, 0) * comp)
+      expect[c] = Math.round(market[c] * marketShare(s, refFare(s, km, c, st.from, st.to), refFare(s, km, c, st.from, st.to), c, 1, 14, 0) * comp)
     }
     st.result = market
     st.expect = expect
@@ -96,7 +96,7 @@ export function fillableWeekly(s: GameState, st: Study, r: Route, cabin: Cabin, 
     for (const c of CLASSES) {
       const seatsC = have[c] + (n / 7) * cabin[c]
       if (seatsC <= 0) continue
-      const ref = refFare(s, r.distance, c)
+      const ref = refFare(s, r.distance, c, r.from, r.to)
       seats += seatsC
       pax += Math.min(seatsC, st.result![c] * marketShare(s, ref, ref, c, 1, haveWeekly + n, 0) * comp)
     }

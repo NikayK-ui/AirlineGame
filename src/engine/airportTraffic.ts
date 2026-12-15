@@ -17,6 +17,11 @@ export const AIRPORT_PAX: Record<string, number> = {
   STR: 13, BGY: 13, MSY: 13, ADD: 12, CEB: 12, CGN: 12, CPT: 11, CNX: 11, LYS: 11, NAP: 11, VCE: 11, TFS: 11, EZE: 11,
   CMN: 10, DMM: 10, CMB: 10, MRS: 10, TLS: 10, CTA: 10, NBO: 9, BAH: 9, KHI: 9, BKI: 9, SJU: 9, BLQ: 9, FAO: 9, GLA: 9, BRS: 9,
   BSL: 9, LCA: 9, DAC: 8, PEN: 8, ADL: 8, VLC: 8, IBZ: 8, RIX: 8, KRK: 8, HER: 8, ALG: 8, CHC: 7, SVX: 7, OVB: 7, AER: 7,
-  SOF: 7, KEF: 7, BOD: 7, SVQ: 7, GOT: 7, SKG: 7, MLA: 7, EIN: 7, LOS: 6, BEG: 6, HAJ: 6, BGO: 6, RHO: 6, TUN: 6, RAK: 6,
+  SOF: 7, KEF: 7, BOD: 7, SVQ: 7, GOT: 7, SKG: 7, MLA: 7, EIN: 7, LOS: 8, BEG: 6, HAJ: 6, BGO: 6, RHO: 6, TUN: 6, RAK: 6,
+  // Busy airports in emerging markets (mostly domestic traffic), added in version 1.1.
+  DMK: 40, CGH: 22, SUB: 21, UPG: 14, DAD: 13, AMD: 11, CNF: 11, VCP: 11, MTY: 11, KNO: 10, COK: 10, GOI: 9, PNQ: 9,
+  REC: 9, SDU: 9, TIJ: 9, MDE: 9, BPN: 8, JOG: 8, POA: 8, SSA: 8, FOR: 7, CWB: 7, CXR: 7, ALA: 7, ABV: 6, LKO: 6, GAU: 6,
+  JAI: 6, DUR: 6, CLO: 6, CTG: 6, DVO: 5, PLM: 4, PQC: 4, GYE: 4, TAS: 4, NQZ: 4, DAR: 3, ACC: 3, CUZ: 3, SAL: 3, EVN: 3,
+  KRT: 3, YIA: 3, DSS: 2.5, ZNZ: 2, ABJ: 2, EBB: 2, LUN: 2, ILO: 2, KIN: 2, MBA: 1.5, JRO: 1, KGL: 1, HRE: 1,
   SJO: 5, HAV: 5, UIO: 5, VNO: 5, GDN: 5, NUE: 4, TRD: 4, WRO: 4, ZAG: 3, BLL: 3, TLL: 3, LEJ: 2, RTM: 2,
 }

@@ -32,7 +32,7 @@ export function runPriceAgent(s: GameState): void {
       const gap = ratio / TARGET[lv]
       if (Math.abs(gap - 1) < DEAD_ZONE[lv]) continue
       if (gap < 1 && load >= TARGET[lv] - 0.05) continue
-      const ref = refFare(s, r.distance, c)
+      const ref = refFare(s, r.distance, c, r.from, r.to)
       // Premium passengers hardly fly more when the fare drops, so cutting their fare far below normal only loses money.
       const low = ELASTICITY[c] < 1 ? 0.9 : 0.55
       // Cuts go in half steps: a fare that drops too far is hard to win back.

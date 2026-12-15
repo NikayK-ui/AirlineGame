@@ -573,7 +573,7 @@ export function openRoute(s: GameState, from: string, to: string): Route {
   const b = airport(to)
   const distance = Math.round(distanceKm(a.lat, a.lon, b.lat, b.lon))
   const r: Route = {
-    id: nid(s, 'r'), from, to, distance, prices: defaultPrices(s, distance), openedDay: s.day,
+    id: nid(s, 'r'), from, to, distance, prices: defaultPrices(s, distance, from, to), openedDay: s.day,
     stats: { pax: 0, seats: 0, revenue: 0, cost: 0, onTime: 1, cancelled: 0 },
   }
   s.routes.push(r)
@@ -622,7 +622,7 @@ export function setPrices(s: GameState, routeId: string, prices: Cabin) {
 }
 
 export function suggestedPrice(s: GameState, r: Route, cls: (typeof CLASSES)[number]) {
-  return refFare(s, r.distance, cls)
+  return refFare(s, r.distance, cls, r.from, r.to)
 }
 
 /** Why a plane cannot fly a route, or null if it can. */
@@ -1055,7 +1055,7 @@ export function simulateDay(s: GameState, world = true) {
       const perDir = agg.seats[c]
       if (perDir <= 0) continue
       const demand = marketDemand(s, r.from, r.to, r.distance, c) * feed
-      const share = marketShare(s, r.prices[c], refFare(s, r.distance, c), c, q, agg.weekly, avgScore(agg, c)) * loyaltyShareFactor(s, r, c, loyal) * comp
+      const share = marketShare(s, r.prices[c], refFare(s, r.distance, c, r.from, r.to), c, q, agg.weekly, avgScore(agg, c)) * loyaltyShareFactor(s, r, c, loyal) * comp
       got[c] = Math.min(perDir, demand * share * boost.factor * fresh)
       if (!wanted.has(r.id)) wanted.set(r.id, {})
       wanted.get(r.id)![c] = (demand * share * boost.factor) / perDir
@@ -1101,9 +1101,9 @@ export function simulateDay(s: GameState, world = true) {
         let paxConn = 0
         for (const c of CLASSES) {
           if (l1[c] <= 0 || l2[c] <= 0) continue
-          const fare = refFare(s, dAB, c) * 0.9 // through fare, a bit cheaper than flying direct
+          const fare = refFare(s, dAB, c, A, B) * 0.9 // through fare, a bit cheaper than flying direct
           const svc = (avgScore(agg1, c) + avgScore(agg2, c)) / 2
-          const share = marketShare(s, fare, refFare(s, dAB, c), c, q * 0.9, Math.min(agg1.weekly, agg2.weekly), svc)
+          const share = marketShare(s, fare, refFare(s, dAB, c, A, B), c, q * 0.9, Math.min(agg1.weekly, agg2.weekly), svc)
           const pax = Math.min(marketDemand(s, A, B, dAB, c) * factor * share, l1[c], l2[c])
           if (pax <= 0) continue
           l1[c] -= pax

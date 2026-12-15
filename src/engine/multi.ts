@@ -101,7 +101,7 @@ function humansFor(w: World, uid: string): AIAirline[] {
         const n = weekly.get(r.id) ?? 0
         if (n <= 0 || (r.from !== b.iata && r.to !== b.iata)) continue
         if (r.to === b.iata && g.bases.some((x) => x.iata === r.from)) continue // counted at its own base
-        routes.push({ to: r.from === b.iata ? r.to : r.from, weekly: n, since: r.openedDay, fare: r.prices.Y / Math.max(1, refFare(g, r.distance, 'Y')), profit: 0, lossMonths: 0, pax: r.stats.pax })
+        routes.push({ to: r.from === b.iata ? r.to : r.from, weekly: n, since: r.openedDay, fare: r.prices.Y / Math.max(1, refFare(g, r.distance, 'Y', r.from, r.to)), profit: 0, lossMonths: 0, pax: r.stats.pax })
       }
       if (!routes.length) continue
       out.push({

@@ -327,6 +327,8 @@ export function totalSeats(c: Cabin): number {
 const CLASS_FARE: Record<ClassKey, number> = { Y: 1, W: 1.6, J: 3.5, F: 6 }
 const CLASS_SHARE: Record<ClassKey, number> = { Y: 0.8, W: 0.08, J: 0.09, F: 0.03 }
 export const ELASTICITY: Record<ClassKey, number> = { Y: 1.6, W: 1.2, J: 0.9, F: 0.7 }
+/** Extra price sensitivity for fares above the reference fare. */
+export const ABOVE_REF = 1.6
 
 /** Reference one-way fare in current-year dollars. */
 /** Flying used to be far more expensive in real terms; fares fall towards today's level by 1990. */
@@ -334,12 +336,21 @@ function fareEra(year: number): number {
   return 1 + Math.max(0, (1990 - year) / 40) * 1.2
 }
 
-export function refFare(s: GameState, distance: number, cls: ClassKey): number {
-  return Math.round(money2020(s, 40 + 0.12 * Math.pow(distance, 0.9)) * fareEra(yearFrac(s)) * CLASS_FARE[cls])
+/** Fare level by continent: flying in Africa and South America costs much more per km (little competition, high
+ *  costs), Asia has many cheap airlines. A route uses the average of its two ends. */
+const REGION_FARE: Record<string, number> = { AF: 2.0, SA: 1.3, OC: 1.0, NA: 0.93, EU: 0.93, AS: 0.9, AN: 1 }
+
+export function regionFare(from?: string, to?: string): number {
+  if (!from || !to) return 1
+  return ((REGION_FARE[airport(from).continent] ?? 1) + (REGION_FARE[airport(to).continent] ?? 1)) / 2
 }
 
-export function defaultPrices(s: GameState, distance: number): Cabin {
-  return { Y: refFare(s, distance, 'Y'), W: refFare(s, distance, 'W'), J: refFare(s, distance, 'J'), F: refFare(s, distance, 'F') }
+export function refFare(s: GameState, distance: number, cls: ClassKey, from?: string, to?: string): number {
+  return Math.round(money2020(s, 40 + 0.12 * Math.pow(distance, 0.9)) * fareEra(yearFrac(s)) * CLASS_FARE[cls] * regionFare(from, to))
+}
+
+export function defaultPrices(s: GameState, distance: number, from?: string, to?: string): Cabin {
+  return { Y: refFare(s, distance, 'Y', from, to), W: refFare(s, distance, 'W', from, to), J: refFare(s, distance, 'J', from, to), F: refFare(s, distance, 'F', from, to) }
 }
 
 const CONTINENT_WEALTH: Record<string, number> = { EU: 1, NA: 1, OC: 0.9, AS: 0.75, SA: 0.6, AF: 0.45, AN: 0.05 }
@@ -347,18 +358,32 @@ const CONTINENT_WEALTH: Record<string, number> = { EU: 1, NA: 1, OC: 0.9, AS: 0.
 /** Size of an airport for demand: real traffic for the busier airports, else by category. */
 export function airportScale(a: Airport): number {
   const pax = AIRPORT_PAX[a.iata]
-  if (pax !== undefined) return 100 * Math.min(2.2, Math.max(0.2, Math.pow(pax / 35, 0.65)))
+  if (pax !== undefined) return 100 * Math.min(1.8, Math.max(0.2, Math.pow(pax / 35, 0.5)))
   return a.size === 'L' ? 28 : 12
 }
 
+/** How far an emerging region had grown towards its 2019 traffic in a given year (1 for Europe, North America and
+ *  Oceania, whose growth the general growth curve already covers). Asia, South America and Africa grew much faster. */
+function catchUp(a: Airport, year: number): number {
+  if (a.continent !== 'AS' && a.continent !== 'SA' && a.continent !== 'AF') return 1
+  return 0.4 + 0.6 * Math.min(1, Math.max(0, (year - 1960) / 60))
+}
+
 function weight(a: Airport, year: number): number {
-  const base = airportScale(a)
-  let w = CONTINENT_WEALTH[a.continent] ?? 0.6
-  // Emerging regions catch up over time.
-  if (a.continent === 'AS' || a.continent === 'SA' || a.continent === 'AF') {
-    w *= 0.7 + 0.3 * Math.min(1, Math.max(0, (year - 1960) / 60))
-  }
-  return base * w
+  // Real traffic already shows how rich a place is, so wealth only counts for airports without real numbers.
+  const real = AIRPORT_PAX[a.iata] !== undefined
+  const wealth = real ? 1 : (CONTINENT_WEALTH[a.continent] ?? 0.6)
+  return airportScale(a) * wealth * catchUp(a, year)
+}
+
+/** Countries where flying is the normal way to travel at home: islands, huge distances or poor roads and rail. */
+const FLYING_COUNTRIES = new Set(['ID', 'PH', 'BR', 'IN', 'AU', 'NZ', 'CO', 'PE', 'MX', 'CL', 'AR', 'NG', 'KE', 'TZ', 'ET', 'ZA', 'VN', 'MY', 'CA', 'RU', 'NO', 'KZ', 'EC', 'BO', 'VE', 'CD', 'AO', 'MZ', 'MG', 'PK', 'SA', 'IR', 'DZ', 'GR', 'TR', 'JP', 'CN', 'US'])
+
+/** Domestic trips: no border or visa, and in many big countries flying is the only fast way. */
+function domesticFactor(a: Airport, b: Airport): number {
+  if (a.country !== b.country) return 1
+  if (a.country === 'US' || a.country === 'CN') return 1.15 // already large in the airport numbers
+  return FLYING_COUNTRIES.has(a.country) ? 2.6 : 1.2
 }
 
 function distanceFactor(d: number): number {
@@ -382,12 +407,15 @@ function season(dayOfYear: number, a: Airport, b: Airport): number {
   return 1 + (summer ? 0.18 : 0) + (xmas ? 0.08 : 0) - (!summer && (month === 0 || month === 1 || month === 10) ? 0.1 : 0)
 }
 
+/** Overall size of the demand; tuned with the bot test runs. */
+const DEMAND_K = 0.21
+
 /** Total market demand per day per direction for a class, before market share. */
 export function marketDemand(s: GameState, fromIata: string, toIata: string, distance: number, cls: ClassKey): number {
   const a = airport(fromIata)
   const b = airport(toIata)
   const year = yearFrac(s)
-  let d = 0.21 * weight(a, year) * weight(b, year) * distanceFactor(distance) * growth(year)
+  let d = DEMAND_K * weight(a, year) * weight(b, year) * domesticFactor(a, b) * distanceFactor(distance) * growth(year)
   d *= season(s.day % DAYS_PER_YEAR, a, b)
   for (const e of s.events) {
     if (e.kind === 'recession' && (!e.region || inRegion(a, e.region) || inRegion(b, e.region))) d *= cls === 'Y' ? e.factor : e.factor * 0.85
@@ -409,7 +437,9 @@ export function marketShare(s: GameState, price: number, ref: number, cls: Class
   // Good service lets you charge more: it raises the price passengers accept.
   ref *= 1 + 0.2 * service * (cls === 'Y' ? 1 : 1.5)
   quality *= 0.9 + 0.2 * service
-  const priceFactor = Math.pow(ref / Math.max(1, price), ELASTICITY[cls])
+  // Above the normal fare people drop out faster: they take another airline, the train or stay at home.
+  const r = ref / Math.max(1, price)
+  const priceFactor = Math.pow(r, r < 1 ? ELASTICITY[cls] * ABOVE_REF : ELASTICITY[cls])
   const freqFactor = Math.min(1.2, 0.55 + 0.45 * Math.log10(1 + weeklyFlights))
   const competition = 0.6 - 0.03 * s.settings.difficulty
   const rep = 0.7 + 0.6 * (s.reputation / 100)

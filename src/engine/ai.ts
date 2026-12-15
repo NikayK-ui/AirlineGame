@@ -314,7 +314,7 @@ function weeklyEconomics(s: GameState) {
   for (const [k, list] of idx) {
     const first = list[0]
     const { d, km } = pairDemand(s, first.ai.hub, first.r.to)
-    const ref = refFare(s, km, 'Y') * 1.12 // average over the classes
+    const ref = refFare(s, km, 'Y', first.ai.hub, first.r.to) * 1.12 // average over the classes
     const pr = player.get(k)
     const playerShare = pr ? Math.min(0.9, pr.stats.pax / 2 / Math.max(1, d)) : 0
     const total = list.reduce((v, x) => v + aiWeight(x.ai, x.r), 0)
@@ -358,7 +358,7 @@ export function stepAI(s: GameState, rnd: Rnd): AINews[] {
       const base = ai.lowCost ? 0.8 : 1
       if (r.profit < 0) {
         // Losing money: answer a cheaper competitor with lower prices (a price war), else fly less.
-        const myFare = pr ? pr.prices.Y / Math.max(1, refFare(s, pr.distance, 'Y')) : 9
+        const myFare = pr ? pr.prices.Y / Math.max(1, refFare(s, pr.distance, 'Y', pr.from, pr.to)) : 9
         if (myFare < r.fare * 0.97 && ai.cash > 0) r.fare = Math.max(base * 0.7, r.fare * 0.92)
         else r.weekly = Math.max(2, Math.round(r.weekly * 0.85))
       } else {

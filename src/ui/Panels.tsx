@@ -657,7 +657,7 @@ function RouteCard({ r, open, onToggle }: { r: Route; open: boolean; onToggle: (
                 ) : (
                   <input type="number" min={1} value={prices[k]} onChange={(e) => setP({ ...prices, [k]: Number(e.target.value) })} />
                 )}
-                <span className="muted small">{t('route.suggested', { p: money(refFare(s, r.distance, k)) })}</span>
+                <span className="muted small">{t('route.suggested', { p: money(refFare(s, r.distance, k, r.from, r.to)) })}</span>
               </label>
             ))}
           </div>
