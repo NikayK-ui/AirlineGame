@@ -295,6 +295,11 @@ code.invite { font-size: 1.15em; letter-spacing: 2px; font-weight: 700; user-sel
 .logo-pick.on { border-color: var(--accent); }
 .livery-upload { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 6px 0 10px; padding: 10px; border: 1px dashed var(--line); border-radius: 8px; }
 .livery-upload p { flex-basis: 100%; margin: 0; }
+.livery-effects { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin: 6px 0 8px; }
+.livery-effects > div { background: var(--soft); border-radius: 8px; padding: 8px 10px; display: flex; flex-direction: column; gap: 2px; }
+.livery-warn { background: #fff3bf; color: #5c3c00; border-radius: 6px; padding: 6px 10px; }
+:root[data-theme='dark'] .livery-warn { background: #3d3410; color: #ffe8a3; }
+@media (max-width: 800px) { .livery-effects { grid-template-columns: 1fr; } }
 
 /* Charts and dashboard */
 .chart-box { margin: 4px 0 10px; }

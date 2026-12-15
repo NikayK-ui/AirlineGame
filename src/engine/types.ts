@@ -301,6 +301,10 @@ export interface GameState {
   fuelContracts: FuelContract[]
   agents: Partial<Record<AgentKind, Agent>>
   livery?: Livery
+  /** Day the current livery was introduced (none = since the start). */
+  liveryFrom?: number
+  /** A new livery that people still find exciting: extra demand that fades out. */
+  liveryNew?: { start: number; effect: number }
   history?: MonthStat[] // one entry per month for the whole game
   marketingBudget?: number // marketing manager: share of ticket revenue it may spend, 0.005..0.05
   historicDone: string[]

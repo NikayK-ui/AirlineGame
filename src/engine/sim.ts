@@ -12,7 +12,7 @@ import { ME, ALLIANCE_MIN_PLANES, FOUND_MIN_PLANES, FOUND_MIN_REP, allianceDaily
 import { CARGO_DIVISION_PLANES, cargoDemand, cargoDivisionCost, cargoHandling, cargoShare, conversionInfo, flightCargoKg, isFreighter, refCargoRate, routeCargoRate, sizeOf } from './cargo'
 import { runPriceAgent } from './pricing'
 import { backfillHistory, recordDay } from './history'
-import { runMarketingAgent, campaignBoost, campaignProblem, loungeBuildCost, loungeDailyCost, loungeLevel, loyaltyDay, loyaltyLaunchCost, loyaltyShareFactor, loyaltyStrength, newCampaign, reputationBoost } from './marketing'
+import { LIVERY_NEW_EFFECT, liveryCost, liveryChangeBoosts, liveryNewFactor, runMarketingAgent, campaignBoost, campaignProblem, loungeBuildCost, loungeDailyCost, loungeLevel, loyaltyDay, loyaltyLaunchCost, loyaltyShareFactor, loyaltyStrength, newCampaign, reputationBoost } from './marketing'
 import { weeklyStars } from './stars'
 import { WEATHER_IMPACT, monthOf, moveStorms, rollWeather, weatherOf } from './weather'
 import { routeBlockHours, showersOnRoute } from './winds'
@@ -599,7 +599,16 @@ export const LOGO_MAX_CHARS = 60_000
 export function setLivery(s: GameState, l: Livery) {
   if (!COLOR.test(l.body) || !COLOR.test(l.tail) || !COLOR.test(l.accent) || !SYMBOLS.includes(l.symbol)) throw new GameError('err.livery')
   if (l.logo !== undefined && (!/^data:image\/png;base64,[A-Za-z0-9+/=]+$/.test(l.logo) || l.logo.length > LOGO_MAX_CHARS)) throw new GameError('err.logo')
-  s.livery = { body: l.body, tail: l.tail, accent: l.accent, symbol: l.symbol as Livery['symbol'], ...(l.logo ? { logo: l.logo } : {}) }
+  const next = { body: l.body, tail: l.tail, accent: l.accent, symbol: l.symbol as Livery['symbol'], ...(l.logo ? { logo: l.logo } : {}) }
+  if (JSON.stringify(next) === JSON.stringify(s.livery ?? null)) return
+  const cost = liveryCost(s)
+  assertCanSpend(s, cost)
+  s.cash -= cost
+  // A fresh look makes people curious, but only if the old one had been around for a while. Either way the
+  // familiarity that frequent flyers had with the old livery starts again from nothing.
+  if (liveryChangeBoosts(s)) s.liveryNew = { start: s.day, effect: LIVERY_NEW_EFFECT }
+  s.liveryFrom = s.day
+  s.livery = next
 }
 
 export function setMarketingBudget(s: GameState, share: number) {
@@ -1030,6 +1039,7 @@ export function simulateDay(s: GameState, world = true) {
   const quality = new Map<string, number>()
   const avgScore = (agg: Agg, c: (typeof CLASSES)[number]) => (agg.seats[c] > 0 ? agg.score[c] / agg.seats[c] : 0)
   const loyal = loyaltyStrength(s)
+  const fresh = liveryNewFactor(s)
   const partners = partnerIds(s)
   for (const r of s.routes) {
     const agg = routeAgg.get(r.id)!
@@ -1046,7 +1056,7 @@ export function simulateDay(s: GameState, world = true) {
       if (perDir <= 0) continue
       const demand = marketDemand(s, r.from, r.to, r.distance, c) * feed
       const share = marketShare(s, r.prices[c], refFare(s, r.distance, c), c, q, agg.weekly, avgScore(agg, c)) * loyaltyShareFactor(s, r, c, loyal) * comp
-      got[c] = Math.min(perDir, demand * share * boost.factor)
+      got[c] = Math.min(perDir, demand * share * boost.factor * fresh)
       if (!wanted.has(r.id)) wanted.set(r.id, {})
       wanted.get(r.id)![c] = (demand * share * boost.factor) / perDir
       if (boost.by.length) {

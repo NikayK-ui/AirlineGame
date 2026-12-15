@@ -1,3 +1,4 @@
+import { useId } from 'react'
 import type { AircraftType, Livery } from '../engine/types'
 import { LogoShape, pickContrast } from './Livery'
 import { sizeOf } from '../engine/cargo'
@@ -41,6 +42,7 @@ interface Props {
 
 /** A simple side-view drawing of an aircraft type, made from its layout and size. */
 export function AircraftArt({ type, color: plain = '#1c7ed6', width = 220, livery, airline = '' }: Props) {
+  const clip = 'fin' + useId().replace(/:/g, '')
   const color = livery ? livery.tail : plain
   const bodyFill = livery ? livery.body : '#f8f9fa'
   const stripe = livery ? livery.accent : plain
@@ -61,6 +63,11 @@ export function AircraftArt({ type, color: plain = '#1c7ed6', width = 220, liver
 
   const body = `M ${x0 + nose} ${top} L ${x1 - 26} ${top} L ${x1} ${top - 2} L ${x1 - 4} ${yc + 2} L ${x1 - 30} ${bot} L ${x0 + nose} ${bot} Q ${x0 - 2} ${bot} ${x0} ${yc + 1} Q ${x0 + 2} ${top} ${x0 + nose} ${top} Z`
   const fin = `M ${x1 - 30} ${top} L ${x1 - 14} ${top - tailUp} L ${x1 - 4} ${top - tailUp} L ${x1 - 2} ${top - 1} Z`
+  // The logo sits in the middle of the fin, where it is wide enough; on a tri-jet it goes above the tail engine.
+  // The fin slants back, so its middle at a height of hc (share of the fin) is about x1 - 16 + 7 * hc; one unit further back looks centred.
+  const hc = l === 'tri' ? 0.72 : 0.44
+  const logoSize = tailUp * (l === 'tri' ? 0.36 : 0.48)
+  const logo = { x: x1 - 15 + 7 * hc - logoSize / 2, y: top - tailUp * hc - logoSize / 2, size: logoSize }
   const tailplaneY = tTail ? top - tailUp + 2 : yc - 1
   const wingX = x0 + len * (l === 'rear' ? 0.48 : 0.4)
   const wingY = l === 'highwing' || (l === 'prop' && has(type, 'ATR', 'Q', 'Fokker', 'F-27', 'F-50', 'An-', 'Y-7', 'MA60', 'Shorts', 'Dornier', 'ATP', 'Dash', 'Twin Otter', 'HS 748')) ? top + 2 : bot - 3
@@ -87,8 +94,13 @@ export function AircraftArt({ type, color: plain = '#1c7ed6', width = 220, liver
       <ellipse cx={110} cy={84} rx={len / 2} ry={3} fill="rgba(0,0,0,0.08)" />
       <path d={fin} fill={color} />
       {livery && (
-        <g transform={`translate(${x1 - 22 - tailUp * 0.12} ${top - tailUp * 0.78}) scale(${(tailUp * 0.62) / 24})`}>
-          <LogoShape livery={livery} name={airline} color={pickContrast(livery.tail, livery.accent)} />
+        <g clipPath={`url(#${clip})`}>
+          <clipPath id={clip}>
+            <path d={fin} />
+          </clipPath>
+          <g transform={`translate(${logo.x} ${logo.y}) scale(${logo.size / 24})`}>
+            <LogoShape livery={livery} name={airline} color={pickContrast(livery.tail, livery.accent)} />
+          </g>
         </g>
       )}
       <rect x={x1 - 34} y={tailplaneY} width={22} height={3} rx={1.5} fill={color} opacity={0.85} />

@@ -3,6 +3,7 @@ import { useRunningGame } from '../game'
 import { setLivery } from '../engine/actions'
 import { aircraft, AIRCRAFT } from '../engine/data'
 import { LOGO_MAX_CHARS } from '../engine/sim'
+import { LIVERY_NEW_DAYS, LIVERY_NEW_EFFECT, LIVERY_TRUST_EFFECT, LIVERY_TRUST_YEARS, liveryChangeBoosts, liveryCost, liveryNewFactor, liveryTrust } from '../engine/marketing'
 import type { Livery, LogoSymbol } from '../engine/types'
 import { AircraftArt } from './AircraftArt'
 
@@ -131,7 +132,7 @@ const SYMBOLS: LogoSymbol[] = ['initial', 'star', 'bird', 'wave', 'tulip', 'glob
 
 /** The livery editor: colours, a logo symbol or your own picture, with a preview on one of your aircraft. */
 export function LiveryCard() {
-  const { s, t, act, showToast } = useRunningGame()
+  const { s, t, act, showToast, money } = useRunningGame()
   const [draft, setDraft] = useState<Livery>(() => liveryOf(s.livery))
   const file = useRef<HTMLInputElement>(null)
   const name = s.settings.airlineName
@@ -195,8 +196,28 @@ export function LiveryCard() {
         {draft.logo && <button onClick={() => set({ logo: undefined })}>{t('liv.removeLogo')}</button>}
         <p className="muted small">{t('liv.uploadHelp')}</p>
       </div>
+      <div className="livery-effects">
+        <div>
+          <b>{t('liv.trustTitle')}</b>
+          <span className="muted small">
+            {t('liv.trustNow', { y: ((s.day - (s.liveryFrom ?? 0)) / 365).toFixed(1), p: (LIVERY_TRUST_EFFECT * 100 * liveryTrust(s)).toFixed(1), max: LIVERY_TRUST_EFFECT * 100, years: LIVERY_TRUST_YEARS })}
+            {!s.loyalty && ' ' + t('liv.trustNoLoyalty')}
+          </span>
+        </div>
+        <div>
+          <b>{t('liv.newTitle')}</b>
+          <span className="muted small">
+            {liveryNewFactor(s) > 1
+              ? t('liv.newNow', { p: ((liveryNewFactor(s) - 1) * 100).toFixed(1), d: Math.ceil(LIVERY_NEW_DAYS - (s.day - s.liveryNew!.start)) })
+              : liveryChangeBoosts(s)
+                ? t('liv.newCan', { p: LIVERY_NEW_EFFECT * 100, d: LIVERY_NEW_DAYS })
+                : t('liv.newTooSoon')}
+          </span>
+        </div>
+      </div>
+      {changed && <p className="small livery-warn">{t('liv.costNote', { p: money(liveryCost(s)), n: s.planes.length })}</p>}
       <div className="buttons">
-        <button className="primary" disabled={!changed} onClick={() => act((g) => setLivery(g, draft))}>{t('liv.save')}</button>
+        <button className="primary" disabled={!changed} onClick={() => act((g) => setLivery(g, draft))}>{changed ? t('liv.saveCost', { p: money(liveryCost(s)) }) : t('liv.save')}</button>
         <button disabled={!changed} onClick={() => setDraft(liveryOf(s.livery))}>{t('liv.undo')}</button>
       </div>
     </div>

@@ -1,4 +1,5 @@
-import { airport } from './data'
+import { aircraft, airport } from './data'
+import { sizeOf } from './cargo'
 import { DAYS_PER_YEAR, money2020 } from './economy'
 import type { Campaign, CampaignKind, ClassKey, GameState, Route } from './types'
 
@@ -84,6 +85,44 @@ export function reputationBoost(s: GameState): number {
   return running(s).reduce((v, c) => v + (c.kind === 'brand' || c.kind === 'sponsor' ? c.effect : 0), 0)
 }
 
+// ---------- livery ----------
+
+/** How long a new livery draws curious travellers, and how much extra demand it gives at first. */
+export const LIVERY_NEW_DAYS = 90
+export const LIVERY_NEW_EFFECT = 0.08
+/** A livery has to be at least this old before a new one gives a boost again. */
+export const LIVERY_MIN_AGE = DAYS_PER_YEAR
+/** Extra market share among loyalty members once they fully trust the livery (smaller than the new-livery boost). */
+export const LIVERY_TRUST_EFFECT = 0.03
+
+/** What a new livery costs: a design fee plus repainting every aircraft you have, bigger ones cost more. */
+export function liveryCost(s: GameState): number {
+  let v = 200_000
+  for (const p of s.planes) v += 120_000 + 1_200 * sizeOf(aircraft(p.typeId))
+  return Math.round(money2020(s, v))
+}
+
+/** Years until frequent flyers fully trust a livery. */
+export const LIVERY_TRUST_YEARS = 5
+
+/** Extra demand from a new livery today (1 = none). Fades out over LIVERY_NEW_DAYS. */
+export function liveryNewFactor(s: GameState): number {
+  const n = s.liveryNew
+  if (!n) return 1
+  const left = 1 - (s.day - n.start) / LIVERY_NEW_DAYS
+  return left > 0 ? 1 + n.effect * left : 1
+}
+
+/** How familiar the livery is to frequent flyers, 0..1: grows over LIVERY_TRUST_YEARS. */
+export function liveryTrust(s: GameState): number {
+  return Math.max(0, Math.min(1, (s.day - (s.liveryFrom ?? 0)) / (LIVERY_TRUST_YEARS * DAYS_PER_YEAR)))
+}
+
+/** Would changing the livery now give the new-livery boost? Not if the current one is less than a year old. */
+export function liveryChangeBoosts(s: GameState): boolean {
+  return s.day - (s.liveryFrom ?? -Infinity) >= LIVERY_MIN_AGE
+}
+
 // ---------- loyalty programme ----------
 
 export function loyaltyLaunchCost(s: GameState): number {
@@ -110,6 +149,8 @@ export function loyaltyShareFactor(s: GameState, r: Route, cls: ClassKey, streng
   if (strength > 0) {
     const base = s.bases.some((b) => b.iata === r.from || b.iata === r.to)
     f *= 1 + strength * (cls === 'Y' ? 0.06 : 0.15) * (base ? 1 : 0.5)
+    // Members feel at home with a livery they have known for years.
+    f *= 1 + strength * LIVERY_TRUST_EFFECT * liveryTrust(s)
     // Gold and Platinum members expect a lounge where they fly from.
     if ((cls === 'J' || cls === 'F') && lounge === 0) f *= 1 - 0.05 * strength
   }
