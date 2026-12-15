@@ -1,6 +1,9 @@
 import { airport } from './data'
 import { distanceKm, greatCircle } from './geo'
 import type { AircraftType, GameState, Route } from './types'
+import { isLow, looseCells, lowCells, pressureSystemsAt, snowAt } from './weatherSystems'
+
+export { pressureSystemsAt }
 
 // ---------- winds aloft and the tropical rain belt ----------
 // The jet streams blow from west to east in the mid-latitudes, strongest in winter. Flying east you get a tailwind,
@@ -89,17 +92,25 @@ export function routeBlockHours(t: AircraftType, r: Pick<Route, 'from' | 'to' | 
   return { out: legHours(t, r.distance, w.out), back: legHours(t, r.distance, w.back) }
 }
 
-const showerCache = { day: -1, cells: [] as RainCell[] }
+const SAMPLES = [0.125, 0.375, 0.625, 0.875] // four moments of the day: showers come and go, afternoon storms too
+const showerCache = { day: -1, cells: [] as RainCell[][] }
+const routeCache = new Map<string, number>()
+const snowCache = new Map<string, number>()
 
-/** How strong the showers are that the route flies through today (0 = none). Uses the cells of the middle of the day. */
-export function showersOnRoute(s: GameState, r: Pick<Route, 'from' | 'to'>): number {
-  if (showerCache.day !== s.day) {
-    showerCache.day = s.day
-    showerCache.cells = rainCellsAt(s.day + 0.5).filter((c) => c.strength > 0.35)
+function dayCells(day: number): RainCell[][] {
+  if (showerCache.day !== day) {
+    showerCache.day = day
+    showerCache.cells = SAMPLES.map((f) => rainCellsAt(day + f).filter((c) => c.strength > 0.2))
+    routeCache.clear()
+    snowCache.clear()
   }
-  const pts = routePath(r.from, r.to)
+  return showerCache.cells
+}
+
+/** Strongest shower a path crosses in one set of cells (0 = none). */
+function worstOnPath(cells: RainCell[], pts: [number, number][]): number {
   let worst = 0
-  for (const c of showerCache.cells) {
+  for (const c of cells) {
     if (c.strength <= worst) continue
     const k = Math.cos((c.lat * Math.PI) / 180)
     for (let i = 1; i < pts.length; i++) {
@@ -121,6 +132,46 @@ export function showersOnRoute(s: GameState, r: Pick<Route, 'from' | 'to'>): num
     }
   }
   return worst
+}
+
+/** How strong the showers are that the route flies through today, averaged over the day (0 = none, 1 = all day in
+ *  the heart of a storm). Light rain (below 0.35) does not count. */
+export function showersOnRoute(s: GameState, r: Pick<Route, 'from' | 'to'>): number {
+  const sets = dayCells(s.day)
+  const key = r.from + '>' + r.to
+  const hit = routeCache.get(key)
+  if (hit !== undefined) return hit
+  const pts = routePath(r.from, r.to)
+  let sum = 0
+  for (const cells of sets) {
+    const w = worstOnPath(cells, pts)
+    if (w > 0.35) sum += w
+  }
+  const v = sum / sets.length
+  routeCache.set(key, v)
+  return v
+}
+
+/** How much snow falls on an airport today, averaged over the day (0 = none, 1 = heavy all day). */
+export function snowAtAirport(s: GameState, iata: string): number {
+  const sets = dayCells(s.day)
+  const hit = snowCache.get(iata)
+  if (hit !== undefined) return hit
+  const a = airport(iata)
+  const k = Math.cos((a.lat * Math.PI) / 180)
+  let sum = 0
+  for (const cells of sets) {
+    let worst = 0
+    for (const c of cells) {
+      if (!c.snow || c.strength <= worst) continue
+      const dx = (((a.lon - c.lon + 540) % 360) - 180) * k
+      if (Math.hypot(dx, a.lat - c.lat) <= c.size * 1.2) worst = c.strength
+    }
+    sum += worst
+  }
+  const v = sum / sets.length
+  snowCache.set(iata, v)
+  return v
 }
 
 // ---------- for the map only ----------
@@ -155,50 +206,6 @@ export interface PressureSystem {
   born: number
 }
 
-const pressCache = { t: NaN, list: [] as PressureSystem[] }
-
-/** Low and high pressure areas of the westerlies at game time t. Lows are born at 40-60 degrees, deepen, drift east
- *  (and a little towards the pole) and fill up after a few days; more of them in winter. Highs sit nearer 30-45 degrees
- *  and move slower. The wind turns around them: anticlockwise round a low in the north, clockwise in the south. */
-export function pressureSystemsAt(t: number): PressureSystem[] {
-  if (Math.abs(pressCache.t - t) < 0.01) return pressCache.list
-  const out: PressureSystem[] = []
-  const day = Math.floor(t)
-  for (let d = day - 6; d <= day; d++) {
-    const doy = ((d % 365) + 365) % 365
-    const month = Math.min(11, Math.floor(doy / 30.42))
-    for (const north of [true, false]) {
-      const sgn = north ? 1 : -1
-      const per = frontsPerDay(month, north)
-      const lows = Math.floor(per) + (hash(d, 7000 + (north ? 1 : 2)) < per % 1 ? 1 : 0)
-      for (let k = 0; k < 4; k++) {
-        const isLow = k < lows
-        if (!isLow && k >= lows + (hash(d, 7100 + k + (north ? 0 : 9)) < 0.6 ? 1 : 0)) continue
-        const id = (d + 10000) * 16 + (north ? 0 : 8) + k
-        const born = d + hash(id, 1)
-        const life = isLow ? 3 + 2.5 * hash(id, 2) : 4 + 3 * hash(id, 2)
-        const age = (t - born) / life
-        if (age <= 0 || age >= 1) continue
-        const lon0 = -180 + 360 * hash(id, 5)
-        const lat0 = isLow ? 42 + 18 * hash(id, 6) : 30 + 15 * hash(id, 6)
-        const dt = t - born
-        const lon = lon0 + (isLow ? 9 : 5) * dt
-        const lat = sgn * (lat0 + (isLow ? 1.2 * dt : 0))
-        const grow = Math.sin(Math.PI * age) ** 0.7
-        out.push({
-          id, kind: isLow ? 'low' : 'high', born, age,
-          lon: ((lon + 540) % 360) - 180, lat,
-          radius: isLow ? 7 + 5 * hash(id, 7) : 11 + 6 * hash(id, 7),
-          speed: grow * (isLow ? 80 + 50 * hash(id, 8) : 40 + 20 * hash(id, 8)),
-        })
-      }
-    }
-  }
-  pressCache.t = t
-  pressCache.list = out
-  return out
-}
-
 /** Extra wind from the pressure systems at one place, km/h (u east, v north). */
 function swirl(lon: number, lat: number, t: number): [number, number, number] {
   let u = 0
@@ -231,6 +238,7 @@ export interface RainCell {
   size: number // radius in degrees
   strength: number // 0..1
   seed: number
+  snow?: boolean // falls as snow
 }
 
 function hash(a: number, b: number): number {
@@ -245,29 +253,24 @@ function hash(a: number, b: number): number {
 const SHOWER_SPOTS: { lon: [number, number]; lat: [number, number]; months: number[]; n: number; east?: boolean }[] = [
   { lon: [-92, -60], lat: [12, 28], months: [5, 6, 7, 8, 9, 10], n: 6 }, // Caribbean, Gulf of Mexico, Florida
   { lon: [70, 122], lat: [8, 26], months: [5, 6, 7, 8, 9], n: 10 }, // South and Southeast Asian monsoon
+  { lon: [70, 92], lat: [12, 27], months: [5, 6, 7, 8], n: 7 }, // Indian monsoon, wet nearly every day
   { lon: [-10, 40], lat: [5, 14], months: [5, 6, 7, 8], n: 5 }, // West African monsoon
   { lon: [120, 150], lat: [-20, -10], months: [11, 0, 1, 2], n: 6 }, // northern Australia
   { lon: [-65, -40], lat: [-25, -5], months: [10, 11, 0, 1, 2], n: 5 }, // South American summer
-  // Summer thunderstorms over the land at mid latitudes; these move east with the westerlies.
-  { lon: [-104, -80], lat: [30, 46], months: [4, 5, 6, 7], n: 6, east: true }, // US plains and Midwest
-  { lon: [-5, 30], lat: [42, 55], months: [5, 6, 7], n: 4, east: true }, // Europe
+  // Stationary rain fronts of early summer in East Asia; these move east with the westerlies.
   { lon: [100, 125], lat: [24, 36], months: [5, 6], n: 6, east: true }, // plum rain in China and Japan
   { lon: [128, 142], lat: [30, 38], months: [5, 6], n: 3, east: true }, // rainy season in Japan
-  { lon: [-62, -48], lat: [-36, -24], months: [10, 11, 0, 1], n: 4, east: true }, // Argentina and southern Brazil
 ]
 
-/** Rain fronts of the westerlies: how many start per day in each hemisphere, by month (more in winter). */
-function frontsPerDay(month: number, north: boolean): number {
-  const winter = north ? [10, 11, 0, 1, 2].includes(month) : [4, 5, 6, 7, 8].includes(month)
-  const summer = north ? [5, 6, 7].includes(month) : [11, 0, 1].includes(month)
-  return winter ? 2.2 : summer ? 1.1 : 1.6
-}
+const cellCache = { t: NaN, cells: [] as RainCell[] }
 
 /** Shower cells at game time t (days since 1 January of the start year, with fractions). Cells are born, grow, fade and
  *  drift west with the trade winds, so a route gets showers on some days and not on others. The same cells are drawn
  *  on the map and slow down the flights that pass through them. */
 export function rainCellsAt(t: number): RainCell[] {
+  if (Math.abs(cellCache.t - t) < 0.002) return cellCache.cells
   const out: RainCell[] = []
+  const add2 = (c: RainCell) => out.push(c)
   const day = Math.floor(t)
   for (let d = day - 6; d <= day; d++) {
     const doy = ((d % 365) + 365) % 365
@@ -304,40 +307,27 @@ export function rainCellsAt(t: number): RainCell[] {
       }
       i += 40
     }
-    // Cold fronts: a curved band of rain that trails from each low towards the equator and the west, and moves
-    // with the low. They cross the oceans and the continents, so Europe, North America, East Asia and the southern
-    // oceans get rainy days too.
-    for (const p of pressureSystemsAt(t)) {
-      if (p.kind !== 'low' || p.born < d || p.born >= d + 1) continue
-      if (p.age < 0.12 || p.age > 0.92) continue
-      const sgn = p.lat >= 0 ? 1 : -1
-      const fade = Math.sin(Math.PI * Math.min(1, (p.age - 0.12) / 0.8))
-      const len = 10 + 12 * hash(p.id, 3)
-      const m = 5 + Math.floor(len / 3)
-      for (let k = 0; k < m; k++) {
-        const q = k / (m - 1)
-        const j = p.id * 40 + k
-        const patchy = hash(p.id, k * 7 + 3)
-        if (patchy < 0.15) continue // gaps along the band
-        // From just east of the low's centre down to the south-west, bowing east like a real cold front.
-        const lat = p.lat - sgn * (2 + q * len)
-        const lon = p.lon + 4 - q * len * (0.5 + 0.5 * hash(p.id, 4)) + Math.sin(Math.PI * q) * 5
-        out.push({ lon: ((lon + 540) % 360) - 180, lat, size: 1.1 + 1.3 * hash(p.id, k * 13 + 8), strength: fade * (0.45 + 0.55 * patchy) * (1 - 0.3 * q), seed: j })
-      }
-    }
+    if (d >= day - 1) looseCells(d, t, add2)
   }
+  // Lows: warm and cold fronts, occlusions and the showers behind them.
+  const doy = ((day % 365) + 365) % 365
+  for (const p of pressureSystemsAt(t)) if (isLow(p)) lowCells(p, t, doy, add2)
+  // Rain or snow: by place and season, a little different per cell.
+  for (const c of out) if (c.snow === undefined) c.snow = snowAt(c.lon, c.lat, doy, hash(c.seed, 77))
+  cellCache.t = t
+  cellCache.cells = out
   return out
 }
 
 /** Points for a heat map of the shower cells: each cell is a little cloud of points, strongest in the middle. */
-export function rainPoints(cells: RainCell[]): { lon: number; lat: number; w: number }[] {
-  const out: { lon: number; lat: number; w: number }[] = []
+export function rainPoints(cells: RainCell[]): { lon: number; lat: number; w: number; snow: boolean }[] {
+  const out: { lon: number; lat: number; w: number; snow: boolean }[] = []
   for (const c of cells) {
     const n = 6 + Math.floor(14 * c.size)
     for (let j = 0; j < n; j++) {
       const a = hash(c.seed, j * 2 + 1) * 2 * Math.PI
       const r = c.size * Math.sqrt(hash(c.seed, j * 2 + 2))
-      out.push({ lon: ((c.lon + r * Math.cos(a) * 1.6 + 540) % 360) - 180, lat: c.lat + r * Math.sin(a), w: c.strength * (1 - (r / c.size) * 0.6) })
+      out.push({ lon: ((c.lon + r * Math.cos(a) * 1.6 + 540) % 360) - 180, lat: c.lat + r * Math.sin(a), w: c.strength * (1 - (r / c.size) * 0.6), snow: !!c.snow })
     }
   }
   return out

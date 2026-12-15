@@ -187,9 +187,13 @@ export interface Base {
   /** Own maintenance base (MRO) and own catering kitchen: big late-game investments. */
   mro?: boolean
   kitchen?: boolean
+  /** Own winter service: de-icing and snow clearing. */
+  winter?: boolean
+  /** Earned from other airlines by the winter service, in total. */
+  winterEarned?: number
 }
 
-export type UpgradeKind = 'runway' | 'extraRunway' | 'terminal' | 'hub' | 'lounge'
+export type UpgradeKind = 'runway' | 'extraRunway' | 'terminal' | 'hub' | 'lounge' | 'winter'
 
 export interface UsedOffer {
   id: string

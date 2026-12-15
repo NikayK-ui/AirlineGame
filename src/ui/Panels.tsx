@@ -29,7 +29,8 @@ import { useUi } from './uiState'
 import { bellyKg, conversionInfo, flightCargoKg, isFreighter, refCargoRate, routeCargoRate } from '../engine/cargo'
 import { rate, tonnes } from './Cargo'
 import { DemandBox } from './Research'
-import { routeBlockHours, showersOnRoute } from '../engine/winds'
+import { routeBlockHours, showersOnRoute, snowAtAirport } from '../engine/winds'
+import { WINTER_DAYS, WINTER_LEFT, otherDepartures, winterIncome, winterYearly } from '../engine/winter'
 import { monthOf } from '../engine/weather'
 
 /** Hours as 7:05. */
@@ -929,6 +930,30 @@ export function Airports({ selected, onSelect }: { selected: string | null; onSe
   )
 }
 
+/** Winter service at a base: de-icing and snow clearing. */
+function WinterCard({ iata }: { iata: string }) {
+  const { s, t, money, date, act } = useRunningGame()
+  const b = baseOf(s, iata)
+  if (!b) return null
+  const snow = snowAtAirport(s, iata)
+  return (
+    <div className="card inset">
+      <h4>{t('winter.title')}</h4>
+      {b.winter ? (
+        <p className="good">{t('winter.have', { earned: money(b.winterEarned ?? 0) })}</p>
+      ) : b.upgrade?.kind === 'winter' ? (
+        <p>{t('ap.upgradeBusy', { date: date(b.upgrade.readyDay) })}</p>
+      ) : (
+        <button disabled={!!b.upgrade} onClick={() => act((g) => startUpgrade(g, iata, 'winter'))}>
+          {t('winter.build', { cost: money(upgradeCost(s, 'winter', iata)), yearly: money(winterYearly(s, iata)), months: Math.round(WINTER_DAYS / 30.4) })}
+        </button>
+      )}
+      <p className="muted small">{t('winter.help', { pct: Math.round((1 - WINTER_LEFT) * 100), n: Math.round(otherDepartures(s, iata)) })}</p>
+      {snow > 0.02 && <p className="small">❄ {t('winter.today', { pct: Math.round(snow * 100), v: money(b.winter ? winterIncome(s, iata) : 0) })}</p>}
+    </div>
+  )
+}
+
 function AirportCard({ iata }: { iata: string }) {
   const { s, t, money, date, act } = useRunningGame()
   const a = airport(iata)
@@ -988,6 +1013,7 @@ function AirportCard({ iata }: { iata: string }) {
             )}
             <p className="muted small">{t('ap.loungeHelp')}</p>
           </div>
+          <WinterCard iata={iata} />
           <BaseFacilities iata={iata} />
         </>
       ) : (

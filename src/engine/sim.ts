@@ -20,6 +20,7 @@ import { LIVERY_NEW_EFFECT, liveryCost, liveryChangeBoosts, liveryNewFactor, run
 import { weeklyStars } from './stars'
 import { WEATHER_IMPACT, monthOf, moveStorms, rollWeather, weatherOf } from './weather'
 import { routeBlockHours, showersOnRoute } from './winds'
+import { SNOW_CANCEL, SNOW_DELAY, WINTER_DAYS, WINTER_LEFT, snowTrouble, winterCost, winterDay } from './winter'
 
 /** Extra hours per flight to steer around the showers of the tropical rain belt. */
 export const ITCZ_DETOUR_H = 0.25
@@ -732,6 +733,7 @@ export function upgradeCost(s: GameState, kind: UpgradeKind, iata: string): numb
   const big = airport(iata).size === 'L'
   if (kind === 'hub') return hubCost(s, iata)
   if (kind === 'lounge') return loungeBuildCost(s, iata, Math.min(3, (baseOf(s, iata)?.lounge ?? 0) + 1))
+  if (kind === 'winter') return winterCost(s, iata)
   if (kind === 'runway') return money2020(s, big ? 300e6 : 180e6)
   if (kind === 'terminal') return money2020(s, big ? 450e6 : 90e6)
   return money2020(s, big ? 900e6 : 600e6)
@@ -740,6 +742,7 @@ export function upgradeCost(s: GameState, kind: UpgradeKind, iata: string): numb
 export function upgradeDays(kind: UpgradeKind): number {
   if (kind === 'hub') return 90
   if (kind === 'lounge') return 60
+  if (kind === 'winter') return WINTER_DAYS
   return kind === 'extraRunway' ? 4 * DAYS_PER_YEAR : 2 * DAYS_PER_YEAR
 }
 
@@ -757,6 +760,7 @@ export function startUpgrade(s: GameState, iata: string, kind: UpgradeKind) {
   if (kind === 'terminal' && b.terminal) throw new GameError('err.maxUpgrade')
   if (kind === 'hub' && b.hub) throw new GameError('err.maxUpgrade')
   if (kind === 'lounge' && (b.lounge ?? 0) >= 3) throw new GameError('err.maxUpgrade')
+  if (kind === 'winter' && b.winter) throw new GameError('err.maxUpgrade')
   if (kind === 'hub' && deliveredCount(s) < HUB_MIN_PLANES) throw new GameError('err.hubPlanes', { n: HUB_MIN_PLANES })
   const cost = upgradeCost(s, kind, iata)
   assertCanSpend(s, cost)
@@ -915,6 +919,7 @@ export function simulateDay(s: GameState, world = true) {
       else if (b.upgrade.kind === 'terminal') b.terminal = true
       else if (b.upgrade.kind === 'hub') b.hub = true
       else if (b.upgrade.kind === 'lounge') b.lounge = (b.lounge ?? 0) + 1
+      else if (b.upgrade.kind === 'winter') b.winter = true
       else b.extraRunways += 1
       news(s, 'news.upgradeDone', { iata: b.iata })
       b.upgrade = null
@@ -1025,7 +1030,12 @@ export function simulateDay(s: GameState, world = true) {
       let opShare = 1
       if (strike) opShare -= strike.factor
       const storm = s.events.find((e) => e.kind === 'storm' && e.region && (inRegion(airport(r.from), e.region) || inRegion(airport(r.to), e.region)))
-      if (storm) opShare -= WEATHER_IMPACT[weatherOf(storm)].cancel
+      // Ice and snow storms hurt less where you run your own winter service.
+      const iceGuard = (k: string) => (k === 'ice' || k === 'snow') && (baseOf(s, r.from)?.winter || baseOf(s, r.to)?.winter) ? WINTER_LEFT : 1
+      if (storm) opShare -= WEATHER_IMPACT[weatherOf(storm)].cancel * iceGuard(weatherOf(storm))
+      // Snow on the airports at either end.
+      const snow = Math.max(snowTrouble(s, r.from), snowTrouble(s, r.to))
+      if (snow > 0) opShare -= SNOW_CANCEL * Math.min(1, snow)
       if (s.events.some((e) => e.kind === 'closure' && e.region && (inRegion(airport(r.from), e.region) || inRegion(airport(r.to), e.region)))) opShare = 0
       opShare = Math.max(0, opShare)
       agg.cancelled += flightsToday * (1 - opShare)
@@ -1058,7 +1068,7 @@ export function simulateDay(s: GameState, world = true) {
       const q = (1 - Math.min(0.35, age * 0.012)) * (0.8 + (0.2 * p.condition) / 100)
       agg.quality += q * flown
       agg.qn += flown
-      const dp = Math.min(0.95, delayChance(s, fly) + (storm ? WEATHER_IMPACT[weatherOf(storm)].delay : 0) + (rain > 0 ? 0.03 + 0.06 * rain : 0))
+      const dp = Math.min(0.95, delayChance(s, fly) + (storm ? WEATHER_IMPACT[weatherOf(storm)].delay * iceGuard(weatherOf(storm)) : 0) + (rain > 0 ? 0.03 + 0.1 * rain : 0) + SNOW_DELAY * Math.min(1, snow))
       agg.delayP += dp * flown
       delayedTotal += dp * flown
 
@@ -1305,6 +1315,7 @@ export function simulateDay(s: GameState, world = true) {
   L.marketing = L.marketing ?? 0
   if (fuelPrice > 0) settleContracts(s, L.fuel / fuelPrice)
   facilityDay(s, L)
+  winterDay(s, L)
   // Profit tax: a quarter of each day's profit. Losses are not taxed.
   L.tax = Math.max(0, ledgerIncome(L) - ledgerCosts(L)) * TAX_RATE
   s.cash += ledgerIncome(L) - ledgerCosts(L)

@@ -215,7 +215,7 @@ function climateGeo(s: GameState, on: boolean, t: (k: string) => string, wind = 
     }
   }
   if (on) {
-    for (const p of rainPoints(rainCellsAt(now))) features.push({ type: 'Feature', geometry: { type: 'Point', coordinates: [p.lon, p.lat] }, properties: { kind: 'rain', w: p.w } })
+    for (const p of rainPoints(rainCellsAt(now))) features.push({ type: 'Feature', geometry: { type: 'Point', coordinates: [p.lon, p.lat] }, properties: { kind: p.snow ? 'snow' : 'rain', w: p.w } })
     features.push({ type: 'Feature', geometry: { type: 'Point', coordinates: [-30, itczLat(s.day % 365) - 7] }, properties: { kind: 'label', text: t('map.itcz') } })
   }
   return { type: 'FeatureCollection' as const, features }
@@ -403,6 +403,17 @@ export function MapView({ s, tick, range, selectedRoute, onAirport, onRoute, onE
           'heatmap-radius': ['interpolate', ['exponential', 2], ['zoom'], 1, 7, 3, 18, 6, 100],
           'heatmap-opacity': 0.8,
           'heatmap-color': ['interpolate', ['linear'], ['heatmap-density'], 0, 'rgba(0,0,0,0)', 0.08, 'rgba(95,61,196,0.35)', 0.2, '#1c7ed6', 0.4, '#37b24d', 0.6, '#fcc419', 0.8, '#f76707', 1, '#e03131'],
+        },
+      })
+      // Snow: pale blue at the edges to white in the heart, like snow on a radar picture.
+      m.addLayer({
+        id: 'snowfall', type: 'heatmap', source: 'climate', filter: ['==', ['get', 'kind'], 'snow'],
+        paint: {
+          'heatmap-weight': ['get', 'w'],
+          'heatmap-intensity': ['interpolate', ['linear'], ['zoom'], 1, 0.9, 5, 1.6],
+          'heatmap-radius': ['interpolate', ['exponential', 2], ['zoom'], 1, 7, 3, 18, 6, 100],
+          'heatmap-opacity': 0.9,
+          'heatmap-color': ['interpolate', ['linear'], ['heatmap-density'], 0, 'rgba(0,0,0,0)', 0.08, 'rgba(116,192,252,0.35)', 0.25, '#74c0fc', 0.5, '#a5d8ff', 0.75, '#e7f5ff', 1, '#ffffff'],
         },
       })
       for (const w of Object.keys(WEATHER_COLOR) as WeatherKind[]) m.addImage('wx-' + w, weatherIcon(w), { pixelRatio: 2 })
