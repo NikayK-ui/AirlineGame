@@ -1,5 +1,5 @@
 /** The game version players see. Bump the minor number (1.1, 1.2, ...) for every update and add a CHANGELOG entry at the top. */
-export const VERSION = '1.2'
+export const VERSION = '1.3'
 
 export interface ChangelogEntry {
   version: string
@@ -9,6 +9,64 @@ export interface ChangelogEntry {
 }
 
 export const CHANGELOG: ChangelogEntry[] = [
+  {
+    version: '1.3',
+    date: '2026-12-15',
+    nl: [
+      {
+        title: 'Weer: gevarieerder en realistischer',
+        items: [
+          'Lagedrukgebieden ontstaan nu op de plekken waar dat in het echt gebeurt (ongeveer 19 gebieden, zoals bij IJsland, de Golf van Genua en Japan) en volgen echte stormbanen. Elk lagedrukgebied is anders van vorm en grootte.',
+          'Fronten hebben een levensloop: eerst een breed warmtefront met gewone regen en een smal koufront met buien, later een occlusie die om de kern heen krult. Achter het koufront vallen losse buien.',
+          'Losse buien: onweer boven land in de middag (op lokale tijd), nachtelijke onweerscomplexen, de moesson en blokkades waarbij het weer dagenlang hetzelfde blijft.',
+          'Vliegtuigen vliegen alleen nog om echte onweerswolken heen. Gewone regen vliegen ze door en dat geeft alleen wat vertraging bij de nadering als het boven het vliegveld regent. Het weer is beter verspreid: vaker een bui, minder grote omwegen.',
+          'Op de kaart: onweer met een rode kern en bliksemflitsen, gewone regen zacht blauw en groen.',
+        ],
+      },
+      {
+        title: 'Sneeuw en winterdienst',
+        items: [
+          'Sneeuw valt waar en wanneer het koud genoeg is, inclusief meersneeuw bij de Grote Meren en Japan en poollagen. Op de kaart is sneeuw lichtblauw tot wit.',
+          'Sneeuw zorgt voor vertraging en geannuleerde vluchten. Een ❄ op de kaart, een regel in de routekaart en een nieuwsbericht laten zien waar het je raakt.',
+          'Nieuw bij elke basis: een eigen winterdienst (ontijzelen en sneeuwruimen). Je eigen vluchten hebben 70% minder last van sneeuw en ijzel, en andere maatschappijen betalen je op sneeuwdagen voor het gebruik.',
+        ],
+      },
+      {
+        title: 'Vracht en prijzen',
+        items: [
+          'Bijzondere vracht: grote vrachtvliegtuigen vanaf 50 ton vervoeren medicijnen, dieren, gevaarlijke stoffen en waardevolle zendingen voor ongeveer het dubbele tarief. Extra grote stukken passen alleen in de grootste (vanaf 90 ton, zoals 747F en 777F). Grote vrachtvliegtuigen op lange routes zijn nu winstgevend.',
+          'De prijsagent mikt op precies volle vliegtuigen en verhoogt prijzen minder ver (tot 1,2 tot 1,4 keer het normale tarief).',
+        ],
+      },
+    ],
+    en: [
+      {
+        title: 'Weather: more varied and realistic',
+        items: [
+          'Lows now form where they do in reality (about 19 regions, such as near Iceland, the Gulf of Genoa and Japan) and follow real storm tracks. Every low has its own shape and size.',
+          'Fronts have a life cycle: first a wide warm front with steady rain and a narrow cold front with showers, later an occlusion that curls round the centre. Loose showers follow behind the cold front.',
+          'Loose showers: afternoon thunderstorms over land (by local time), night-time storm complexes, the monsoon, and blocking patterns that keep the weather the same for days.',
+          'Planes only fly round real thunderstorms. They fly through ordinary rain, which only slows the approach when it rains at the airport. The weather is spread more evenly: more flights see a shower, fewer take big detours.',
+          'On the map: thunderstorms with a red heart and lightning flashes, ordinary rain in soft blue and green.',
+        ],
+      },
+      {
+        title: 'Snow and winter service',
+        items: [
+          'Snow falls where and when it is cold enough, including lake-effect snow near the Great Lakes and Japan and polar lows. On the map snow shows pale blue to white.',
+          'Snow causes delays and cancellations. A ❄ on the map, a line in the route card and a news item show where it hits you.',
+          'New at every base: your own winter service (de-icing and snow clearing). Your own flights suffer 70% less from snow and ice, and other airlines pay you to use it on snow days.',
+        ],
+      },
+      {
+        title: 'Cargo and fares',
+        items: [
+          'Special cargo: big freighters from 50 t carry pharma, live animals, dangerous goods and valuables for about twice the rate. Outsize pieces only fit the biggest (from 90 t, such as the 747F and 777F). Big freighters on long routes now make money.',
+          'The price agent aims for exactly full planes and raises fares less far (up to 1.2 to 1.4 times the normal fare).',
+        ],
+      },
+    ],
+  },
   {
     version: '1.2',
     date: '2026-12-15',
