@@ -153,6 +153,8 @@ export interface RouteStats {
   service?: number // on-board product score
   transfer?: number // connecting passengers per day, both directions
   missed?: number // passengers who missed a connection
+  /** What happened to the passengers who missed their connection onto this flight (per day), and what it cost. */
+  missedHow?: { sameDay: number; hotel: number; other: number; eu: number; vouchers: number; hotels: number; rebooking: number; euComp: number }
   cargo?: number // kg per day, both directions
   cargoCap?: number // kg capacity per day, both directions
   cargoRevenue?: number
@@ -167,6 +169,8 @@ export interface Base {
   terminal: boolean
   hub: boolean
   lounge?: number // 0..3
+  /** Minimum connection time at a hub, minutes (default 60). */
+  connectTime?: 45 | 60 | 90
   upgrade: null | { kind: UpgradeKind; readyDay: number }
 }
 
@@ -213,6 +217,8 @@ export interface LedgerDay {
   service: number
   onboardSales: number
   compensation?: number
+  /** Missed connections: meal vouchers, hotels, tickets on other airlines and EU compensation. */
+  connections?: number
   agents?: number
   marketing?: number
   loyalty?: number

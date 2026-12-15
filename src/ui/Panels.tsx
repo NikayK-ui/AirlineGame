@@ -6,13 +6,14 @@ import {
   commonalityDiscount, gateFee, maintPerHour, newPrice, refFare, standardTurnaround, typeBaseMaintPerDay, yearFrac, yearOf,
 } from '../engine/economy'
 import { distanceKm } from '../engine/geo'
+import { CONNECT_TIMES, connectTimeOf } from '../engine/connections'
 import { baseProblem, routeRightsProblem } from '../engine/rules'
 import {
   HUB_MIN_PLANES, USED_MARKET_FROM_DAY, assign, bulkDiscount, deliveredCount, baseCost, baseOf, buyNew, buyPrice, buyUsed, checkCost, closeRoute,
   companyValue, countByType, delayChance, deliveryDays, effectiveRunway, firstPlaneCap, gateFactor,
   isOver, leaseMonthly, leaseNew, ledgerCosts, ledgerIncome, orderTotal, maxExtraWeekly, minTurnaround, openBase, openRoute, planeAgeYears,
   convertPlane, staffCount, planeHoursPerWeek, repayLoan, setCargoPrice, routeProblem, sellPlane, setPrices, setManualPrice, setReg, setReserve,
-  setTurnaround, slotsAt, slotsUsed, startCheck, startUpgrade, upgradeCost,
+  pickReserve, setConnectTime, setTurnaround, slotsAt, slotsUsed, startCheck, startUpgrade, upgradeCost,
 } from '../engine/actions'
 import { CLASSES, type AircraftType, type LedgerDay, type Plane, type Route } from '../engine/types'
 import { AircraftPhoto } from './AircraftPhoto'
@@ -39,7 +40,7 @@ import { competitionFactor, rivalsOn } from '../engine/ai'
 const pct = (v: number) => Math.round(v * 100) + '%'
 
 function sumLedger(days: LedgerDay[]) {
-  const z = { revenue: 0, fuel: 0, maintenance: 0, crew: 0, fees: 0, gates: 0, service: 0, onboardSales: 0, pointsSales: 0, compensation: 0, agents: 0, marketing: 0, loyalty: 0, lounges: 0, cargoRevenue: 0, cargoCosts: 0, alliance: 0, allianceIncome: 0, tax: 0, leases: 0, overhead: 0, interest: 0, pax: 0 }
+  const z = { revenue: 0, fuel: 0, maintenance: 0, crew: 0, fees: 0, gates: 0, service: 0, onboardSales: 0, pointsSales: 0, compensation: 0, connections: 0, agents: 0, marketing: 0, loyalty: 0, lounges: 0, cargoRevenue: 0, cargoCosts: 0, alliance: 0, allianceIncome: 0, tax: 0, leases: 0, overhead: 0, interest: 0, pax: 0 }
   for (const d of days) for (const k of Object.keys(z) as (keyof typeof z)[]) z[k] += d[k] ?? 0
   const L = { day: 0, ...z }
   const costs = ledgerCosts(L)
@@ -178,6 +179,16 @@ export function Fleet({ focus, onFocus }: { focus: string | null; onFocus: (id: 
   const deliveries = s.planes.filter((p) => p.status === 'delivery').sort((a, b) => a.statusUntil - b.statusUntil)
   const reservesByBase = new Map<string, number>()
   for (const p of s.planes) if (p.status === 'reserve') reservesByBase.set(p.base, (reservesByBase.get(p.base) ?? 0) + 1)
+  // How many flying planes per base a reserve there could take over (range, runway, passenger or freighter).
+  const spares = s.planes.filter((p) => p.status === 'reserve')
+  const coverage = new Map<string, { ok: number; all: number }>()
+  for (const p of s.planes) {
+    if (p.status !== 'active' || p.schedule.length === 0 || !reservesByBase.has(p.base)) continue
+    const c = coverage.get(p.base) ?? { ok: 0, all: 0 }
+    c.all++
+    if (pickReserve(s, p, spares)) c.ok++
+    coverage.set(p.base, c)
+  }
   if (s.planes.length === 0) return <p className="muted">{t('fleet.empty')}</p>
   return (
     <div>
@@ -204,7 +215,10 @@ export function Fleet({ focus, onFocus }: { focus: string | null; onFocus: (id: 
         ) : (
           <div className="row wrap">
             {[...reservesByBase].map(([b, n]) => (
-              <span key={b} className="chip">{b}: {n}</span>
+              <span key={b} className="chip">
+                {b}: {n}
+                {coverage.get(b) && <span className={coverage.get(b)!.ok < coverage.get(b)!.all ? 'bad' : 'muted'}> · {t('fleet.covers', { ok: coverage.get(b)!.ok, all: coverage.get(b)!.all })}</span>}
+              </span>
             ))}
           </div>
         )}
@@ -612,7 +626,17 @@ function RouteCard({ r, open, onToggle }: { r: Route; open: boolean; onToggle: (
             <span>{t('route.profit')}: {money(profit)}</span>
             {r.stats.service !== undefined && <span>{t('route.service')}: {Math.round(r.stats.service * 100)}</span>}
             {(r.stats.transfer ?? 0) > 0 && <span>{t('route.transfer')}: {Math.round(r.stats.transfer ?? 0)}</span>}
-            {(r.stats.missed ?? 0) >= 0.5 && <span className="bad">{t('route.missed')}: {Math.round(r.stats.missed ?? 0)}</span>}
+            {(r.stats.missed ?? 0) >= 0.5 && (
+              <span className="bad" title={t('route.missedHelp')}>
+                {t('route.missed')}: {Math.round(r.stats.missed ?? 0)}
+                {r.stats.missedHow && (
+                  <span className="muted">
+                    {' '}({t('route.missedHow', { same: Math.round(r.stats.missedHow.sameDay), hotel: Math.round(r.stats.missedHow.hotel), other: Math.round(r.stats.missedHow.other) })}
+                    {r.stats.missedHow.eu >= 0.5 ? ', ' + t('route.missedEu', { n: Math.round(r.stats.missedHow.eu) }) : ''} · {money(r.stats.missedHow.vouchers + r.stats.missedHow.hotels + r.stats.missedHow.rebooking + r.stats.missedHow.euComp)})
+                  </span>
+                )}
+              </span>
+            )}
             {rivals.length > 0 && <span>{t('route.rivals')}: {rivals.map((x) => `${x.ai.name} ${x.weekly}/${t('fleet.wk')}`).join(', ')} ({t('comp.shareLoss', { pct: pct(1 - competitionFactor(s, r)) })})</span>}
             {(r.stats.cargoCap ?? 0) > 0 && <span>{t('route.cargo')}: {tonnes(r.stats.cargo ?? 0)} / {tonnes(r.stats.cargoCap ?? 0)} · {money(r.stats.cargoRevenue ?? 0)}</span>}
           </div>
@@ -897,6 +921,17 @@ function AirportCard({ iata }: { iata: string }) {
               <button className="primary" disabled={!!b.upgrade} onClick={() => act((g) => startUpgrade(g, iata, 'hub'))}>{t('ap.buildHub', { cost: money(upgradeCost(s, 'hub', iata)) })}</button>
             )}
             <p className="muted small">{t('ap.hubHelp')}</p>
+            {b.hub && (
+              <label className="connect-time">
+                {t('ap.connectTime')}
+                <select value={connectTimeOf(b)} onChange={(e) => act((g) => setConnectTime(g, iata, Number(e.target.value)))}>
+                  {CONNECT_TIMES.map((m) => (
+                    <option key={m} value={m}>{t('ap.connectOpt.' + m)}</option>
+                  ))}
+                </select>
+                <span className="muted small">{t('ap.connectHelp')}</span>
+              </label>
+            )}
           </div>
           <div className="card inset">
             <h4>{t('ap.lounge')}</h4>
@@ -954,7 +989,7 @@ export function Finance() {
   const m = sumLedger(s.ledger.slice(-30))
   const rows: [string, number][] = [
     ['fin.revenue', m.revenue], ['fin.cargoRevenue', m.cargoRevenue], ['fin.allianceIncome', m.allianceIncome], ['fin.onboardSales', m.onboardSales], ['fin.pointsSales', m.pointsSales], ['fin.fuel', -m.fuel], ['fin.maintenance', -m.maintenance], ['fin.crew', -m.crew],
-    ['fin.service', -m.service], ['fin.gates', -m.gates], ['fin.fees', -m.fees], ['fin.compensation', -m.compensation], ['fin.agents', -m.agents], ['fin.marketing', -m.marketing], ['fin.loyalty', -m.loyalty], ['fin.lounges', -m.lounges], ['fin.cargoCosts', -m.cargoCosts], ['fin.alliance', -m.alliance], ['fin.leases', -m.leases],
+    ['fin.service', -m.service], ['fin.gates', -m.gates], ['fin.fees', -m.fees], ['fin.compensation', -m.compensation], ['fin.connections', -m.connections], ['fin.agents', -m.agents], ['fin.marketing', -m.marketing], ['fin.loyalty', -m.loyalty], ['fin.lounges', -m.lounges], ['fin.cargoCosts', -m.cargoCosts], ['fin.alliance', -m.alliance], ['fin.leases', -m.leases],
     ['fin.overhead', -m.overhead], ['fin.interest', -m.interest], ['fin.tax', -m.tax],
   ]
   return (

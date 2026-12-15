@@ -12,6 +12,7 @@ import { ME, ALLIANCE_MIN_PLANES, FOUND_MIN_PLANES, FOUND_MIN_REP, allianceDaily
 import { CARGO_DIVISION_PLANES, cargoDemand, cargoDivisionCost, cargoHandling, cargoShare, conversionInfo, flightCargoKg, isFreighter, refCargoRate, routeCargoRate, sizeOf } from './cargo'
 import { runPriceAgent } from './pricing'
 import { backfillHistory, recordDay } from './history'
+import { CONNECT_DEMAND, CONNECT_FARE, CONNECT_MISS, addMissed, connectTimeOf, emptyMissed, missedConnections, missedCost, type MissedResult } from './connections'
 import { LIVERY_NEW_EFFECT, liveryCost, liveryChangeBoosts, liveryNewFactor, runMarketingAgent, campaignBoost, campaignProblem, loungeBuildCost, loungeDailyCost, loungeLevel, loyaltyDay, loyaltyLaunchCost, loyaltyShareFactor, loyaltyStrength, newCampaign, reputationBoost } from './marketing'
 import { weeklyStars } from './stars'
 import { WEATHER_IMPACT, monthOf, moveStorms, rollWeather, weatherOf } from './weather'
@@ -625,6 +626,27 @@ export function suggestedPrice(s: GameState, r: Route, cls: (typeof CLASSES)[num
   return refFare(s, r.distance, cls, r.from, r.to)
 }
 
+/** The best free reserve at the plane's base that can fly ALL of its routes today: same type first, then another type
+ *  with enough range and a short enough runway (a 737 cannot take over a 777 flight to San Francisco). Among those, the
+ *  one whose seat count is closest; a smaller reserve simply carries fewer passengers. Freighters only cover freighters. */
+export function pickReserve(s: GameState, p: Plane, free: Plane[]): Plane | null {
+  const routes = p.schedule.map((a) => s.routes.find((r) => r.id === a.routeId)).filter((r): r is Route => !!r)
+  const seats = (x: Plane) => CLASSES.reduce((v, c) => v + x.config.cabin[c], 0)
+  const want = seats(p)
+  let best: Plane | null = null
+  let bestScore = Infinity
+  for (const x of free) {
+    if (x.base !== p.base || isFreighter(x) !== isFreighter(p)) continue
+    if (routes.some((r) => routeProblem(s, x, r))) continue
+    const score = (x.typeId === p.typeId ? 0 : 1000) + Math.abs(seats(x) - want)
+    if (score < bestScore) {
+      best = x
+      bestScore = score
+    }
+  }
+  return best
+}
+
 /** Why a plane cannot fly a route, or null if it can. */
 export function routeProblem(s: GameState, p: Plane, r: Route): string | null {
   const t = aircraft(p.typeId)
@@ -878,9 +900,9 @@ export function simulateDay(s: GameState, world = true) {
 
   // technical failures and reserves
   const strike = s.events.find((e) => e.kind === 'strike')
-  const reservesFree = new Map<string, number>()
-  for (const p of s.planes) if (p.status === 'reserve') reservesFree.set(p.base, (reservesFree.get(p.base) ?? 0) + 1)
-  const covered = new Set<string>()
+  const reservesFree = s.planes.filter((p) => p.status === 'reserve')
+  // Broken plane id -> the reserve that flies its schedule today.
+  const covered = new Map<string, Plane>()
   const brokenToday: string[] = []
   for (const p of s.planes) {
     if (p.status !== 'active' || p.schedule.length === 0) continue
@@ -899,10 +921,10 @@ export function simulateDay(s: GameState, world = true) {
   } else if (brokenToday.length > 1) news(s, 'news.brokenMany', { n: brokenToday.length, regs: brokenToday.slice(0, 5).join(', ') + (brokenToday.length > 5 ? ', …' : '') })
   for (const p of s.planes) {
     if (p.status !== 'broken' || p.schedule.length === 0) continue
-    const free = reservesFree.get(p.base) ?? 0
-    if (free > 0) {
-      reservesFree.set(p.base, free - 1)
-      covered.add(p.id)
+    const sub = pickReserve(s, p, reservesFree)
+    if (sub) {
+      reservesFree.splice(reservesFree.indexOf(sub), 1)
+      covered.set(p.id, sub)
     }
   }
 
@@ -961,6 +983,9 @@ export function simulateDay(s: GameState, world = true) {
     const discount = 1 - commonalityDiscount(typeCount.get(p.typeId) ?? 1)
     L.maintenance += maintPerHour(t, yearFrac(s)) * 0.5 * discount
     const flying = p.status === 'active' || covered.has(p.id)
+    // A reserve of another type flies with its own seats, fuel burn and crew.
+    const fly = covered.get(p.id) ?? p
+    const ft = aircraft(fly.typeId)
     for (const a of p.schedule) {
       const r = s.routes.find((x) => x.id === a.routeId)
       const agg = r && routeAgg.get(r.id)
@@ -984,37 +1009,37 @@ export function simulateDay(s: GameState, world = true) {
       agg.flights += flown
       // Today's winds make one direction faster than the other; shower cells on the route (the ones drawn on the map)
       // add a little detour and more delays. Showers come and go, so a route has them on some days only.
-      const bhDir = routeBlockHours(t, r, monthOf(s.day))
+      const bhDir = routeBlockHours(ft, r, monthOf(s.day))
       const rain = showersOnRoute(s, r)
       const bh = (bhDir.out + bhDir.back) / 2 + (rain > 0 ? ITCZ_DETOUR_H * Math.min(1, rain * 1.5) : 0)
       agg.hours = bh
       for (const c of CLASSES) {
-        const seatsC = (a.weekly / 7) * opShare * p.config.cabin[c]
+        const seatsC = (a.weekly / 7) * opShare * fly.config.cabin[c]
         if (seatsC <= 0) continue
         agg.seats[c] += seatsC
-        const sv = classService(s, p.config, c, bh)
+        const sv = classService(s, fly.config, c, bh)
         agg.score[c] += sv.score * seatsC
         agg.svcCost[c] += sv.cost * seatsC
         agg.svcRev[c] += sv.revenue * seatsC
         serviceRep += sv.score * seatsC
         serviceRepN += seatsC
-        if (p.config.dutyFree) agg.dutyFree += seatsC * shopShare(p.config, yearFrac(s), isHolidayAirport(airport(r.from)) || isHolidayAirport(airport(r.to)))
+        if (fly.config.dutyFree) agg.dutyFree += seatsC * shopShare(fly.config, yearFrac(s), isHolidayAirport(airport(r.from)) || isHolidayAirport(airport(r.to)))
       }
-      const freighter = isFreighter(p)
+      const freighter = isFreighter(fly)
       if (!freighter) agg.weekly += a.weekly * opShare
-      agg.cargoCap += (a.weekly / 7) * opShare * flightCargoKg(p, r.distance)
+      agg.cargoCap += (a.weekly / 7) * opShare * flightCargoKg(fly, r.distance)
       agg.cargoWeekly += a.weekly * opShare
       const q = (1 - Math.min(0.35, age * 0.012)) * (0.8 + (0.2 * p.condition) / 100)
       agg.quality += q * flown
       agg.qn += flown
-      const dp = Math.min(0.95, delayChance(s, p) + (storm ? WEATHER_IMPACT[weatherOf(storm)].delay : 0) + (rain > 0 ? 0.03 + 0.06 * rain : 0))
+      const dp = Math.min(0.95, delayChance(s, fly) + (storm ? WEATHER_IMPACT[weatherOf(storm)].delay : 0) + (rain > 0 ? 0.03 + 0.06 * rain : 0))
       agg.delayP += dp * flown
       delayedTotal += dp * flown
 
       const hours = flown * bh
-      const fuel = t.fuel * hours * (1 + age * 0.005) * fuelPrice
-      const maint = maintPerHour(t, yearFrac(s)) * (1 + age / 10) * hours * discount
-      const size = sizeOf(t)
+      const fuel = ft.fuel * hours * (1 + age * 0.005) * fuelPrice
+      const maint = maintPerHour(ft, yearFrac(s)) * (1 + age / 10) * hours * discount
+      const size = sizeOf(ft)
       const crew = hours * money2020(s, 350 + size * (freighter ? 0.5 : 2.5))
       const landing = (big: boolean) => money2020(s, (150 + 2 * size) * (big ? 1.5 : 1))
       const fees = (flown / 2) * (landing(airport(r.from).size === 'L') + landing(airport(r.to).size === 'L'))
@@ -1025,7 +1050,7 @@ export function simulateDay(s: GameState, world = true) {
       L.fees += fees
       L.gates += gates
       agg.cost += fuel + maint + crew + fees + gates
-      p.condition = Math.max(0, p.condition - hours * 0.012)
+      fly.condition = Math.max(0, fly.condition - hours * 0.012)
     }
   }
 
@@ -1076,6 +1101,7 @@ export function simulateDay(s: GameState, world = true) {
   // 2. Transfer passengers: only through your hubs, using seats left over on both legs.
   const transfer = new Map<string, number>()
   const missed = new Map<string, number>()
+  const missedHow = new Map<string, MissedResult>()
   for (const hub of s.bases.filter((b) => b.hub)) {
     const legs = s.routes.filter((r) => (r.from === hub.iata || r.to === hub.iata) && routeAgg.get(r.id)!.flights > 0)
     for (let i = 0; i < legs.length; i++) {
@@ -1092,7 +1118,8 @@ export function simulateDay(s: GameState, world = true) {
         const detour = (r1.distance + r2.distance) / dAB
         if (detour > 1.8) continue
         const hasDirect = s.routes.some((r) => (r.from === A && r.to === B) || (r.from === B && r.to === A))
-        const factor = Math.max(0, 1 - (detour - 1) * 1.1) * (hasDirect ? 0.3 : 0.6) * (1 + 0.05 * loungeLevel(s, hub.iata))
+        const ct = connectTimeOf(hub)
+        const factor = Math.max(0, 1 - (detour - 1) * 1.1) * (hasDirect ? 0.3 : 0.6) * (1 + 0.05 * loungeLevel(s, hub.iata)) * CONNECT_DEMAND[ct]
         const agg1 = routeAgg.get(r1.id)!
         const agg2 = routeAgg.get(r2.id)!
         const l1 = left.get(r1.id)!
@@ -1101,7 +1128,7 @@ export function simulateDay(s: GameState, world = true) {
         let paxConn = 0
         for (const c of CLASSES) {
           if (l1[c] <= 0 || l2[c] <= 0) continue
-          const fare = refFare(s, dAB, c, A, B) * 0.9 // through fare, a bit cheaper than flying direct
+          const fare = refFare(s, dAB, c, A, B) * 0.9 * CONNECT_FARE[ct] // through fare, a bit cheaper than flying direct
           const svc = (avgScore(agg1, c) + avgScore(agg2, c)) / 2
           const share = marketShare(s, fare, refFare(s, dAB, c, A, B), c, q * 0.9, Math.min(agg1.weekly, agg2.weekly), svc)
           const pax = Math.min(marketDemand(s, A, B, dAB, c) * factor * share, l1[c], l2[c])
@@ -1119,12 +1146,19 @@ export function simulateDay(s: GameState, world = true) {
         if (paxConn <= 0) continue
         transfer.set(r1.id, (transfer.get(r1.id) ?? 0) + paxConn)
         transfer.set(r2.id, (transfer.get(r2.id) ?? 0) + paxConn)
-        // A late or cancelled first flight means a missed second flight.
-        const missRate = Math.min(1, (1 - Math.min(onTime.get(r1.id)!, onTime.get(r2.id)!)) * 0.3 + cancelShare.get(r1.id)! + cancelShare.get(r2.id)!)
-        const m = paxConn * missRate
-        missed.set(r1.id, (missed.get(r1.id) ?? 0) + m / 2)
-        missed.set(r2.id, (missed.get(r2.id) ?? 0) + m / 2)
-        missedTotal += m
+        // Half travel A -> hub -> B (first flight r1, onward r2), half the other way. A late first flight breaks the
+        // connection if it is later than the hub's connection time allows; a cancelled one always does.
+        const year = yearFrac(s)
+        for (const [first, onward, origin] of [[r1, r2, A], [r2, r1, B]] as const) {
+          const missRate = Math.min(1, (1 - onTime.get(first.id)!) * CONNECT_MISS[ct] + cancelShare.get(first.id)!)
+          const m = (paxConn / 2) * missRate
+          if (m <= 0) continue
+          const aggOn = routeAgg.get(onward.id)!
+          const res = missedConnections(s, m, aggOn.weekly / 7, refFare(s, dAB, 'Y', A, B), dAB, airport(origin).country, airport(hub.iata).country, year)
+          missed.set(onward.id, (missed.get(onward.id) ?? 0) + m)
+          missedHow.set(onward.id, addMissed(missedHow.get(onward.id) ?? emptyMissed(), res))
+          missedTotal += m
+        }
       }
     }
   }
@@ -1202,16 +1236,19 @@ export function simulateDay(s: GameState, world = true) {
     const shop = pax * shopPart * dutyFreePerPax(s, holiday, agg.hours, noDutyFree(airport(r.from).country, airport(r.to).country, yearFrac(s)))
     const paxFees = pax * money2020(s, 6)
     const miss = missed.get(r.id) ?? 0
-    const compensation = agg.cancelled * (seats / Math.max(1, agg.flights + agg.cancelled)) * 0.7 * money2020(s, 120) + miss * money2020(s, 200)
+    const how = missedHow.get(r.id)
+    const connCost = how ? missedCost(how) : 0
+    L.connections = (L.connections ?? 0) + connCost
+    const compensation = agg.cancelled * (seats / Math.max(1, agg.flights + agg.cancelled)) * 0.7 * money2020(s, 120)
     const tickets = ticketRev.get(r.id)!
     L.fees += paxFees
     L.service += svcCost
     L.compensation = (L.compensation ?? 0) + compensation
     L.onboardSales += svcRev + shop
     r.stats = {
-      pax, seats, revenue: tickets + svcRev + shop, cost: agg.cost + paxFees + compensation + svcCost,
+      pax, seats, revenue: tickets + svcRev + shop, cost: agg.cost + paxFees + compensation + connCost + svcCost,
       onTime: onTime.get(r.id)!, cancelled: agg.cancelled, service: seatsAll ? (agg.score.Y + agg.score.W + agg.score.J + agg.score.F) / seatsAll : 0,
-      transfer: transfer.get(r.id) ?? 0, missed: miss, ratio: wanted.get(r.id),
+      transfer: transfer.get(r.id) ?? 0, missed: miss, ratio: wanted.get(r.id), ...(how ? { missedHow: how } : {}),
     }
     const ckg = cargoGot.get(r.id)! * 2
     const crev = cargoRev.get(r.id)!
@@ -1294,7 +1331,7 @@ export function dayFraction(s: GameState, now: number): number {
 
 export function ledgerCosts(L: LedgerDay): number {
   return (
-    L.fuel + L.maintenance + L.crew + L.fees + L.gates + L.service + (L.compensation ?? 0) + (L.agents ?? 0) +
+    L.fuel + L.maintenance + L.crew + L.fees + L.gates + L.service + (L.compensation ?? 0) + (L.connections ?? 0) + (L.agents ?? 0) +
     (L.marketing ?? 0) + (L.loyalty ?? 0) + (L.lounges ?? 0) + (L.cargoCosts ?? 0) + (L.alliance ?? 0) + (L.tax ?? 0) + L.leases + L.overhead + L.interest
   )
 }

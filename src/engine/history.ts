@@ -15,7 +15,7 @@ function income(L: LedgerDay): number {
 }
 
 function costs(L: LedgerDay): number {
-  return L.fuel + L.maintenance + L.crew + L.fees + L.gates + L.service + (L.compensation ?? 0) + (L.agents ?? 0) + (L.marketing ?? 0) + (L.loyalty ?? 0) +
+  return L.fuel + L.maintenance + L.crew + L.fees + L.gates + L.service + (L.compensation ?? 0) + (L.connections ?? 0) + (L.agents ?? 0) + (L.marketing ?? 0) + (L.loyalty ?? 0) +
     (L.lounges ?? 0) + (L.cargoCosts ?? 0) + (L.alliance ?? 0) + (L.tax ?? 0) + L.leases + L.overhead + L.interest
 }
 

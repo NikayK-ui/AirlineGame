@@ -77,6 +77,8 @@ export function weeklyStars(s: GameState, rnd: () => number, news: (key: string,
   if (st.cancelled > 0.2) options.push(['cancel', 1])
   if (st.onTime < 0.8) options.push(['late', st.onTime < 0.7 ? 1.5 : 2])
   if ((st.missed ?? 0) > 1) options.push(['missed', 1.5])
+  if ((st.missedHow?.hotel ?? 0) > 1) options.push(['hotel', 2])
+  if ((st.missedHow?.other ?? 0) > 1) options.push(['otherAirline', 1])
   if ((st.service ?? 0) > 0.45) options.push(['service', 4.5])
   else if ((st.service ?? 0) < 0.05) options.push(['noService', 2])
   if (st.onTime > 0.93 && st.cancelled === 0) options.push(['onTime', 4])

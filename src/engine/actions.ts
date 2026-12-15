@@ -1,3 +1,4 @@
+import * as C from './connections'
 import * as S from './sim'
 import type { GameState } from './types'
 
@@ -16,7 +17,7 @@ const LIST = {
   leaseNew: S.leaseNew, leaveAlliance: S.leaveAlliance, openBase: S.openBase, openCargoDivision: S.openCargoDivision, openRoute: S.openRoute,
   renameAlliance: S.renameAlliance, repayLoan: S.repayLoan, saveTemplate: S.saveTemplate, sellPlane: S.sellPlane,
   setAllianceFee: S.setAllianceFee, setAllianceRule: S.setAllianceRule, setCargoPrice: S.setCargoPrice, setConfig: S.setConfig,
-  setMaintThreshold: S.setMaintThreshold, setLivery: S.setLivery, setManualPrice: S.setManualPrice, setMarketingBudget: S.setMarketingBudget, setPrices: S.setPrices, setReg: S.setReg, setRegPrefix: S.setRegPrefix, setReserve: S.setReserve,
+  setMaintThreshold: S.setMaintThreshold, setLivery: S.setLivery, setConnectTime: C.setConnectTime, setManualPrice: S.setManualPrice, setMarketingBudget: S.setMarketingBudget, setPrices: S.setPrices, setReg: S.setReg, setRegPrefix: S.setRegPrefix, setReserve: S.setReserve,
   setTurnaround: S.setTurnaround, signCodeshare: S.signCodeshare, startCampaign: S.startCampaign, startCheck: S.startCheck,
   startStudy: S.startStudy, startUpgrade: S.startUpgrade,
 }
@@ -88,6 +89,7 @@ export const setCargoPrice = wrap('setCargoPrice', S.setCargoPrice)
 export const setConfig = wrap('setConfig', S.setConfig)
 export const setMaintThreshold = wrap('setMaintThreshold', S.setMaintThreshold)
 export const setLivery = wrap('setLivery', S.setLivery)
+export const setConnectTime = wrap('setConnectTime', C.setConnectTime)
 export const setManualPrice = wrap('setManualPrice', S.setManualPrice)
 export const setMarketingBudget = wrap('setMarketingBudget', S.setMarketingBudget)
 export const setPrices = wrap('setPrices', S.setPrices)

@@ -32,6 +32,11 @@ function homeCountry(s: GameState): string {
   return airport(s.settings.homeIata).country
 }
 
+/** Is the country inside the European common aviation area in that year (EU plus Norway, Iceland, Switzerland)? */
+export function inEuAviation(country: string, year: number): boolean {
+  return marketOf(country, year) === 'EU'
+}
+
 function marketOf(country: string, year: number): 'EU' | null {
   const m = EU_MARKET[country]
   if (!m) return null
