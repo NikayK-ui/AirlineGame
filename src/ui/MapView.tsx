@@ -15,7 +15,7 @@ import { partnerIds } from '../engine/ai'
 import type { AircraftType, GameState, Livery } from '../engine/types'
 import type { RangeCircle } from './uiState'
 import { ICON_KINDS, iconKind, planeIcon } from './planeIcons'
-import { WEATHER_COLOR, lightSources, lightsGeo, nightGeo, weatherIcon } from './mapArt'
+import { WEATHER_COLOR, lightSources, lightsGeo, nightGeo, sunAltitude, sunPos, weatherIcon } from './mapArt'
 import { AIRPORT_PAX } from '../engine/airportTraffic'
 import { itczLat, pressureSystemsAt, rainCellsAt, rainPoints } from '../engine/winds'
 import { WindOverlay } from './windLayer'
@@ -425,10 +425,6 @@ export function MapView({ s, tick, range, selectedRoute, onAirport, onRoute, foc
           'circle-blur': 0.4, 'circle-color': '#fab005', 'circle-opacity': ['*', ['get', 'b'], 0.85],
         },
       })
-      m.addLayer({
-        id: 'lights-base', type: 'circle', source: 'lights', filter: ['==', ['get', 'base'], 1],
-        paint: { 'circle-radius': 10, 'circle-blur': 0.9, 'circle-color': '#ffd43b', 'circle-opacity': 0 },
-      })
       m.addLayer({ id: 'events-fill', type: 'fill', source: 'events', filter: ['==', ['geometry-type'], 'Polygon'], paint: { 'fill-color': ['get', 'color'], 'fill-opacity': 0.15 } })
       m.addLayer({ id: 'events-line', type: 'line', source: 'events', filter: ['==', ['geometry-type'], 'Polygon'], paint: { 'line-color': ['get', 'color'], 'line-width': 1.5, 'line-dasharray': [3, 2] } })
       m.addLayer({ id: 'rivals', type: 'line', source: 'rivals', paint: { 'line-color': ['get', 'color'], 'line-width': ['match', ['get', 'kind'], 'focus', 2.5, 'ally', 1.5, 1], 'line-opacity': ['match', ['get', 'kind'], 'focus', 0.9, 'ally', 0.6, 0.35] } })
@@ -526,8 +522,10 @@ export function MapView({ s, tick, range, selectedRoute, onAirport, onRoute, foc
     if (!m || !ready.current) return
     ;(m.getSource('planes') as GeoJSONSource).setData(planesGeo(s, showRain))
     if (tick % 5 === 0) (m.getSource('tracks') as GeoJSONSource).setData(tracksGeo(s, selectedRoute, showRain))
-    ;(m.getSource('night') as GeoJSONSource).setData(nightNow(s, showNight))
-    if (tick % 4 === 0 || !showNight) (m.getSource('lights') as GeoJSONSource).setData(lightsNow(s, showNight))
+    // The night edge moves less than half a degree per second, so it is redrawn every few seconds only: each redraw
+    // re-cuts 34 big polygons, which is costly.
+    if (tick % 5 === 0 || !showNight) (m.getSource('night') as GeoJSONSource).setData(nightNow(s, showNight))
+    if (tick % 10 === 0 || !showNight) (m.getSource('lights') as GeoJSONSource).setData(lightsNow(s, showNight))
     // The showers move a little every few seconds.
     if ((showRain || showWind) && tick % 3 === 0) (m.getSource('climate') as GeoJSONSource).setData(climateGeo(s, showRain, t, showWind))
     if (showEvents && s.events.some((e) => e.weather === 'hurricane' || e.weather === 'typhoon' || e.weather === 'cyclone')) (m.getSource('events') as GeoJSONSource).setData(evText(eventsGeo(s, showEvents)))
@@ -563,24 +561,46 @@ export function MapView({ s, tick, range, selectedRoute, onAirport, onRoute, foc
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [liveryKey, s.bases.length])
 
-  // Your bases breathe softly at night: the glow grows and fades every few seconds.
+  // Your bases breathe softly at night. This is a CSS animation on a small marker per base, so the map itself does
+  // not have to redraw for it (redrawing all the night layers many times a second made the whole page slow).
+  const pulses = useRef(new Map<string, maplibregl.Marker>())
   useEffect(() => {
     const m = map.current
-    if (!showNight || !m) return
-    let raf = 0
-    let last = 0
-    const step = (now: number) => {
-      raf = requestAnimationFrame(step)
-      if (now - last < 50 || !m.getLayer('lights-base')) return
-      last = now
-      const p = 0.5 + 0.5 * Math.sin(now / 700)
-      const z = m.getZoom()
-      m.setPaintProperty('lights-base', 'circle-radius', (6 + 4 * p) * Math.pow(1.6, Math.max(0, z - 2)))
-      m.setPaintProperty('lights-base', 'circle-opacity', ['*', ['get', 'b'], 0.25 + 0.45 * p])
+    const have = pulses.current
+    const want = new Map<string, number>()
+    if (showNight && m) {
+      const { sunLon, decl } = sunPos(dayFraction(s, Date.now()), s.day % 365)
+      for (const b of s.bases) {
+        const a = airport(b.iata)
+        const alt = sunAltitude(a.lon, a.lat, sunLon, decl)
+        if (alt < -1) want.set(b.iata, Math.min(1, (-1 - alt) / 9))
+      }
     }
-    raf = requestAnimationFrame(step)
-    return () => cancelAnimationFrame(raf)
-  }, [showNight])
+    for (const [iata, mk] of have) {
+      if (!want.has(iata)) {
+        mk.remove()
+        have.delete(iata)
+      }
+    }
+    for (const [iata, dark] of want) {
+      let mk = have.get(iata)
+      if (!mk && m) {
+        // The marker moves its element with a CSS transform, so the animation goes on a child.
+        const el = document.createElement('div')
+        el.className = 'base-pulse-wrap'
+        el.appendChild(document.createElement('div')).className = 'base-pulse'
+        const a = airport(iata)
+        mk = new maplibregl.Marker({ element: el }).setLngLat([a.lon, a.lat]).addTo(m)
+        have.set(iata, mk)
+      }
+      if (mk) mk.getElement().style.opacity = String(dark)
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [showNight, Math.floor(tick / 4), s.bases.length])
+  useEffect(() => () => {
+    for (const mk of pulses.current.values()) mk.remove()
+    pulses.current.clear()
+  }, [])
 
   // The wind streaks: a canvas over the map that only runs while switched on.
   useEffect(() => {

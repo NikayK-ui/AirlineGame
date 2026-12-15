@@ -337,3 +337,9 @@ code.invite { font-size: 1.15em; letter-spacing: 2px; font-weight: 700; user-sel
 .patch-notes li { margin: 3px 0; line-height: 1.4; }
 .link-btn { background: none; border: none; padding: 0; color: var(--accent); cursor: pointer; text-decoration: underline; font: inherit; }
 .version-line { text-align: center; margin-top: 10px; }
+
+/* Your bases pulse softly at night (a marker on the map, animated by CSS only). */
+.base-pulse-wrap { pointer-events: none; }
+.base-pulse { width: 26px; height: 26px; border-radius: 50%; pointer-events: none; background: radial-gradient(circle, rgba(255, 212, 59, 0.85) 0%, rgba(255, 212, 59, 0.35) 45%, rgba(255, 212, 59, 0) 70%); animation: base-pulse 4.4s ease-in-out infinite; }
+@keyframes base-pulse { 0%, 100% { transform: scale(0.75); filter: opacity(0.45); } 50% { transform: scale(1.45); filter: opacity(1); } }
+@media (prefers-reduced-motion: reduce) { .base-pulse { animation: none; } }
