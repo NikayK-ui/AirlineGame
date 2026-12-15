@@ -1,5 +1,49 @@
 # Airline Game: patchnotes
 
+## Versie 1.2 (2026-12-15)
+
+### Grote investeringen
+
+- Eigen onderhoudsbasis (vanaf 100 toestellen): goedkoper onderhoud en kortere checks voor toestellen van die basis. Je verdient ook iets aan onderhoud voor anderen.
+- Opleidingscentrum (vanaf 80 toestellen): minder personeelskosten, minder vertraging en een betere reputatie.
+- Eigen catering per basis (vanaf 60 toestellen): maaltijden zijn iets goedkoper en beter. Het chefmenu met wijn en het meergangenmenu kun je alleen nog serveren met eigen catering.
+- Brandstofbesparende aanpassingen (vanaf 50 toestellen): winglets, motorupgrades en lichtere stoelen, elk vanaf het jaar dat ze echt bestonden. Kies per type hoeveel toestellen tegelijk de hangar in gaan. Reservetoestellen gaan eerst.
+
+### Leases en vlootvernieuwing
+
+- Een lease loopt nu 10 jaar. Je krijgt 90 en 30 dagen vooraf een bericht. Doe je niets, dan gaat het toestel terug naar de leasemaatschappij.
+- Koop een geleaset toestel over voor wat een tweedehands toestel van die leeftijd kost, of verleng de lease 3 jaar tegen een lager tarief. Automatisch verlengen kan met een vinkje bij Vloot.
+- Bestaande leases lopen nog minstens een jaar door.
+- Oude toestellen vervangen: kies bij Vloot oude toestellen en een nieuw type. Elk nieuw toestel neemt bij levering de routes over, het oude vertrekt.
+
+### Overig
+
+- Bij Kopen filter je op minimaal bereik, maximale baanlengte en of het toestel op je basis past.
+- Klik naast een route op de kaart om hem niet meer te selecteren.
+
+<details><summary>English</summary>
+
+### Big investments
+
+- Own maintenance base (from 100 aircraft): cheaper maintenance and shorter checks for aircraft at that base. You also earn a little from third-party work.
+- Training centre (from 80 aircraft): lower staff costs, fewer delays and a better reputation.
+- Own catering per base (from 60 aircraft): meals are a bit cheaper and better. The chef menu with wine and the multi-course menu now need your own catering.
+- Fuel-saving retrofits (from 50 aircraft): winglets, engine upgrades and lighter seats, each from the year they really existed. Choose per type how many aircraft go into the hangar at once. Spare aircraft go first.
+
+### Leases and fleet renewal
+
+- A lease now runs 10 years. You get a message 90 and 30 days before it ends. If you do nothing, the aircraft goes back to the lessor.
+- Buy a leased aircraft for what a used one of that age costs, or extend the lease by 3 years at a lower rate. Automatic extension is a checkbox in Fleet.
+- Existing leases run for at least another year.
+- Replace old aircraft: pick old aircraft and a new type in Fleet. Each new aircraft takes over the routes on delivery and the old one leaves.
+
+### Other
+
+- In Buy you can filter on minimum range, maximum runway length and whether the aircraft fits your base.
+- Click next to a route on the map to deselect it.
+
+</details>
+
 ## Versie 1.1 (2026-12-15)
 
 ### Overstappen
