@@ -1,5 +1,5 @@
 /** The game version players see. Bump the minor number (1.1, 1.2, ...) for every update and add a CHANGELOG entry at the top. */
-export const VERSION = '1.3'
+export const VERSION = '1.4'
 
 export interface ChangelogEntry {
   version: string
@@ -9,6 +9,46 @@ export interface ChangelogEntry {
 }
 
 export const CHANGELOG: ChangelogEntry[] = [
+  {
+    version: '1.4',
+    date: '2026-12-15',
+    nl: [
+      {
+        title: 'Echte concurrentie',
+        items: [
+          'Elke route heeft per dag een vast aantal reizigers. Jij, andere spelers en computermaatschappijen verdelen die op prijs, aantal vluchten, service en reputatie.',
+          'Niemand vervoert meer dan zijn stoelen: wie vol zit, stuurt de rest door naar de volgende maatschappij met plek. Is een ander goedkoper of beter, dan houd jij minder reizigers over en vullen alleen overstappers je toestel nog op.',
+          'In de routekaart zie je de markt van vandaag en hoeveel reizigers jij en elke concurrent vervoeren. Onder Concurrentie staat per route welk deel van de reizigers jij hebt.',
+        ],
+      },
+      {
+        title: 'Samen op één vliegveld (online)',
+        items: [
+          'Echte spelers herken je aan 👤 en hun gebruikersnaam, en op de kaart krijgt elke speler een eigen kleur.',
+          'Een extra baan, een langere baan en de winterdienst zijn van het vliegveld: wie als eerste bouwt, betaalt en is eigenaar, en iedereen op dat veld profiteert.',
+          'Andere spelers betalen de eigenaar per vertrek voor een extra baan, en op sneeuwdagen voor de winterdienst. Er kan per vliegveld maar één winterdienst zijn.',
+        ],
+      },
+    ],
+    en: [
+      {
+        title: 'Real competition',
+        items: [
+          'Every route has a fixed number of travellers a day. You, other players and computer airlines share them by fare, frequency, service and reputation.',
+          'Nobody carries more than its seats: a full airline sends the rest on to the next one with room. If someone is cheaper or better, you keep fewer travellers and only transfer passengers still fill your planes.',
+          "The route card shows today's market and how many travellers you and each competitor carry. The Competition tab shows your share per route.",
+        ],
+      },
+      {
+        title: 'Sharing an airport (online)',
+        items: [
+          'Real players show a 👤 and their user name, and each player has their own colour on the map.',
+          'An extra runway, a longer runway and the winter service belong to the airport: whoever builds first pays and owns it, and everyone there profits.',
+          'Other players pay the owner per departure for an extra runway, and on snow days for the winter service. There can be only one winter service per airport.',
+        ],
+      },
+    ],
+  },
   {
     version: '1.3',
     date: '2026-12-15',
