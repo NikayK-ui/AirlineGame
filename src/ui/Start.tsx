@@ -1,6 +1,8 @@
 import { useEffect, useMemo, useState } from 'react'
 import { loadSolo, useGame } from '../game'
 import { formatDate, formatMoney } from '../i18n'
+import { VERSION } from '../version'
+import { PatchNotes, hasUnseenUpdate, markVersionSeen } from './PatchNotes'
 import { ApiFail, getLastWorld, getToken, logout, me, SERVER_URL, type Me } from '../online'
 
 // ---------- the start menu: pick the solo game or one of your online worlds ----------
@@ -12,6 +14,11 @@ export function Start() {
   const [loading, setLoading] = useState(!!getToken() && !!SERVER_URL)
   const [confirmNew, setConfirmNew] = useState(false)
   const last = getLastWorld()
+  // After an update the patch notes open once by themselves.
+  const [notes, setNotes] = useState(() => hasUnseenUpdate())
+  useEffect(() => {
+    if (localStorage.getItem('airline-game-seen-version') === null) markVersionSeen()
+  }, [])
 
   useEffect(() => {
     if (!getToken() || !SERVER_URL) return
@@ -98,7 +105,21 @@ export function Start() {
             </>
           )}
         </section>
+        <p className="muted small version-line">
+          {t('patch.version', { v: VERSION })} ·{' '}
+          <button className="link-btn" onClick={() => setNotes(true)}>{t('patch.whatsNew')}</button>
+        </p>
       </div>
+      {notes && (
+        <PatchNotes
+          lang={lang}
+          t={t}
+          onClose={() => {
+            setNotes(false)
+            markVersionSeen()
+          }}
+        />
+      )}
     </div>
   )
 }

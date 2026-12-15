@@ -1,5 +1,7 @@
 import { LogoBadge } from './Livery'
 import { Dashboard } from './Dashboard'
+import { PatchNotes } from './PatchNotes'
+import { VERSION } from '../version'
 import { useMemo, useState } from 'react'
 import { useRunningGame, type Theme } from '../game'
 import { setRegPrefix } from '../engine/actions'
@@ -26,6 +28,7 @@ export function GameScreen() {
   const [routeSel, setRouteSel] = useState<string | null>(null)
   const [planeSel, setPlaneSel] = useState<string | null>(null)
   const [menu, setMenu] = useState(false)
+  const [notes, setNotes] = useState(false)
   const [range, setRange] = useState<RangeCircle | null>(null)
   const [layout, setLayout] = useState<Layout>(() => (localStorage.getItem('airline-game-layout') as Layout) || 'split')
   const [prefix, setPrefix] = useState(s.regPrefix)
@@ -82,6 +85,9 @@ export function GameScreen() {
                 <option value="en">English</option>
               </select>
             </label>
+            <button className="link-btn version-line" onClick={() => { setNotes(true); setMenu(false) }}>
+              {t('patch.version', { v: VERSION })} · {t('patch.whatsNew')}
+            </button>
             <label>
               {t('menu.theme')}
               <select value={theme} onChange={(e) => setTheme(e.target.value as Theme)}>
@@ -170,6 +176,7 @@ export function GameScreen() {
           </div>
         </aside>
       </main>
+      {notes && <PatchNotes lang={lang} t={t} onClose={() => setNotes(false)} />}
     </div>
     </UiContext.Provider>
   )
