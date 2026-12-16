@@ -1677,7 +1677,7 @@ export function startCampaign(s: GameState, kind: CampaignKind, target?: string,
     // The event belongs to the world: in multiplayer every airline flying there gets the extra travellers.
     const e = eventFor(s, c, nid(s, 'e'))
     s.events.push(e)
-    news(s, 'news.eventOrganised', { name: s.settings.airlineName, region: e.region!.name, pct: Math.round(c.effect * 100), size }, 'world')
+    news(s, 'news.eventOrganised', { name: s.settings.airlineName, region: e.region!.name, pct: Math.round(c.effect * 100), size: size ?? 'small' }, 'world')
     return
   }
   news(s, 'news.campaign', { kind })
