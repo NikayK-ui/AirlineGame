@@ -111,7 +111,7 @@ export function Tour({ setTab }: { setTab: (tab: string) => void }) {
   return (
     <div className="tour">
       <div className="tour-head">
-        <b>{t('tour.' + step.id + '.title')}</b>
+        <b>{t('tour.' + step.id + '.title', { name: s.settings.airlineName })}</b>
         <span className="muted small">{state.step + 1}/{TOUR.length}</span>
       </div>
       <p>{t('tour.' + step.id + '.text', { name: s.settings.airlineName })}</p>

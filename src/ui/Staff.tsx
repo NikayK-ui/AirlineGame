@@ -16,7 +16,7 @@ export function SatisfactionBar({ value }: { value: number }) {
 
 /** Staff card (Finance tab): salary level, reserve crew, a one-off bonus, and the satisfaction meter. */
 export function StaffCard() {
-  const { s, t, money, act, date } = useRunningGame()
+  const { s, t, money, act, date, lang } = useRunningGame()
   const st = staffView(s)
   const [reserve, setReserve] = useState(Math.round(st.reserve * 100))
   const last = s.ledger.slice(-30)
@@ -59,7 +59,7 @@ export function StaffCard() {
         <b>{reserve}%</b>
       </div>
       <p className="muted small">
-        {t('staff.reserveEffect', { pct: (shortageAt(reserve / 100, st.satisfaction) * 100).toFixed(1) })}
+        {t('staff.reserveEffect', { pct: (shortageAt(reserve / 100, st.satisfaction) * 100).toLocaleString(lang === 'nl' ? 'nl-NL' : 'en-GB', { maximumFractionDigits: 1, minimumFractionDigits: 1 }) })}
         {crewBase > 0 && ' ' + t('staff.reserveCost', { cost: money(costFor(st.salary, reserve / 100)) })}
       </p>
 

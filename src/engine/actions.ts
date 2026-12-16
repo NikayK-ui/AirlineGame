@@ -84,7 +84,7 @@ export const cancelReplace = wrap('cancelReplace', FL.cancelReplace)
 export { BONUS_COOLDOWN, RESERVE_DEFAULT, RESERVE_MAX, SALARY_FACTOR, STRIKE_WARN_BELOW, bonusCost, bonusProblem, crewShortage, satisfactionParts, shortageAt, staffView } from './staff'
 export type { SalaryLevel } from './staff'
 export const setSalary = wrap('setSalary', ST.setSalary)
-export { CLEAN_LEVELS, CLEAN_SCORE, TERM_FACTOR, cleaningAt, cleaningExitCost, cleaningMonthly, cleanLevelAt, legroomLevel, spareSpace } from './comfort'
+export { CLEAN_LEVELS, CLEAN_SCORE, RENEW_DAYS, TERM_FACTOR, cleaningAt, cleaningExitCost, cleaningMonthly, cleanLevelAt, legroomLevel, spareSpace } from './comfort'
 export const signCleaning = wrap('signCleaning', CF.signCleaning)
 export const endCleaning = wrap('endCleaning', CF.endCleaning)
 export const setReserveCrew = wrap('setReserveCrew', ST.setReserveCrew)

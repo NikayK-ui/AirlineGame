@@ -1587,6 +1587,13 @@ const nl: Dict = {
   'help.openList': 'Alle uitleg',
   'help.modeOff': 'Help uit',
   'help.button': 'Help: uitleg per onderdeel',
+  'badge.mln': '{n} mln',
+  'clean.alertNone': '{iata}: geen schoonmaakcontract. Je toestellen worden vies en passagiers klagen. Teken een contract bij Vliegvelden.',
+  'clean.alertEnding': '{iata}: het schoonmaakcontract loopt af op {date}. Verleng het bij Vliegvelden.',
+  'clean.renewedNews': 'Schoonmaak {iata}: vervolgcontract getekend ({level}, {years} jaar). Het gaat in als het huidige afloopt.',
+  'clean.nextSet': 'Vervolgcontract staat klaar: {level}, {n} jaar.',
+  'clean.renewHint': 'Het contract loopt bijna af. Teken nu een vervolgcontract, dat ingaat zodra het huidige stopt.',
+  'clean.renew': 'Vervolgcontract tekenen (ongeveer {cost} per maand)',
 }
 
 const en: Dict = {
@@ -3171,6 +3178,13 @@ const en: Dict = {
   'help.openList': 'All help',
   'help.modeOff': 'Help off',
   'help.button': 'Help: explanation per part',
+  'badge.mln': '{n}M',
+  'clean.alertNone': '{iata}: no cleaning contract. Your planes get dirty and passengers complain. Sign one under Airports.',
+  'clean.alertEnding': '{iata}: the cleaning contract ends on {date}. Renew it under Airports.',
+  'clean.renewedNews': 'Cleaning {iata}: follow-up contract signed ({level}, {years} years). It starts when the current one ends.',
+  'clean.nextSet': 'Follow-up contract ready: {level}, {n} years.',
+  'clean.renewHint': 'The contract ends soon. Sign a follow-up now; it starts when the current one stops.',
+  'clean.renew': 'Sign follow-up (about {cost} per month)',
 }
 
 const DICTS: Record<Lang, Dict> = { nl, en }

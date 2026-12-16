@@ -191,9 +191,9 @@ export function Profile({ id, onClose }: { id: string; onClose: () => void }) {
 const BADGE_ICON: Record<string, string> = { fleet: '✈️', dest: '🗺️', pax: '🧳', age: '🎂', continents: '🌍', onTimeYear: '⏱️', cargo: '📦', subsidiary: '🏢' }
 
 export function Badge({ id, level, max, step }: { id: string; level: number; max: number; step?: number }) {
-  const { t } = useRunningGame()
+  const { t, lang } = useRunningGame()
   const tier = max > 1 ? ['brons', 'zilver', 'goud', 'platina', 'diamant'][Math.min(4, level - 1 + (5 - max))] : 'goud'
-  const value = step === undefined ? '' : id === 'pax' ? `${step / 1e6}M` : id === 'age' ? `${step} ${t('fleet.years')}` : String(step)
+  const value = step === undefined ? '' : id === 'pax' ? t('badge.mln', { n: (step / 1e6).toLocaleString(lang === 'nl' ? 'nl-NL' : 'en-GB') }) : id === 'age' ? `${step} ${t('fleet.years')}` : String(step)
   return (
     <div className={'badge-card tier-' + tier} title={t('badge.' + id)}>
       <span className="badge-icon">{BADGE_ICON[id] ?? '🏅'}</span>
@@ -206,7 +206,7 @@ export function Badge({ id, level, max, step }: { id: string; level: number; max
 
 /** Your milestones: badges reached, and what comes next (Rankings tab). */
 export function MilestonesCard() {
-  const { s, t } = useRunningGame()
+  const { s, t, lang } = useRunningGame()
   const badges = badgesOf(s)
   const next = TIERS.map((tier) => {
     const lvl = s.milestones?.[tier.id] ?? 0
@@ -215,7 +215,7 @@ export function MilestonesCard() {
     const now = tier.value(s)
     return { id: tier.id, step, now }
   }).filter((x): x is { id: string; step: number; now: number } => !!x)
-  const fmt = (id: string, v: number) => (id === 'pax' ? `${(v / 1e6).toFixed(v < 1e6 ? 2 : 1)}M` : String(Math.floor(v)))
+  const fmt = (id: string, v: number) => (id === 'pax' ? t('badge.mln', { n: (v / 1e6).toLocaleString(lang === 'nl' ? 'nl-NL' : 'en-GB', { maximumFractionDigits: v < 1e6 ? 2 : 1 }) }) : String(Math.floor(v)))
   return (
     <div className="card" data-help="milestones">
       <h4>{t('badge.list')}</h4>

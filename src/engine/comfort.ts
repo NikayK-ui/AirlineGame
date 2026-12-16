@@ -97,10 +97,20 @@ function baseFor(s: GameState, iata: string): Base {
   return b
 }
 
+/** Days before the end of a contract from which you can sign the next one. */
+export const RENEW_DAYS = 90
+
 export function signCleaning(s: GameState, iata: string, level: CleanLevel, years: number) {
   if (![1, 2, 3].includes(level) || ![1, 2, 3].includes(years)) throw new GameError('err.bad')
   const b = baseFor(s, iata)
-  if (cleaningAt(s, iata)) throw new GameError('clean.hasContract')
+  const cur = cleaningAt(s, iata)
+  if (cur) {
+    // Renewing: allowed in the last 90 days, the new contract starts when this one ends.
+    if (cur.until - s.day > RENEW_DAYS) throw new GameError('clean.hasContract')
+    cur.next = { level, years }
+    s.news.unshift({ day: s.day, key: 'clean.renewedNews', params: { iata, level: `clean.level${level}`, years }, scope: 'own' })
+    return
+  }
   b.cleaning = { level, years, start: s.day, until: s.day + years * 365 }
   s.news.unshift({ day: s.day, key: 'clean.signedNews', params: { iata, level: `clean.level${level}`, years }, scope: 'own' })
 }
@@ -121,13 +131,17 @@ export function cleaningDay(s: GameState, rnd: () => number): number {
   for (const b of s.bases) {
     const c = b.cleaning
     if (!c) continue
+    if (s.day >= c.until && c.next) {
+      b.cleaning = { level: c.next.level, years: c.next.years, start: s.day, until: s.day + c.next.years * 365 }
+      continue
+    }
     if (s.day >= c.until) {
       s.news.unshift({ day: s.day, key: 'clean.endedNews', params: { iata: b.iata }, scope: 'own' })
       delete b.cleaning
       continue
     }
     const left = c.until - s.day
-    if (left === 90 || left === 30) s.news.unshift({ day: s.day, key: 'clean.endingNews', params: { iata: b.iata, n: left }, scope: 'own' })
+    if ((left === 90 || left === 30) && !c.next) s.news.unshift({ day: s.day, key: 'clean.endingNews', params: { iata: b.iata, n: left }, scope: 'own' })
     if (!c.trouble || s.day >= c.trouble.until) {
       delete c.trouble
       const x = rnd()

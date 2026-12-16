@@ -107,6 +107,9 @@ export function Overview() {
       {s.financeState === 'administration' && <div className="alert bad">{t('ov.administration', { date: date(s.financeDeadline) })}</div>}
       {s.financeState === 'bankrupt' && <div className="alert bad">{t('ov.bankrupt')}</div>}
       {s.staff?.strikeUntil !== undefined && s.day < s.staff.strikeUntil && <div className="alert bad">{t('staff.striking', { date: date(s.staff.strikeUntil) })}</div>}
+      {s.bases.filter((b) => s.routes.some((r) => r.from === b.iata || r.to === b.iata)).map((b) => !b.cleaning
+        ? <div key={'cl' + b.iata} className="alert warn">{t('clean.alertNone', { iata: b.iata })}</div>
+        : b.cleaning.until - s.day <= 30 && !b.cleaning.next ? <div key={'cl' + b.iata} className="alert warn">{t('clean.alertEnding', { iata: b.iata, date: date(b.cleaning.until) })}</div> : null)}
       {s.staff?.strikeWarn !== undefined && !(s.staff.strikeUntil !== undefined && s.day < s.staff.strikeUntil) && <div className="alert warn">{t('staff.warned', { pct: 30 })}</div>}
       {isOver(s) && <div className="alert">{t('ov.over', { value: money(companyValue(s)) })}</div>}
       {s.bases.filter((b) => slotsUsed(s, b.iata) >= slotsAt(s, airport(b.iata)) * 0.9).map((b) => (

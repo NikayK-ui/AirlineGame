@@ -190,6 +190,8 @@ export interface CleaningContract {
   start: number // game day
   until: number // game day the contract ends
   trouble?: { kind: 'sloppy' | 'strike'; until: number }
+  /** Follow-up contract signed in the last 90 days; starts when this one ends. */
+  next?: { level: CleanLevel; years: number }
 }
 
 export interface Base {
