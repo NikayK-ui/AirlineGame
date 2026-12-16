@@ -245,7 +245,7 @@ const nl: Dict = {
   'cat.snack': 'Snack en drankje',
   'cat.meal': 'Maaltijd',
   'cat.premium': 'Luxe maaltijd',
-  'mnt.help': 'Elk type in je vloot heeft vaste kosten per dag (onderdelen, gereedschap, monteurs). Daarbovenop kost elk vliegtuig per vlieguur. Hoe meer toestellen van hetzelfde type, hoe goedkoper per toestel.',
+  'mnt.help': 'Toestellen van één familie (zoals 737-700/-800/-900 of A319/A320/A321) delen crew, onderdelen en monteurs. Elke familie heeft vaste kosten per dag. Hoe meer toestellen in een familie, hoe goedkoper onderhoud (tot 30%) en crew (tot 10%) per toestel.',
   'mnt.type': 'Type',
   'mnt.base': 'Vast per dag',
   'mnt.perHour': 'Per vlieguur',
@@ -1184,6 +1184,16 @@ const nl: Dict = {
   'dash.worst': 'Zwakste routes',
   'dash.routeNote': 'Winst per dag en bezetting van gisteren. Het lijntje toont de bezetting per maand.',
   'dash.empty': 'Na de eerste speeldag verschijnen hier je grafieken.',
+  'fam.family': 'Familie',
+  'fam.types': 'Types',
+  'fam.crewDisc': 'Crewkorting',
+  'fam.maintDisc': 'Onderhoudskorting',
+  'fam.title': 'Vlootfamilies',
+  'fam.summary': '{n} families in je vloot. Een strakke vloot met weinig families is goedkoper.',
+  'fam.entry': 'Nieuwe familie ({family}): eenmalig {cost} voor omscholing van crew en gereedschap.',
+  'fam.known': 'Familie {family}: je crews zijn al opgeleid.',
+  'fam.first': 'Je eerste familie ({family}): omscholing is gratis.',
+  'news.newFamily': 'Nieuwe vlootfamilie {family}: crews worden omgeschoold ({cost}).',
 }
 
 const en: Dict = {
@@ -1426,7 +1436,7 @@ const en: Dict = {
   'cat.snack': 'Snack and drink',
   'cat.meal': 'Meal',
   'cat.premium': 'Premium meal',
-  'mnt.help': 'Each type in your fleet has a fixed daily cost (spares, tooling, engineers). On top of that each aircraft costs per flight hour. The more aircraft of one type, the cheaper per aircraft.',
+  'mnt.help': 'Aircraft of one family (like 737-700/-800/-900 or A319/A320/A321) share crews, spares and engineers. Each family has a fixed daily cost. The more aircraft in a family, the cheaper maintenance (up to 30%) and crew (up to 10%) per aircraft.',
   'mnt.type': 'Type',
   'mnt.base': 'Fixed per day',
   'mnt.perHour': 'Per flight hour',
@@ -2365,6 +2375,16 @@ const en: Dict = {
   'dash.worst': 'Weakest routes',
   'dash.routeNote': 'Profit per day and load factor of yesterday. The little line shows the load factor per month.',
   'dash.empty': 'Your charts appear here after the first day of play.',
+  'fam.family': 'Family',
+  'fam.types': 'Types',
+  'fam.crewDisc': 'Crew discount',
+  'fam.maintDisc': 'Maintenance discount',
+  'fam.title': 'Fleet families',
+  'fam.summary': '{n} families in your fleet. A tidy fleet with few families is cheaper.',
+  'fam.entry': 'New family ({family}): one-off {cost} to convert crews and buy tooling.',
+  'fam.known': 'Family {family}: your crews are already trained.',
+  'fam.first': 'Your first family ({family}): training is free.',
+  'news.newFamily': 'New fleet family {family}: crews are being converted ({cost}).',
 }
 
 const DICTS: Record<Lang, Dict> = { nl, en }

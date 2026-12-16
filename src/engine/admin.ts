@@ -1,3 +1,4 @@
+import { enterFamily } from './families'
 import { AIRCRAFT_BY_ID } from './data'
 import { newPrice, yearFrac } from './economy'
 import { GameError, makePlane } from './sim'
@@ -54,6 +55,7 @@ export function adminGivePlanes(w: World, uid: string, typeId: string, count: nu
   const at = base && g.bases.some((b) => b.iata === base) ? base : g.settings.homeIata
   // A freighter needs the cargo division; for a test it simply opens.
   if (t.freighter && !g.cargoDivision) g.cargoDivision = { name: g.settings.airlineName + ' Cargo', openedDay: g.day }
+  enterFamily(g, typeId, true)
   for (let i = 0; i < n; i++) g.planes.push(makePlane(g, typeId, at, g.day, true, newPrice(t, yearFrac(g)), 0, 0))
   g.news.unshift({ day: g.day, key: 'admin.newsPlanes', params: { n, type: t.name }, scope: 'own' })
 }

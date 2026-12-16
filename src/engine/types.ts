@@ -336,6 +336,8 @@ export interface GameState {
   reputation: number // 0..100
   stars?: number // 1..5 in half stars, from passengers' weekly ratings
   planes: Plane[]
+  /** Fleet families the crews are trained for (a new family costs a one-off entry fee). */
+  families?: string[]
   menuNotice?: boolean
   /** Second brand of your own airline (late game). */
   subsidiary?: Subsidiary

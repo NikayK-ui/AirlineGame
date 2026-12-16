@@ -1,16 +1,17 @@
+import { countByFamily, familyCrewDiscount, familyEntryFor, familyFixedPerDay, familyMaintDiscount, familyOfType } from '../engine/families'
 import { EventNote } from './EventNote'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { useRunningGame } from '../game'
 import { AIRCRAFT, aircraft, airport, availableNew } from '../engine/data'
 import {
-  commonalityDiscount, gateFee, starterType, maintPerHour, newPrice, refFare, standardTurnaround, typeBaseMaintPerDay, yearFrac, yearOf,
+  gateFee, starterType, maintPerHour, newPrice, refFare, standardTurnaround, yearFrac, yearOf,
 } from '../engine/economy'
 import { distanceKm } from '../engine/geo'
 import { CONNECT_TIMES, connectTimeOf } from '../engine/connections'
 import { baseProblem, routeRightsProblem } from '../engine/rules'
 import {
   HUB_MIN_PLANES, USED_MARKET_FROM_DAY, assign, bulkDiscount, deliveredCount, baseCost, baseOf, buyNew, buyPrice, buyUsed, checkCost, closeRoute,
-  companyValue, countByType, delayChance, deliveryPace, isWidebody, lineBusyUntil, orderSchedule, productionLine, effectiveRunway, firstPlaneCap, gateFactor, firstDealMaxSeats, LEASE_PREPAY_MONTHS, leasePrepay,
+  companyValue, delayChance, deliveryPace, isWidebody, lineBusyUntil, orderSchedule, productionLine, effectiveRunway, firstPlaneCap, gateFactor, firstDealMaxSeats, LEASE_PREPAY_MONTHS, leasePrepay,
   isOver, leaseMonthly, leaseNew, subOrder, subReady, ledgerCosts, ledgerIncome, orderTotal, maxExtraWeekly, minTurnaround, openBase, openRoute, planeAgeYears,
   convertPlane, staffCount, planeHoursPerWeek, repayLoan, setCargoPrice, routeProblem, sellPlane, setPrices, setManualPrice, setReg, setReserve,
   pickReserve, setConnectTime, setTurnaround, slotsAt, slotsUsed, startCheck, startUpgrade, upgradeCost,
@@ -196,6 +197,7 @@ export function Fleet({ focus, onFocus }: { focus: string | null; onFocus: (id: 
   if (s.planes.length === 0) return <p className="muted">{t('fleet.empty')}</p>
   return (
     <div>
+      <FamiliesCard />
       {deliveries.length > 0 && (
         <div className="card">
           <h4>{t('fleet.agenda')}</h4>
@@ -406,37 +408,42 @@ function AssignRow({ p }: { p: Plane }) {
 
 export function Maintenance() {
   const { s, t, money, act } = useRunningGame()
-  const counts = countByType(s)
+  const counts = countByFamily(s)
   const year = yearFrac(s)
-  const types = [...counts.entries()].sort((a, b) => b[1] - a[1])
+  const fams = [...counts.entries()].sort((a, b) => b[1] - a[1])
   const worn = s.planes.filter((p) => p.status !== 'delivery').sort((a, b) => a.condition - b.condition)
-  const totalBase = types.reduce((v, [id]) => v + typeBaseMaintPerDay(s, aircraft(id)), 0)
+  const fixed = (f: string) => { const x = familyFixedPerDay(s, f); return x.maint + x.crew }
+  const totalBase = fams.reduce((v, [f]) => v + fixed(f), 0)
+  const typesOf = (f: string) => [...new Set(s.planes.filter((p) => p.status !== 'delivery' && familyOfType(p.typeId) === f).map((p) => p.typeId))]
   return (
     <div>
       <p className="muted">{t('mnt.help')}</p>
       {s.agents.maintenance ? <MaintThreshold /> : <p className="muted small">{t('mnt.noAgent')}</p>}
-      {types.length === 0 ? (
+      {fams.length === 0 ? (
         <p className="muted">{t('fleet.empty')}</p>
       ) : (
         <table className="fin">
           <thead>
-            <tr><th>{t('mnt.type')}</th><th>#</th><th>{t('mnt.base')}</th><th>{t('mnt.perHour')}</th><th>{t('mnt.discount')}</th></tr>
+            <tr><th>{t('fam.family')}</th><th>#</th><th>{t('mnt.base')}</th><th>{t('mnt.perHour')}</th><th>{t('fam.maintDisc')}</th><th>{t('fam.crewDisc')}</th></tr>
           </thead>
           <tbody>
-            {types.map(([id, n]) => {
-              const ty = aircraft(id)
-              const d = commonalityDiscount(n)
+            {fams.map(([f, n]) => {
+              const ids = typesOf(f)
+              const d = familyMaintDiscount(n)
+              const c = familyCrewDiscount(n)
+              const avgHour = ids.reduce((v, id) => v + maintPerHour(aircraft(id), year), 0) / Math.max(1, ids.length)
               return (
-                <tr key={id}>
-                  <td>{ty.name}</td>
+                <tr key={f}>
+                  <td>{f}<div className="muted small">{ids.map((id) => aircraft(id).name).join(', ')}</div></td>
                   <td>{n}</td>
-                  <td>{money(typeBaseMaintPerDay(s, ty))}</td>
-                  <td>{money(maintPerHour(ty, year) * (1 - d))}</td>
+                  <td>{money(fixed(f))}</td>
+                  <td>{money(avgHour * (1 - d))}</td>
                   <td className={d > 0 ? 'good' : 'muted'}>{pct(d)}</td>
+                  <td className={c > 0 ? 'good' : 'muted'}>{pct(c)}</td>
                 </tr>
               )
             })}
-            <tr className="total"><td>{t('mnt.totalBase')}</td><td></td><td>{money(totalBase)}</td><td></td><td></td></tr>
+            <tr className="total"><td>{t('mnt.totalBase')}</td><td></td><td>{money(totalBase)}</td><td></td><td></td><td></td></tr>
           </tbody>
         </table>
       )}
@@ -935,6 +942,7 @@ function TypeCard({ a, base, onRange }: { a: AircraftType; base: string; onRange
         {disc > 0 && <span className="chip good">{t('market.discount', { pct: pct(disc), n: count })}</span>}
       </div>
       {count > 1 && <p className="small">{t('market.total', { p: money(orderTotal(s, a.id, count)) })}</p>}
+      <FamilyNote typeId={a.id} />
       {s.subsidiary && subReady(s) && (
         <label className="inline small">
           <input type="checkbox" checked={forSub} onChange={(e) => setForSub(e.target.checked)} /> {t('sub.forSub', { name: s.subsidiary.name })}
@@ -942,7 +950,7 @@ function TypeCard({ a, base, onRange }: { a: AircraftType; base: string; onRange
       )}
       <div className="buttons">
         <button className="primary" onClick={() => act((g) => { if (toSub) subOrder(g, a.id, base, false, tpl || undefined, count); else buyNew(g, a.id, base, tpl || undefined, count) })}>
-          {t('market.buy', { p: money(count > 1 ? orderTotal(s, a.id, count) : buyPrice(s, a.id)) })}
+          {t('market.buy', { p: money(count > 1 ? orderTotal(s, a.id, count) : buyPrice(s, a.id) + familyEntryFor(s, a.id)) })}
         </button>
         <button onClick={() => act((g) => { if (toSub) subOrder(g, a.id, base, true, tpl || undefined, count); else leaseNew(g, a.id, base, tpl || undefined, count) })}>
           {t('market.lease', { p: money(leaseMonthly(s, a.id) * (1 - disc) * count) })}
@@ -952,6 +960,35 @@ function TypeCard({ a, base, onRange }: { a: AircraftType; base: string; onRange
       <p className={'small ' + (leasePrepay(s, a.id, count) > s.cash ? 'bad' : 'muted')}>{t('market.leasePrepay', { n: LEASE_PREPAY_MONTHS, p: money(leasePrepay(s, a.id, count)) })}</p>
     </div>
   )
+}
+
+/** Short overview of the fleet families with their discounts. */
+function FamiliesCard() {
+  const { s, t } = useRunningGame()
+  const fams = [...countByFamily(s).entries()].sort((a, b) => b[1] - a[1])
+  if (!fams.length) return null
+  return (
+    <div className="card">
+      <h4>{t('fam.title')}</h4>
+      <p className="muted small">{t('fam.summary', { n: fams.length })}</p>
+      <div className="facts small">
+        {fams.map(([f, n]) => {
+          const d = familyMaintDiscount(n)
+          return <span key={f} className={'chip' + (d >= 0.15 ? ' good' : '')}>{f} ×{n}{d > 0 ? ` · −${Math.round(d * 100)}%` : ''}</span>
+        })}
+      </div>
+    </div>
+  )
+}
+
+/** Whether buying this type brings a new fleet family (with its one-off entry cost). */
+export function FamilyNote({ typeId }: { typeId: string }) {
+  const { s, t, money } = useRunningGame()
+  const family = familyOfType(typeId)
+  const cost = familyEntryFor(s, typeId)
+  if (cost > 0) return <p className="small alert warn">🎓 {t('fam.entry', { family, cost: money(cost) })}</p>
+  if (!s.planes.length && !s.families?.length) return <p className="small muted">🎓 {t('fam.first', { family })}</p>
+  return <p className="small muted">🎓 {t('fam.known', { family })}</p>
 }
 
 // ---------------- Airports ----------------

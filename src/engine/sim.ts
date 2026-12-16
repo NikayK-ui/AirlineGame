@@ -1,8 +1,9 @@
+import { countByFamily, enterFamily, familyCrewDiscount, familyEntryFor, familyFixedPerDay, familyMaintDiscount, familyOfType } from './families'
 import { AIRCRAFT, AIRPORTS, aircraft, airport, availableNew } from './data'
 import {
-  CATERING_OPTIONS, DAYS_PER_YEAR, IFE_FROM, IFE_OPTIONS, defaultClassProduct, WIFI_FROM, cabinSpace, commonalityDiscount, defaultConfig, defaultPrices,
+  CATERING_OPTIONS, DAYS_PER_YEAR, IFE_FROM, IFE_OPTIONS, defaultClassProduct, WIFI_FROM, cabinSpace, defaultConfig, defaultPrices,
   gateFee, ifeInstallCost, EUR_PER_USD, cpi, inRegion, maintPerHour, attractiveness, marketDemand, marketShare, money2020, outsideWeight, newPrice, refFare, revenueMultiplier,
-  runwayOf, classService, dutyFreePerPax, shopShare, isHolidayAirport, standardTurnaround, startCash, starterPrice, starterType, typeBaseMaintPerDay, weeklySlots, wifiInstallCost,
+  runwayOf, classService, dutyFreePerPax, shopShare, isHolidayAirport, standardTurnaround, startCash, starterPrice, starterType, weeklySlots, wifiInstallCost,
   yearFrac, yearOf,
 } from './economy'
 import { distanceKm } from './geo'
@@ -348,8 +349,9 @@ function order(s: GameState, typeId: string, base: string, owned: boolean, templ
   if (owned) {
     const deal = dealApplies(s, typeId)
     const price = deal ? buyPrice(s, typeId) : buyPrice(s, typeId) * (1 - discount)
-    assertCanSpend(s, price)
+    assertCanSpend(s, price + familyEntryFor(s, typeId))
     s.cash -= price
+    enterFamily(s, typeId)
     p = makePlane(s, typeId, base, s.day + days, true, price, 0, days)
     if (deal) {
       news(s, 'news.firstDeal')
@@ -357,8 +359,9 @@ function order(s: GameState, typeId: string, base: string, owned: boolean, templ
     }
   } else {
     const monthly = leaseMonthly(s, typeId) * (1 - discount)
-    assertCanSpend(s, monthly * LEASE_PREPAY_MONTHS)
+    assertCanSpend(s, monthly * LEASE_PREPAY_MONTHS + familyEntryFor(s, typeId))
     s.cash -= monthly * LEASE_PREPAY_MONTHS // the first months are paid in cash up front
+    enterFamily(s, typeId)
     p = makePlane(s, typeId, base, s.day + days, false, 0, monthly, days)
     p.leaseEnd = s.day + days + LEASE_YEARS * DAYS_PER_YEAR
     p.leasePaidUntil = s.day + days + LEASE_PREPAY_MONTHS * 30
@@ -381,7 +384,7 @@ export function orderTotal(s: GameState, typeId: string, count: number): number 
   const d = bulkDiscount(count)
   let total = 0
   for (let i = 0; i < count; i++) total += i === 0 && dealApplies(s, typeId) ? buyPrice(s, typeId) : newPrice(aircraft(typeId), yearFrac(s)) * (1 - d)
-  return total
+  return total + familyEntryFor(s, typeId)
 }
 
 export function buyNew(s: GameState, typeId: string, base: string, templateId?: string, count = 1) {
@@ -393,7 +396,7 @@ export function buyNew(s: GameState, typeId: string, base: string, templateId?: 
 
 export function leaseNew(s: GameState, typeId: string, base: string, templateId?: string, count = 1) {
   const d = bulkDiscount(count)
-  if (leasePrepay(s, typeId, count) > s.cash) throw new GameError('err.noLeaseCash', { n: LEASE_PREPAY_MONTHS })
+  if (leasePrepay(s, typeId, count) + familyEntryFor(s, typeId) > s.cash) throw new GameError('err.noLeaseCash', { n: LEASE_PREPAY_MONTHS })
   let prev: number | undefined
   for (let i = 0; i < count; i++) prev = order(s, typeId, base, false, templateId, d, prev).statusUntil
 }
@@ -401,8 +404,9 @@ export function leaseNew(s: GameState, typeId: string, base: string, templateId?
 export function buyUsed(s: GameState, offerId: string, base: string) {
   const o = s.usedMarket.find((x) => x.id === offerId)
   if (!o) throw new GameError('err.gone')
-  assertCanSpend(s, o.price)
+  assertCanSpend(s, o.price + familyEntryFor(s, o.typeId))
   s.cash -= o.price
+  enterFamily(s, o.typeId)
   s.usedMarket = s.usedMarket.filter((x) => x.id !== offerId)
   const p = makePlane(s, o.typeId, base, o.builtDay, true, o.price, 0, 3, o.condition)
   s.planes.push(p)
@@ -711,7 +715,8 @@ export function pickReserve(s: GameState, p: Plane, free: Plane[]): Plane | null
   for (const x of free) {
     if (x.base !== p.base || isFreighter(x) !== isFreighter(p)) continue
     if (routes.some((r) => routeProblem(s, x, r))) continue
-    const score = (x.typeId === p.typeId ? 0 : 1000) + Math.abs(seats(x) - want)
+    // Same type first, then the same family (same crews), then anything else that fits.
+    const score = (x.typeId === p.typeId ? 0 : familyOfType(x.typeId) === familyOfType(p.typeId) ? 500 : 1000) + Math.abs(seats(x) - want)
     if (score < bestScore) {
       best = x
       bestScore = score
@@ -1067,9 +1072,14 @@ export function simulateDay(s: GameState, world = true) {
   let serviceRepN = 0
   let missedTotal = 0
 
-  // Maintenance: a fixed cost per type in the fleet, plus a per-plane cost that drops with fleet commonality.
-  const typeCount = countByType(s)
-  for (const typeId of typeCount.keys()) L.maintenance += typeBaseMaintPerDay(s, aircraft(typeId))
+  // Fleet families: a fixed cost per family (parts, engineers, recurrent crew training), and per plane a maintenance
+  // and crew cost that drops as the family grows.
+  const famCount = countByFamily(s)
+  for (const fam of famCount.keys()) {
+    const fx = familyFixedPerDay(s, fam)
+    L.maintenance += fx.maint
+    L.crew += fx.crew
+  }
 
   for (const p of s.planes) {
     const t = aircraft(p.typeId)
@@ -1077,7 +1087,9 @@ export function simulateDay(s: GameState, world = true) {
     if (p.status === 'delivery') continue
     p.value *= 1 - 0.05 / DAYS_PER_YEAR
     if (!p.owned && !(p.leasePaidUntil !== undefined && s.day < p.leasePaidUntil)) L.leases += p.leaseMonthly / 30
-    const discount = (1 - commonalityDiscount(typeCount.get(p.typeId) ?? 1)) * (baseOf(s, p.base)?.mro ? MRO_MAINT : 1)
+    const famN = famCount.get(familyOfType(p.typeId)) ?? 1
+    const discount = (1 - familyMaintDiscount(famN)) * (baseOf(s, p.base)?.mro ? MRO_MAINT : 1)
+    const crewFam = 1 - familyCrewDiscount(famN)
     L.maintenance += maintPerHour(t, yearFrac(s)) * 0.5 * discount
     const flying = p.status === 'active' || covered.has(p.id)
     // A reserve of another type flies with its own seats, fuel burn and crew.
@@ -1159,7 +1171,7 @@ export function simulateDay(s: GameState, world = true) {
       const maint = maintPerHour(ft, yearFrac(s)) * (1 + age / 10) * hours * discount * (r.sub ? SUB_COST_FACTOR : 1)
       const size = sizeOf(ft)
       const cheap = r.sub ? SUB_COST_FACTOR : 1 // the subsidiary flies on cheaper contracts
-      const crew = hours * money2020(s, 350 + size * (freighter ? 0.5 : 2.5)) * (s.training ? TRAINING_CREW : 1) * cheap
+      const crew = hours * money2020(s, 350 + size * (freighter ? 0.5 : 2.5)) * (s.training ? TRAINING_CREW : 1) * cheap * crewFam
       const landing = (big: boolean) => money2020(s, (150 + 2 * size) * (big ? 1.5 : 1))
       const fees = (flown / 2) * (landing(airport(r.from).size === 'L') + landing(airport(r.to).size === 'L')) * cheap
       const gates = (flown / 2) * (gateFee(s, airport(r.from), size) * gateFactor(s, r.from) + gateFee(s, airport(r.to), size) * gateFactor(s, r.to)) * cheap
@@ -1614,6 +1626,8 @@ export function migrate(raw: any): GameState | null {
     const fancy = (raw.planes ?? []).some((p: Plane) => CLASSES.some((k) => ['chef', 'multiCourse'].includes(p.config?.product?.[k]?.catering)))
     if (fancy && !(raw.bases ?? []).some((b: Base) => b.kitchen)) (raw.news ??= []).unshift({ day: raw.day, key: 'fac.menuDowngraded', scope: 'own' })
   }
+  // Version 1.5: fleet families. Families already in the fleet count as trained.
+  if (raw.version === SAVE_VERSION && !raw.families) raw.families = [...new Set((raw.planes ?? []).map((p: Plane) => familyOfType(p.typeId)))]
   return raw.version === SAVE_VERSION ? (raw as GameState) : null
 }
 
