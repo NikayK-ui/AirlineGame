@@ -50,97 +50,61 @@
 
 ### Profielen en meekijken
 
-- Elke airline heeft een profiel: vloot, routes met frequentie en ticketprijzen, bases, omzet en winst, en badges. Open het via Concurrentie, Ranglijsten of de spelerslijst in het menu. Echte spelers staan er met 👤 bij.
-- Bezetting en winst per route, kas, schulden, agents, studies en bestellingen blijven geheim. Een profiel kan niet privé.
-- Meekijken: de kaart laat de toestellen en routes van een andere airline zien alsof jij die speelt. Met één klik terug naar je eigen airline.
-- Computer-airlines kun je ook bekijken; hun vloot is geschat uit hun routes.
+- Elke airline heeft een profiel met vloot, routes, prijzen, omzet, winst en badges. Geheim blijven: bezetting, kas, agents en bestellingen.
+- Meekijken: zie de kaart van een andere airline, met één klik terug.
 
 ### Vlootfamilies
 
-- Toestellen van één familie (zoals 737 NG/MAX of A320) delen crew, onderdelen en monteurs. Elke familie heeft vaste kosten per dag.
-- Hoe groter een familie, hoe goedkoper: tot 30% korting op onderhoud en tot 10% op crew per toestel.
-- Je eerste familie is gratis. Elke nieuwe familie daarna kost eenmalig omscholing: €0,5 mln (kleine turboprop), €1,5 mln (regionaal), €4 mln (narrow-body), €10 mln (kleine widebody), €18 mln (grote widebody) of €30 mln (jumbo).
-- Reservetoestellen van dezelfde familie springen makkelijker in.
+- Grotere families zijn goedkoper (tot 30% op onderhoud, 10% op crew).
+- Elke nieuwe familie na je eerste kost eenmalig omscholing (€0,5 tot €30 mln).
 
 ### Personeel
 
-- Kies het salarisniveau: laag (85%), marktconform (100%) of hoog (115%) van de crewkosten.
-- Reservecrew: weinig reserve is goedkoper, maar zieke crew zorgt dan voor vertragingen en soms een geschrapte vlucht.
-- Personeelstevredenheid hangt af van salaris, reserve, vertragingen, het trainingscentrum en ontslagen (als je vloot meer dan 10% krimpt; één-op-één vervangen telt niet). Een eenmalige bonus helpt tijdelijk.
-- Erg ontevreden personeel waarschuwt eerst en gaat daarna een paar dagen staken.
+- Kies salaris (85/100/115%) en reservecrew. Ontevreden personeel kan staken.
 
 ### Beenruimte en schoonmaak
 
-- Minder stoelen dan het maximum geeft meer beenruimte: betere beoordelingen en passagiers betalen iets meer. Krappe stoelen kosten vooral op vluchten langer dan 3 uur.
-- Per basis sluit je een schoonmaakcontract (basis, standaard of premium, 1 tot 3 jaar; langer is goedkoper). Zonder contract worden toestellen vies en klagen passagiers. Goedkope bedrijven zijn soms slordig of staken.
-- Doe je niets, dan wordt een aflopend contract automatisch 1 jaar verlengd op hetzelfde niveau. In de laatste 90 dagen kun je ook zelf een ander vervolgcontract kiezen. Het overzicht waarschuwt als een basis geen contract heeft.
-- Je thuisbasis begint met een basiscontract van 1 jaar.
+- Minder stoelen = meer beenruimte, betere reviews en iets hogere prijzen.
+- Schoonmaakcontract per basis (1 tot 3 jaar), verlengt vanzelf met 1 jaar.
 
-### Meer beoordelingen en nieuws
+### Reviews, nieuws en badges
 
-- Passagiers schrijven over veel meer: nieuwe of oude toestellen, volle vluchten, beenruimte, schoonmaak, vriendelijke of chagrijnige crew, het chef-menu, sneeuw, je nieuwe livery en de ticketprijs. Elk onderwerp heeft meerdere zinnen en soms een gemengde review.
-- Reviews gaan alleen over dingen die het spel echt meetelt.
-- Wereldnieuws heeft meer variatie, en meldt wanneer een speler een airline begint of failliet gaat.
+- Gevarieerdere reviews en wereldnieuws.
+- Badges en mijlpalen voor vloot, bestemmingen, passagiers en meer.
 
-### Mijlpalen en badges
+### Hulp
 
-- Badges die meegroeien: vloot 20/50/100/250/1000, bestemmingen 25/100/250, passagiers 1/10/50/100 miljoen en leeftijd van je airline 10/25/50 jaar.
-- Losse badges: alle werelddelen, een jaar lang op tijd, vrachtdivisie en dochter-airline.
-- Nieuws bij je eerste intercontinentale route, tweede basis en vijf sterren. Een alliantie geeft nieuws en +1 reputatie.
-- Je ziet je badges in Ranglijsten en op je profiel.
-
-### Rondleiding en hulp
-
-- Nieuwe spelers krijgen een rondleiding die meteen echt meespeelt. Overslaan of stoppen kan altijd; opnieuw starten via het menu.
-- De ?-knop bovenin zet de helpstand aan: klik op iets met een vraagteken voor uitleg. Bij "Alle uitleg" staat een doorzoekbare lijst.
+- Rondleiding voor nieuwe spelers en een ?-knop voor uitleg bij alles.
 
 <details><summary>English</summary>
 
 ### Profiles and watching
 
-- Every airline has a profile: fleet, routes with frequency and fares, bases, revenue and profit, and badges. Open it from Competition, Rankings or the player list in the menu. Real players are marked with 👤.
-- Load factor and profit per route, cash, debt, agents, studies and orders stay secret. Profiles cannot be private.
-- Watching: the map shows another airline's planes and routes as if you played it. One click takes you back to your own airline.
-- You can view computer airlines too; their fleet is estimated from their routes.
+- Every airline has a profile with fleet, routes, fares, revenue, profit and badges. Load, cash, agents and orders stay secret.
+- Watching: see another airline's map, one click back.
 
 ### Fleet families
 
-- Planes of one family (such as 737 NG/MAX or A320) share crew, parts and mechanics. Each family has a fixed cost per day.
-- The bigger a family, the cheaper: up to 30% off maintenance and up to 10% off crew per plane.
-- Your first family is free. Every new family after that costs a one-off training fee: €0.5M (small turboprop), €1.5M (regional), €4M (narrow-body), €10M (small widebody), €18M (large widebody) or €30M (jumbo).
-- Reserve planes of the same family step in more easily.
+- Bigger families are cheaper (up to 30% off maintenance, 10% off crew).
+- Every new family after your first costs a one-off conversion (€0.5M to €30M).
 
 ### Staff
 
-- Choose the pay level: low (85%), market (100%) or high (115%) of crew costs.
-- Reserve crew: a thin reserve is cheaper, but sick crew then causes delays and sometimes a cancelled flight.
-- Staff satisfaction depends on pay, reserve, delays, the training centre and layoffs (when your fleet shrinks more than 10%; one-for-one replacement does not count). A one-off bonus helps for a while.
-- Very unhappy staff first warn you and then strike for a few days.
+- Choose pay (85/100/115%) and reserve crew. Unhappy staff may strike.
 
 ### Legroom and cleaning
 
-- Fewer seats than the maximum gives more legroom: better reviews and slightly higher fares. Tight seats hurt mostly on flights over 3 hours.
-- Sign a cleaning contract per base (basic, standard or premium, 1 to 3 years; longer is cheaper). Without one, planes get dirty and passengers complain. Cheap firms are sometimes sloppy or strike.
-- If you do nothing, an ending contract renews for 1 year at the same level. In the last 90 days you can also pick a different follow-up yourself. The overview warns when a base has no contract.
-- Your home base starts with a 1-year basic contract.
+- Fewer seats = more legroom, better reviews and slightly higher fares.
+- Cleaning contract per base (1 to 3 years), renews itself for 1 year.
 
-### More reviews and news
+### Reviews, news and badges
 
-- Passengers write about much more: new or old planes, full flights, legroom, cleaning, friendly or grumpy crew, the chef menu, snow, your new livery and the fare. Each subject has several wordings and sometimes a mixed review.
-- Reviews only mention things the game really counts.
-- World news has more variety and reports when a player starts an airline or goes bankrupt.
+- More varied reviews and world news.
+- Badges and milestones for fleet, destinations, passengers and more.
 
-### Milestones and badges
+### Help
 
-- Badges that level up: fleet 20/50/100/250/1000, destinations 25/100/250, passengers 1/10/50/100 million and airline age 10/25/50 years.
-- Single badges: all continents, a year on time, cargo division and subsidiary.
-- News for your first intercontinental route, second base and five stars. An alliance gives news and +1 reputation.
-- Your badges show in Rankings and on your profile.
-
-### Tour and help
-
-- New players get a guided tour that plays along for real. Skip or stop any time; restart it from the menu.
-- The ? button at the top turns on help mode: click anything with a question mark for an explanation. "All help" opens a searchable list.
+- Guided tour for new players and a ? button that explains everything.
 
 </details>
 
