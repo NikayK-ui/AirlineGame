@@ -325,6 +325,18 @@ export interface Subsidiary {
   stars?: number
 }
 
+/** Staff: salary level, reserve crew and satisfaction (0..100). */
+export interface Staff {
+  salary: 'low' | 'market' | 'high'
+  reserve: number // reserve crew as a share of the crews needed, 0..0.2
+  satisfaction: number
+  lastBonus?: number // day of the last one-off bonus
+  layoffUntil?: number // staff are upset about layoffs until this day
+  fleetHist?: number[] // planes in service, one entry per month (last 12)
+  strikeWarn?: number // day the unions warned of a strike
+  strikeUntil?: number // your own staff strike until this day
+}
+
 export interface GameState {
   version: number
   settings: Settings
@@ -336,6 +348,7 @@ export interface GameState {
   reputation: number // 0..100
   stars?: number // 1..5 in half stars, from passengers' weekly ratings
   planes: Plane[]
+  staff?: Staff
   /** Fleet families the crews are trained for (a new family costs a one-off entry fee). */
   families?: string[]
   menuNotice?: boolean

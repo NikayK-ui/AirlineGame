@@ -1,3 +1,5 @@
+import { StaffCard } from './Staff'
+import { staffView } from '../engine/actions'
 import { countByFamily, familyCrewDiscount, familyEntryFor, familyFixedPerDay, familyMaintDiscount, familyOfType } from '../engine/families'
 import { EventNote } from './EventNote'
 import { useEffect, useMemo, useRef, useState } from 'react'
@@ -103,6 +105,8 @@ export function Overview() {
       {s.financeState === 'warning' && <div className="alert warn">{t('ov.warning', { date: date(s.financeDeadline) })}</div>}
       {s.financeState === 'administration' && <div className="alert bad">{t('ov.administration', { date: date(s.financeDeadline) })}</div>}
       {s.financeState === 'bankrupt' && <div className="alert bad">{t('ov.bankrupt')}</div>}
+      {s.staff?.strikeUntil !== undefined && s.day < s.staff.strikeUntil && <div className="alert bad">{t('staff.striking', { date: date(s.staff.strikeUntil) })}</div>}
+      {s.staff?.strikeWarn !== undefined && !(s.staff.strikeUntil !== undefined && s.day < s.staff.strikeUntil) && <div className="alert warn">{t('staff.warned', { pct: 30 })}</div>}
       {isOver(s) && <div className="alert">{t('ov.over', { value: money(companyValue(s)) })}</div>}
       {s.bases.filter((b) => slotsUsed(s, b.iata) >= slotsAt(s, airport(b.iata)) * 0.9).map((b) => (
         <div key={'slots' + b.iata} className="alert warn small">{t('ov.slotsFull', { iata: b.iata, used: slotsUsed(s, b.iata), max: slotsAt(s, airport(b.iata)) })}</div>
@@ -122,6 +126,7 @@ export function Overview() {
         <Tile label={t('ov.planes')} value={String(s.planes.length - deliveries.length)} sub={deliveries.length ? t('ov.onOrder', { n: deliveries.length }) : undefined} />
         <Tile label={t('ov.reserves')} value={String(reserves)} />
         <Tile label={t('ov.routes')} value={String(s.routes.length)} />
+        {s.planes.length > 0 && <Tile label={t('ov.staff')} value={Math.round(staffView(s).satisfaction) + '%'} bad={staffView(s).satisfaction < 40} />}
         {s.loan > 0 && <Tile label={t('ov.loan')} value={money(s.loan)} bad />}
       </div>
       {deliveries.length > 0 && (
@@ -1161,6 +1166,7 @@ export function Finance() {
       </table>
       <CashChart />
       <Investments />
+      <StaffCard />
       <FuelPanel />
       {s.loan > 0 && (
         <div className="card">

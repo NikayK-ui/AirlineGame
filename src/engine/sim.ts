@@ -1,3 +1,4 @@
+import { SHORT_CANCEL, crewCostFactor, crewShortage, staffDay, staffDelayFactor, strikeShare } from './staff'
 import { countByFamily, enterFamily, familyCrewDiscount, familyEntryFor, familyFixedPerDay, familyMaintDiscount, familyOfType } from './families'
 import { AIRCRAFT, AIRPORTS, aircraft, airport, availableNew } from './data'
 import {
@@ -1075,11 +1076,15 @@ export function simulateDay(s: GameState, world = true) {
   // Fleet families: a fixed cost per family (parts, engineers, recurrent crew training), and per plane a maintenance
   // and crew cost that drops as the family grows.
   const famCount = countByFamily(s)
+  const crewPay = crewCostFactor(s)
   for (const fam of famCount.keys()) {
     const fx = familyFixedPerDay(s, fam)
     L.maintenance += fx.maint
-    L.crew += fx.crew
+    L.crew += fx.crew * crewPay
   }
+  // Your own staff: crew falling ill without a reserve to step in, and strikes.
+  const short = crewShortage(s)
+  const ownStrike = strikeShare(s)
 
   for (const p of s.planes) {
     const t = aircraft(p.typeId)
@@ -1089,7 +1094,7 @@ export function simulateDay(s: GameState, world = true) {
     if (!p.owned && !(p.leasePaidUntil !== undefined && s.day < p.leasePaidUntil)) L.leases += p.leaseMonthly / 30
     const famN = famCount.get(familyOfType(p.typeId)) ?? 1
     const discount = (1 - familyMaintDiscount(famN)) * (baseOf(s, p.base)?.mro ? MRO_MAINT : 1)
-    const crewFam = 1 - familyCrewDiscount(famN)
+    const crewFam = (1 - familyCrewDiscount(famN)) * crewPay
     L.maintenance += maintPerHour(t, yearFrac(s)) * 0.5 * discount
     const flying = p.status === 'active' || covered.has(p.id)
     // A reserve of another type flies with its own seats, fuel burn and crew.
@@ -1106,7 +1111,7 @@ export function simulateDay(s: GameState, world = true) {
         cancelledTotal += flightsToday
         continue
       }
-      let opShare = 1
+      let opShare = 1 - short * SHORT_CANCEL - ownStrike
       if (strike) opShare -= strike.factor
       const storm = s.events.find((e) => e.kind === 'storm' && e.region && (inRegion(airport(r.from), e.region) || inRegion(airport(r.to), e.region)))
       // Ice and snow storms hurt less where you run your own winter service.
@@ -1162,7 +1167,7 @@ export function simulateDay(s: GameState, world = true) {
       const q = (1 - Math.min(0.35, age * 0.012)) * (0.8 + (0.2 * p.condition) / 100)
       agg.quality += q * flown
       agg.qn += flown
-      const dp = Math.min(0.95, delayChance(s, fly) + (storm ? WEATHER_IMPACT[weatherOf(storm)].delay * iceGuard(weatherOf(storm)) : 0) + (rain > 0 ? 0.03 + 0.1 * rain : 0) + APPROACH_RAIN_DELAY * Math.min(1, wetField) + SNOW_DELAY * Math.min(1, snow))
+      const dp = Math.min(0.95, delayChance(s, fly) * staffDelayFactor(s) + short * (1 - SHORT_CANCEL) + (storm ? WEATHER_IMPACT[weatherOf(storm)].delay * iceGuard(weatherOf(storm)) : 0) + (rain > 0 ? 0.03 + 0.1 * rain : 0) + APPROACH_RAIN_DELAY * Math.min(1, wetField) + SNOW_DELAY * Math.min(1, snow))
       agg.delayP += dp * flown
       delayedTotal += dp * flown
 
@@ -1467,7 +1472,8 @@ export function simulateDay(s: GameState, world = true) {
     const target = Math.max(0, Math.min(100, 25 + 65 * onTimeAll - 200 * cancelRate + 15 * service - 100 * missRate + reputationBoost(s) + (s.playerAlliance ? 4 : 0) + (s.training ? TRAINING_REP : 0)))
     s.reputation += (target - s.reputation) * 0.03
     subReputationDay(s, reputationBoost(s) + (s.playerAlliance ? 4 : 0) + (s.training ? TRAINING_REP : 0))
-  }
+    staffDay(s, L, onTimeAll, cancelRate)
+  } else staffDay(s, L, 1, 0)
   if (s.day % 7 === 0) weeklyStars(s, () => rng(s), (key, params) => news(s, key, params))
 
   checkFinances(s)
