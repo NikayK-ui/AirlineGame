@@ -9,6 +9,12 @@
 - Een tweede, losse bestelling van dezelfde typefamilie sluit achter in de rij: de fabriek begint pas als je eerdere bestelling klaar is, en dan geldt weer de volle aanlooptijd. Eén grote bestelling is dus sneller dan een paar losse.
 - Bij het kopen zie je nu of een type narrow-body of widebody is, wanneer het eerste en laatste toestel komt, en tot wanneer de productielijn nog bezet is.
 
+### Rustiger begin
+
+- Je startkapitaal is nu precies genoeg voor één nieuwe Boeing 737 van je startjaar (de nieuwste die er dan is) met startkorting, plus een klein zakcentje voor de eerste dagen. Daarna moet je het verdienen met dat ene toestel. In 1970 is dat een 737-200 en begin je met €20,7 mln.
+- Leasen kan alleen als je de eerste 6 maanden direct contant betaalt (voor een 737-200 in 1970 ongeveer €1,4 mln). Die 6 maanden krijg je daarna geen leaserekening.
+- Wie later in een online wereld instapt, krijgt geld voor de nieuwste 737 van dat moment.
+
 <details><summary>English</summary>
 
 ### New delivery times
@@ -17,6 +23,12 @@
 - Wide-body aircraft (such as 747, 767, 777, A330, DC-10): the first plane arrives after 4 weeks, then one every 3 weeks.
 - A second, separate order of the same type family joins the back of the queue: the factory starts only once your earlier order is done, and the full lead time applies again. One big order is faster than several small ones.
 - When buying you now see whether a type is narrow-body or wide-body, when the first and last plane arrive, and until when the production line is busy.
+
+### Slower start
+
+- Your starting capital is now just enough for one new Boeing 737 of your start year (the newest one on sale) with the starter discount, plus a little pocket money for the first days. After that you earn it with that one plane. In 1970 that is a 737-200 and you start with €20.7M.
+- Leasing needs the first 6 months paid in cash up front (about €1.4M for a 737-200 in 1970). You get no lease bill for those 6 months.
+- Players who join an online world later get money for the newest 737 of that moment.
 
 </details>
 
