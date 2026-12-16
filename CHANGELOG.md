@@ -8,6 +8,16 @@
 - Hij is een eigen lagedrukgebied met een L op de kaart, en de wind op kruishoogte draait er hard omheen. Gewone buien in de buurt maken plaats voor de storm.
 - Vliegtuigen vliegen om de banden heen, net als om andere onweersbuien.
 
+### Elk weerbericht klopt met de kaart
+
+- Storm: een diep lagedrukgebied (L) net ten noorden ervan, met fronten en harde wind eromheen.
+- Onweer: een cluster onweersbuien met bliksem, het felst laat in de middag; boven de Amerikaanse vlakten als een buienlijn die naar het oosten trekt.
+- Moesson: een breed regengebied met onweersbuien erin. De pruimenregen bij Shanghai en Tokio is een lange oost-west band.
+- IJzel: een roze band van onderkoelde regen langs een front.
+- Mist: een grijze waas, het dikst in de ochtend.
+- Zandstorm: een bruine stofwolk die met de wind meedrijft.
+- Harde wind (Mistral, Bora, Föhn, Santa Ana, Kaapse dokter...): de wind op de kaart waait daar hard in de echte richting.
+
 <details><summary>English</summary>
 
 ### Cyclones, hurricanes and typhoons look real
@@ -15,6 +25,16 @@
 - A tropical storm now has its own weather: a calm eye, a ring of thunderstorms round it and three or four spiral bands curling inwards (anticlockwise in the northern hemisphere, clockwise in the southern).
 - It is a low of its own with an L on the map, and the wind at cruising height turns hard round it. Ordinary showers nearby make way for the storm.
 - Aircraft fly round the bands, like round other thunderstorms.
+
+### Every weather report matches the map
+
+- Gale: a deep low (L) just poleward of it, with fronts and strong winds round it.
+- Thunder: a cluster of thunderstorms with lightning, worst late in the afternoon; over the US plains a squall line moving east.
+- Monsoon: a wide area of rain with thunderstorms in it. The plum rain near Shanghai and Tokyo is one long east-west band.
+- Freezing rain: a pink band of freezing rain along a front.
+- Fog: a grey veil, thickest in the morning.
+- Sandstorm: a brown dust cloud drifting with the wind.
+- Strong winds (Mistral, Bora, Föhn, Santa Ana, Cape Doctor...): the wind on the map blows hard there in the real direction.
 
 </details>
 

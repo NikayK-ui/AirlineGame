@@ -224,7 +224,7 @@ function climateGeo(s: GameState, on: boolean, t: (k: string) => string, wind = 
   }
   if (on) {
     const cells = rainCellsAt(now)
-    for (const p of rainPoints(cells)) features.push({ type: 'Feature', geometry: { type: 'Point', coordinates: [p.lon, p.lat] }, properties: { kind: p.snow ? 'snow' : p.cb ? 'storm' : 'rain', w: p.w } })
+    for (const p of rainPoints(cells)) features.push({ type: 'Feature', geometry: { type: 'Point', coordinates: [p.lon, p.lat] }, properties: { kind: p.kind ?? (p.snow ? 'snow' : p.cb ? 'storm' : 'rain'), w: p.w } })
     // Lightning in the strong thunderstorms: each flashes now and then, at its own moment (see the flash timer).
     for (const c of cells) {
       if (!c.cb || c.snow || c.strength < 0.45) continue
@@ -443,6 +443,23 @@ export function MapView({ s, tick, range, selectedRoute, onAirport, onRoute, onE
           'heatmap-color': ['interpolate', ['linear'], ['heatmap-density'], 0, 'rgba(0,0,0,0)', 0.08, 'rgba(116,192,252,0.35)', 0.25, '#74c0fc', 0.5, '#a5d8ff', 0.75, '#e7f5ff', 1, '#ffffff'],
         },
       })
+      // Freezing rain: pink to magenta, as on winter radar pictures. Fog: a soft grey veil. Dust: a sandy brown cloud.
+      for (const [id, kind, opacity, radius, ramp] of [
+        ['icefall', 'ice', 0.85, 1, [0.08, 'rgba(230,73,128,0.3)', 0.3, '#f783ac', 0.6, '#e64980', 1, '#a61e4d']],
+        ['fogveil', 'fog', 0.75, 1.6, [0.05, 'rgba(134,142,150,0.2)', 0.3, 'rgba(134,142,150,0.5)', 0.7, 'rgba(173,181,189,0.75)', 1, 'rgba(206,212,218,0.85)']],
+        ['dustcloud', 'dust', 0.8, 1.4, [0.05, 'rgba(201,160,99,0.15)', 0.3, 'rgba(201,160,99,0.5)', 0.7, '#c9a063', 1, '#a47844']],
+      ] as const) {
+        m.addLayer({
+          id, type: 'heatmap', source: 'climate', filter: ['==', ['get', 'kind'], kind],
+          paint: {
+            'heatmap-weight': ['get', 'w'],
+            'heatmap-intensity': ['interpolate', ['linear'], ['zoom'], 1, 0.9, 5, 1.6],
+            'heatmap-radius': ['interpolate', ['exponential', 2], ['zoom'], 1, 7 * radius, 3, 18 * radius, 6, 100 * radius],
+            'heatmap-opacity': opacity,
+            'heatmap-color': ['interpolate', ['linear'], ['heatmap-density'], 0, 'rgba(0,0,0,0)', ...ramp],
+          },
+        })
+      }
       m.addImage('bolt', boltIcon(), { pixelRatio: 2 })
       m.addLayer({
         id: 'lightning', type: 'symbol', source: 'climate', filter: ['all', ['==', ['get', 'kind'], 'flash'], ['==', ['get', 'ph'], 0]],

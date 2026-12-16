@@ -1,7 +1,7 @@
 import { airport } from './data'
 import { distanceKm, greatCircle } from './geo'
-import type { ActiveEvent, AircraftType, GameState, Route } from './types'
-import { isLow, looseCells, lowCells, pressureSystemsAt, snowAt } from './weatherSystems'
+import type { ActiveEvent, AircraftType, GameState, Route, WeatherKind } from './types'
+import { type Low, isLow, looseCells, lowCells, pressureSystemsAt, snowAt } from './weatherSystems'
 
 export { pressureSystemsAt }
 
@@ -101,6 +101,7 @@ const snowCache = new Map<string, number>()
 // ---------- tropical storms (hurricanes, typhoons, cyclones) ----------
 
 interface Tropical {
+  kind: WeatherKind
   lat: number
   lon: number
   radius: number // km
@@ -109,22 +110,26 @@ interface Tropical {
   end: number
   drift: { lat: number; lon: number }
 }
+/** Weather events on now (from the game's events); the map and the showers draw their own weather for each. */
+let wxEvents: Tropical[] = []
 let tropical: Tropical[] = []
 let tropicalKey = ''
+const TROPICAL = new Set<WeatherKind>(['hurricane', 'typhoon', 'cyclone'])
 
-/** Tells the weather which tropical storms are on now, so they get their own clouds: an eye, an eyewall and spiral bands. */
+/** Tells the weather which weather events are on now, so each gets matching clouds, rain or wind. */
 export function setStorms(events: ActiveEvent[]) {
   const list: Tropical[] = []
   for (const e of events) {
-    if (e.kind !== 'storm' || !e.region || (e.weather !== 'hurricane' && e.weather !== 'typhoon' && e.weather !== 'cyclone')) continue
+    if (e.kind !== 'storm' || !e.region) continue
     let seed = 0
     for (let i = 0; i < e.id.length; i++) seed = (seed * 31 + e.id.charCodeAt(i)) | 0
-    list.push({ lat: e.region.lat, lon: e.region.lon, radius: e.region.radius, seed: Math.abs(seed), start: e.startDay, end: e.endDay, drift: e.drift ?? { lat: 0, lon: 0 } })
+    list.push({ kind: e.weather ?? 'storm', lat: e.region.lat, lon: e.region.lon, radius: e.region.radius, seed: Math.abs(seed), start: e.startDay, end: e.endDay, drift: e.drift ?? { lat: 0, lon: 0 } })
   }
   const key = list.map((x) => `${x.seed}:${x.lat.toFixed(2)}:${x.lon.toFixed(2)}`).join('|')
   if (key === tropicalKey) return
   tropicalKey = key
-  tropical = list
+  wxEvents = list
+  tropical = list.filter((x) => TROPICAL.has(x.kind))
   cellCache.t = NaN
   showerCache.day = -1
 }
@@ -162,10 +167,111 @@ function tropicalCells(x: Tropical, t: number, out: (c: RainCell) => void) {
   }
 }
 
+const wrapLon = (lon: number) => ((lon + 540) % 360) - 180
+
+/** Where in the event's life we are: 0..1, and how strong it is now (builds up, dies down). */
+function lifeOf(x: Tropical, t: number): { q: number; grow: number } {
+  const q = Math.max(0, Math.min(1, (t - x.start) / Math.max(0.5, x.end - x.start)))
+  return { q, grow: Math.max(0.35, Math.min(1, (t - x.start) / 0.4, (x.end - t) / 0.5)) }
+}
+
+/** A winter or autumn gale is a deep low just poleward of the stormy area, with its fronts. */
+function stormLow(x: Tropical, t: number): Low {
+  const { q, grow } = lifeOf(x, t)
+  const sgn = x.lat >= 0 ? 1 : -1
+  const R = x.radius / 111
+  const depth = 1.15
+  return {
+    id: 700000 + (x.seed % 90000), kind: 'low', born: x.start, age: 0.3 + 0.45 * q, lon: wrapLon(x.lon - R * 0.3 + 4 * (t - x.start)), lat: x.lat + sgn * R * 0.55,
+    radius: 9, speed: 150 * grow, depth, dry: false, front: 18, bow: 5, gaps: 0.1, sgn,
+  }
+}
+
+/** Local solar hour at a longitude, 0..24. */
+const localHour = (t: number, lon: number) => (((t - Math.floor(t)) * 24 + lon / 15) % 24 + 24) % 24
+
+/** The weather drawn for a weather event other than a tropical storm or a gale: thunderstorms, monsoon rain,
+ *  freezing rain, fog and dust. Wind events only change the wind (see windField). */
+function eventCells(x: Tropical, t: number, out: (c: RainCell) => void) {
+  const { grow } = lifeOf(x, t)
+  const R = x.radius / 111
+  const kx = 1 / Math.max(0.3, Math.cos((x.lat * Math.PI) / 180))
+  const rnd = (i: number) => hash(x.seed, i)
+  const put = (dx: number, dy: number, size: number, strength: number, i: number, extra: Partial<RainCell>) =>
+    out({ lon: wrapLon(x.lon + dx * kx), lat: x.lat + dy, size, strength: Math.min(1, strength * grow), seed: x.seed * 131 + i, ...extra })
+  const disc = (i: number, spread: number): [number, number] => {
+    const a = rnd(i * 2 + 1) * 2 * Math.PI
+    const r = R * spread * Math.sqrt(rnd(i * 2 + 2))
+    return [r * Math.cos(a), r * Math.sin(a)]
+  }
+  switch (x.kind) {
+    case 'thunder': {
+      // Afternoon storms: weak in the morning, at their worst late in the afternoon. Over the US plains they line up as a squall line.
+      const h = localHour(t, x.lon)
+      const diurnal = 0.35 + 0.65 * Math.max(0, Math.cos(((h - 17) / 24) * 2 * Math.PI)) ** 1.5
+      const line = x.lat > 28 && x.lon > -100 && x.lon < -72
+      const n = 12
+      for (let i = 0; i < n; i++) {
+        let [dx, dy] = disc(i, 0.8)
+        if (line) {
+          const s = (i / (n - 1) - 0.5) * 2 * R * 0.9
+          dx = s * 0.55 + (rnd(50 + i) - 0.5) * R * 0.15
+          dy = -s * 0.8 + (rnd(70 + i) - 0.5) * R * 0.15
+          dx += (t - Math.floor(t)) * 2 // the line moves east during the day
+        }
+        put(dx, dy, R * (0.08 + 0.08 * rnd(90 + i)), diurnal * (0.6 + 0.4 * rnd(110 + i)), i, { cb: true, snow: false })
+      }
+      break
+    }
+    case 'monsoon': {
+      // A wide area of steady rain with towering storms in it. The early-summer plum rain of China and Japan is one long band.
+      const plum = x.lat > 25 && x.lon > 105
+      for (let i = 0; i < 26; i++) {
+        let [dx, dy] = disc(i, 1)
+        if (plum) {
+          dx = (rnd(130 + i) - 0.5) * R * 2.6
+          dy = (rnd(150 + i) - 0.5) * R * 0.35 + dx * 0.12
+        }
+        const cb = rnd(170 + i) < 0.25
+        put(dx, dy, R * (cb ? 0.1 : 0.16 + 0.1 * rnd(190 + i)), cb ? 0.75 : 0.45 + 0.25 * rnd(210 + i), i, { cb, snow: false })
+      }
+      break
+    }
+    case 'ice': {
+      // Freezing rain: a band where warm air rides over cold air near the ground, along a front.
+      const tilt = 0.25 + 0.3 * rnd(230)
+      for (let i = 0; i < 12; i++) {
+        const s = (i / 11 - 0.5) * 2 * R
+        put(s, s * tilt + (rnd(250 + i) - 0.5) * R * 0.2, R * (0.12 + 0.06 * rnd(270 + i)), 0.55 + 0.3 * rnd(290 + i), i, { kind: 'ice', snow: false, cb: false })
+      }
+      break
+    }
+    case 'fog': {
+      // Fog lies thickest in the morning and burns off in the afternoon.
+      const h = localHour(t, x.lon)
+      const thick = 0.6 + 0.4 * Math.max(0, Math.cos(((h - 6) / 24) * 2 * Math.PI))
+      for (let i = 0; i < 18; i++) {
+        const [dx, dy] = disc(i, 0.9)
+        put(dx, dy, R * 0.22, 0.8 * thick, i, { kind: 'fog', snow: false, cb: false })
+      }
+      break
+    }
+    case 'sandstorm': {
+      // A dust cloud blown along by the wind, stretched out in the direction it moves.
+      const go = (t - x.start) * 0.8
+      for (let i = 0; i < 18; i++) {
+        const [dx, dy] = disc(i, 0.8)
+        put(dx * 1.3 - go, dy * 0.7, R * (0.12 + 0.08 * rnd(310 + i)), 0.5 + 0.3 * rnd(330 + i), i, { kind: 'dust', snow: false, cb: false })
+      }
+      break
+    }
+  }
+}
+
 function dayCells(day: number): RainCell[][] {
   if (showerCache.day !== day) {
     showerCache.day = day
-    showerCache.cells = SAMPLES.map((f) => rainCellsAt(day + f).filter((c) => c.strength > 0.2))
+    showerCache.cells = SAMPLES.map((f) => rainCellsAt(day + f).filter((c) => c.strength > 0.2 && c.kind !== 'fog' && c.kind !== 'dust'))
     showerCache.cb = showerCache.cells.map((cells) => cells.filter((c) => c.cb))
     routeCache.clear()
     snowCache.clear()
@@ -285,7 +391,46 @@ export function windField(lon: number, lat: number, month: number, t: number): [
   const trade = -Math.sign(lat - itczLat(month * 30.4 + 15)) * 8 * Math.exp(-((lat / 20) ** 2))
   const [su, sv, inside] = swirl(lon, lat, t)
   const keep = 1 - 0.6 * inside // inside a system the wind mostly turns round it
-  return [u * keep + su, (v + trade) * keep + sv]
+  const [eu, ev, local] = localWinds(lon, lat, t)
+  const k2 = 1 - 0.8 * local
+  return [(u * keep + su) * k2 + eu, ((v + trade) * keep + sv) * k2 + ev]
+}
+
+/** Famous local winds and the way they blow (degrees the wind blows TOWARDS, 0 = north, 90 = east). */
+const LOCAL_WINDS: { lat: number; lon: number; to: number }[] = [
+  { lat: 36.7, lon: -5, to: 270 }, // Levante through the Strait of Gibraltar
+  { lat: 44, lon: 5.5, to: 165 }, // Mistral down the Rhône valley
+  { lat: 44.5, lon: 15.5, to: 225 }, // Bora off the mountains onto the Adriatic
+  { lat: 47.3, lon: 10, to: 0 }, // Föhn over the Alps
+  { lat: 33.8, lon: -117.8, to: 240 }, // Santa Ana out of the desert towards the sea
+  { lat: -40.8, lon: 175, to: 135 }, // Wellington's northwesterly
+  { lat: -46, lon: -69, to: 90 }, // Patagonian westerlies
+  { lat: 38.5, lon: 26, to: 190 }, // Meltemi down the Aegean
+  { lat: 64.5, lon: -19, to: 70 }, // Icelandic gales
+  { lat: -34, lon: 18.5, to: 315 }, // Cape Doctor, the south-easter
+]
+
+/** Extra wind from wind events (Mistral, Bora, Santa Ana...), km/h, and how much they take over the normal wind (0..1). */
+function localWinds(lon: number, lat: number, t: number): [number, number, number] {
+  let u = 0
+  let v = 0
+  let local = 0
+  for (const x of wxEvents) {
+    if (x.kind !== 'wind' || t < x.start || t >= x.end) continue
+    const R = (x.radius / 111) * 1.3
+    const dx = wrapLon(lon - x.lon) * Math.cos((lat * Math.PI) / 180)
+    const dy = lat - x.lat
+    const f = Math.exp(-(dx * dx + dy * dy) / (R * R))
+    if (f < 0.02) continue
+    let best = LOCAL_WINDS[0]
+    for (const w of LOCAL_WINDS) if (Math.hypot(w.lat - x.lat, w.lon - x.lon) < Math.hypot(best.lat - x.lat, best.lon - x.lon)) best = w
+    const a = (best.to * Math.PI) / 180
+    const sp = 110 * f * lifeOf(x, t).grow
+    u += sp * Math.sin(a)
+    v += sp * Math.cos(a)
+    local = Math.max(local, f)
+  }
+  return [u, v, local]
 }
 
 export interface PressureSystem {
@@ -302,8 +447,9 @@ export interface PressureSystem {
 /** Lows and highs plus the tropical storms, which are deep lows of their own (no fronts). For the wind and the L/H marks. */
 export function allPressureSystemsAt(t: number): PressureSystem[] {
   const list = pressureSystemsAt(t)
-  if (!tropical.length) return list
+  if (!wxEvents.length) return list
   const extra: PressureSystem[] = []
+  for (const x of wxEvents) if (x.kind === 'storm' && t >= x.start && t < x.end) extra.push(stormLow(x, t))
   for (const x of tropical) {
     if (t < x.start || t >= x.end) continue
     const f = t - Math.floor(t)
@@ -346,6 +492,7 @@ export interface RainCell {
   seed: number
   snow?: boolean // falls as snow
   cb?: boolean // a towering cumulonimbus (thunderstorm): planes fly round it; other rain they fly through
+  kind?: 'ice' | 'fog' | 'dust' // freezing rain, fog or a dust cloud: drawn in their own colour, not counted as showers
 }
 
 function hash(a: number, b: number): number {
@@ -429,9 +576,11 @@ export function rainCellsAt(t: number): RainCell[] {
     }
     tropicalCells(x, t, add2)
   }
-  // Lows: warm and cold fronts, occlusions and the showers behind them.
+  // Thunderstorms, monsoon rain, freezing rain, fog and dust of the weather events now on.
+  for (const x of wxEvents) if (t >= x.start && t < x.end && !TROPICAL.has(x.kind)) eventCells(x, t, add2)
+  // Lows: warm and cold fronts, occlusions and the showers behind them (gales included).
   const doy = ((day % 365) + 365) % 365
-  for (const p of pressureSystemsAt(t)) if (isLow(p)) lowCells(p, t, doy, add2)
+  for (const p of allPressureSystemsAt(t)) if (isLow(p)) lowCells(p, t, doy, add2)
   // Rain or snow: by place and season, a little different per cell.
   for (const c of out) {
     if (c.snow === undefined) c.snow = snowAt(c.lon, c.lat, doy, hash(c.seed, 77))
@@ -444,14 +593,14 @@ export function rainCellsAt(t: number): RainCell[] {
 }
 
 /** Points for a heat map of the shower cells: each cell is a little cloud of points, strongest in the middle. */
-export function rainPoints(cells: RainCell[]): { lon: number; lat: number; w: number; snow: boolean; cb: boolean }[] {
-  const out: { lon: number; lat: number; w: number; snow: boolean; cb: boolean }[] = []
+export function rainPoints(cells: RainCell[]): { lon: number; lat: number; w: number; snow: boolean; cb: boolean; kind?: RainCell['kind'] }[] {
+  const out: { lon: number; lat: number; w: number; snow: boolean; cb: boolean; kind?: RainCell['kind'] }[] = []
   for (const c of cells) {
     const n = 6 + Math.floor(14 * c.size)
     for (let j = 0; j < n; j++) {
       const a = hash(c.seed, j * 2 + 1) * 2 * Math.PI
       const r = c.size * Math.sqrt(hash(c.seed, j * 2 + 2))
-      out.push({ lon: ((c.lon + r * Math.cos(a) * 1.6 + 540) % 360) - 180, lat: c.lat + r * Math.sin(a), w: c.strength * (1 - (r / c.size) * 0.6), snow: !!c.snow, cb: !!c.cb })
+      out.push({ lon: ((c.lon + r * Math.cos(a) * 1.6 + 540) % 360) - 180, lat: c.lat + r * Math.sin(a), w: c.strength * (1 - (r / c.size) * 0.6), snow: !!c.snow, cb: !!c.cb, kind: c.kind })
     }
   }
   return out
