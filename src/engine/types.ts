@@ -176,7 +176,20 @@ export interface RouteStats {
   market?: { total: number; you: number; rivals: { id: string; pax: number }[] }
   snow?: { at: string; level: number; cancelled: number } // snow at the snowiest end today: trouble 0..1, flights cancelled
   cargoSpecial?: number // kg per day of special cargo (outsize, animals, pharma), both directions
+  legroom?: number // unused cabin space (0 = packed to the maximum), seat-weighted
+  clean?: number // cleaning level the planes get on this route (0..3)
   ratio?: Partial<Cabin> // local passengers who wanted a seat per seat offered, per class (above 1: planes are too full)
+}
+
+export type CleanLevel = 0 | 1 | 2 | 3 // none, basic, standard, premium
+
+/** Contract with a cleaning company at a base. */
+export interface CleaningContract {
+  level: CleanLevel
+  years: number
+  start: number // game day
+  until: number // game day the contract ends
+  trouble?: { kind: 'sloppy' | 'strike'; until: number }
 }
 
 export interface Base {
@@ -197,6 +210,7 @@ export interface Base {
   winter?: boolean
   /** Earned from other airlines by the winter service, in total. */
   winterEarned?: number
+  cleaning?: CleaningContract
 }
 
 export type UpgradeKind = 'runway' | 'extraRunway' | 'terminal' | 'hub' | 'lounge' | 'winter'
@@ -258,6 +272,7 @@ export interface LedgerDay {
   /** Running costs of facilities (maintenance base, training centre, kitchens) and what they earn from other airlines. */
   facilities?: number
   facilityIncome?: number
+  cleaning?: number
   leases: number
   overhead: number
   interest: number

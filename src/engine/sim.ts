@@ -1,3 +1,4 @@
+import { CLEAN_SCORE, cleaningDay, legroomScore, routeCleanLevel, spareSpace, starterCleaning } from './comfort'
 import { SHORT_CANCEL, crewCostFactor, crewShortage, staffDay, staffDelayFactor, strikeShare } from './staff'
 import { countByFamily, enterFamily, familyCrewDiscount, familyEntryFor, familyFixedPerDay, familyMaintDiscount, familyOfType } from './families'
 import { AIRCRAFT, AIRPORTS, aircraft, airport, availableNew } from './data'
@@ -220,6 +221,7 @@ export function newGame(settings: Settings): GameState {
   skipPastHistoric(s)
   createAI(s, () => rng(s))
   news(s, 'news.founded', { name: settings.airlineName, iata: settings.homeIata }, 'world')
+  starterCleaning(s)
   return s
 }
 
@@ -1059,11 +1061,13 @@ export function simulateDay(s: GameState, world = true) {
     snowAt: string // the snowiest end of the route today
     snow: number // snow trouble at that end (0..1)
     cargoWeekly: number
+    spare: number // seat-weighted unused cabin space (economy-type classes)
+    spareN: number
   }
   const zero = (): Cabin => ({ Y: 0, W: 0, J: 0, F: 0 })
   const routeAgg = new Map<string, Agg>()
   for (const r of s.routes) {
-    routeAgg.set(r.id, { seats: zero(), weekly: 0, quality: 0, qn: 0, score: zero(), svcCost: zero(), svcRev: zero(), dutyFree: 0, hours: 0, delayP: 0, cancelled: 0, flights: 0, cost: 0, cargoCap: 0, specialCap: 0, outsizeCap: 0, cargoWeekly: 0, snowCancelled: 0, snowAt: '', snow: 0 })
+    routeAgg.set(r.id, { seats: zero(), weekly: 0, quality: 0, qn: 0, score: zero(), svcCost: zero(), svcRev: zero(), dutyFree: 0, hours: 0, delayP: 0, cancelled: 0, flights: 0, cost: 0, cargoCap: 0, specialCap: 0, outsizeCap: 0, cargoWeekly: 0, snowCancelled: 0, snowAt: '', snow: 0, spare: 0, spareN: 0 })
   }
 
   let cancelledTotal = 0
@@ -1144,11 +1148,18 @@ export function simulateDay(s: GameState, world = true) {
       const bh = (bhDir.out + bhDir.back) / 2 + (rain > 0 ? ITCZ_DETOUR_H * Math.min(1, rain * 1.5) : 0)
       const kitchen = kitchenOnRoute(s, r.from, r.to)
       agg.hours = bh
+      const spare = spareSpace(fly.typeId, fly.config)
+      const cleanScore = CLEAN_SCORE[routeCleanLevel(s, r.from, r.to)]
       for (const c of CLASSES) {
         const seatsC = (a.weekly / 7) * opShare * fly.config.cabin[c]
         if (seatsC <= 0) continue
         agg.seats[c] += seatsC
         const sv = classService(s, fly.config, c, bh, kitchen)
+        sv.score += legroomScore(spare, c, bh) + cleanScore
+        if (c === 'Y' || c === 'W') {
+          agg.spare += spare * seatsC
+          agg.spareN += seatsC
+        }
         agg.score[c] += sv.score * seatsC
         agg.svcCost[c] += sv.cost * seatsC
         agg.svcRev[c] += sv.revenue * seatsC
@@ -1413,6 +1424,8 @@ export function simulateDay(s: GameState, world = true) {
       onTime: onTime.get(r.id)!, cancelled: agg.cancelled, service: seatsAll ? (agg.score.Y + agg.score.W + agg.score.J + agg.score.F) / seatsAll : 0,
       transfer: transfer.get(r.id) ?? 0, missed: miss, ratio: wanted.get(r.id), ...(how ? { missedHow: how } : {}),
       market: marketInfo.get(r.id),
+      legroom: agg.spareN ? agg.spare / agg.spareN : undefined,
+      clean: routeCleanLevel(s, r.from, r.to),
       ...(agg.snow > 0.02 ? { snow: { at: agg.snowAt, level: agg.snow, cancelled: agg.snowCancelled } } : {}),
     }
     if (agg.snowCancelled > 0) snowByAirport.set(agg.snowAt, (snowByAirport.get(agg.snowAt) ?? 0) + agg.snowCancelled)
@@ -1435,6 +1448,7 @@ export function simulateDay(s: GameState, world = true) {
   // Organisation: office, sales, IT and ground staff. A bigger airline needs more people per aircraft.
   L.overhead = staffCount(s) * money2020(s, STAFF_COST_PER_DAY) * (s.training ? TRAINING_STAFF : 1) + extraBases * money2020(s, 3000) + s.bases.filter((b) => b.hub).length * money2020(s, 20000)
   L.interest = (s.loan * 0.15) / DAYS_PER_YEAR
+  L.cleaning = cleaningDay(s, () => rng(s))
   // One news line a day when snow grounded some of your flights, with the worst airports.
   const snowTotal = [...snowByAirport.values()].reduce((v, n) => v + n, 0)
   if (snowTotal >= 1) {
@@ -1509,7 +1523,7 @@ export function dayFraction(s: GameState, now: number): number {
 export function ledgerCosts(L: LedgerDay): number {
   return (
     L.fuel + L.maintenance + L.crew + L.fees + L.gates + L.service + (L.compensation ?? 0) + (L.connections ?? 0) + (L.agents ?? 0) +
-    (L.marketing ?? 0) + (L.loyalty ?? 0) + (L.lounges ?? 0) + (L.cargoCosts ?? 0) + (L.alliance ?? 0) + (L.facilities ?? 0) + (L.tax ?? 0) + L.leases + L.overhead + L.interest
+    (L.marketing ?? 0) + (L.loyalty ?? 0) + (L.lounges ?? 0) + (L.cargoCosts ?? 0) + (L.alliance ?? 0) + (L.facilities ?? 0) + (L.cleaning ?? 0) + (L.tax ?? 0) + L.leases + L.overhead + L.interest
   )
 }
 
@@ -1633,7 +1647,11 @@ export function migrate(raw: any): GameState | null {
     if (fancy && !(raw.bases ?? []).some((b: Base) => b.kitchen)) (raw.news ??= []).unshift({ day: raw.day, key: 'fac.menuDowngraded', scope: 'own' })
   }
   // Version 1.5: fleet families. Families already in the fleet count as trained.
-  if (raw.version === SAVE_VERSION && !raw.families) raw.families = [...new Set((raw.planes ?? []).map((p: Plane) => familyOfType(p.typeId)))]
+  if (raw.version === SAVE_VERSION && !raw.families) {
+    raw.families = [...new Set((raw.planes ?? []).map((p: Plane) => familyOfType(p.typeId)))]
+    // Version 1.5: cleaning contracts. Every base starts with a basic one-year contract, so nothing gets dirty at once.
+    for (const b of raw.bases ?? []) if (!b.cleaning) b.cleaning = { level: 1, years: 1, start: raw.day, until: raw.day + 365 }
+  }
   return raw.version === SAVE_VERSION ? (raw as GameState) : null
 }
 

@@ -4,6 +4,7 @@ import * as F from './facilities'
 import * as FL from './fleet'
 import * as SU from './subsidiary'
 import * as ST from './staff'
+import * as CF from './comfort'
 import type { GameState } from './types'
 
 // ---------- player actions ----------
@@ -25,6 +26,7 @@ const LIST = {
   setTurnaround: S.setTurnaround, signCodeshare: S.signCodeshare, startCampaign: S.startCampaign, startCheck: S.startCheck,
   startStudy: S.startStudy, startUpgrade: S.startUpgrade, startFacility: F.startFacility, startRetrofit: F.startRetrofit,
   foundSubsidiary: SU.foundSubsidiary, editSubsidiary: SU.editSubsidiary, moveToBrand: SU.moveToBrand, subOrder: SU.subOrder,
+  signCleaning: CF.signCleaning, endCleaning: CF.endCleaning,
   setSalary: ST.setSalary, setReserveCrew: ST.setReserveCrew, giveBonus: ST.giveBonus,
   buyOutLease: FL.buyOutLease, extendLease: FL.extendLease, setLeaseAutoExtend: FL.setLeaseAutoExtend, replacePlanes: FL.replacePlanes, cancelReplace: FL.cancelReplace,
 }
@@ -82,6 +84,9 @@ export const cancelReplace = wrap('cancelReplace', FL.cancelReplace)
 export { BONUS_COOLDOWN, RESERVE_DEFAULT, RESERVE_MAX, SALARY_FACTOR, STRIKE_WARN_BELOW, bonusCost, bonusProblem, crewShortage, satisfactionParts, shortageAt, staffView } from './staff'
 export type { SalaryLevel } from './staff'
 export const setSalary = wrap('setSalary', ST.setSalary)
+export { CLEAN_LEVELS, CLEAN_SCORE, TERM_FACTOR, cleaningAt, cleaningExitCost, cleaningMonthly, cleanLevelAt, legroomLevel, spareSpace } from './comfort'
+export const signCleaning = wrap('signCleaning', CF.signCleaning)
+export const endCleaning = wrap('endCleaning', CF.endCleaning)
 export const setReserveCrew = wrap('setReserveCrew', ST.setReserveCrew)
 export const giveBonus = wrap('giveBonus', ST.giveBonus)
 export const applyTemplate = wrap('applyTemplate', S.applyTemplate)
