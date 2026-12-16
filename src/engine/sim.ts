@@ -1,3 +1,4 @@
+import { milestonesDay } from './milestones'
 import { CLEAN_SCORE, cleaningDay, legroomScore, routeCleanLevel, spareSpace, starterCleaning } from './comfort'
 import { SHORT_CANCEL, crewCostFactor, crewShortage, staffDay, staffDelayFactor, strikeShare } from './staff'
 import { countByFamily, enterFamily, familyCrewDiscount, familyEntryFor, familyFixedPerDay, familyMaintDiscount, familyOfType } from './families'
@@ -55,6 +56,8 @@ function nid(s: GameState, prefix: string): string {
 }
 
 function news(s: GameState, key: string, params?: NewsItem['params'], scope: NewsItem['scope'] = 'own') {
+  // World news comes in a few wordings (see translate): pick one.
+  if (scope === 'world' && params?.v === undefined) params = { ...params, v: (s.day * 7 + key.length) % 4 }
   s.news.unshift({ day: s.day, key, params, scope })
   if (s.news.length > 300) s.news.length = 300
 }
@@ -221,6 +224,7 @@ export function newGame(settings: Settings): GameState {
   skipPastHistoric(s)
   createAI(s, () => rng(s))
   news(s, 'news.founded', { name: settings.airlineName, iata: settings.homeIata }, 'world')
+  s.news.unshift({ day: 0, key: 'news.playerStartup', params: { name: settings.airlineName, hub: settings.homeIata }, scope: 'world' })
   starterCleaning(s)
   return s
 }
@@ -878,6 +882,7 @@ function checkFinances(s: GameState) {
     } else if (s.day >= s.financeDeadline) {
       s.financeState = 'bankrupt'
       news(s, 'news.bankrupt')
+      s.news.unshift({ day: s.day, key: 'news.playerBankrupt', params: { name: s.settings.airlineName }, scope: 'world', bcast: true })
     }
   }
 }
@@ -1489,6 +1494,7 @@ export function simulateDay(s: GameState, world = true) {
     staffDay(s, L, onTimeAll, cancelRate)
   } else staffDay(s, L, 1, 0)
   if (s.day % 7 === 0) weeklyStars(s, () => rng(s), (key, params) => news(s, key, params))
+  milestonesDay(s)
 
   checkFinances(s)
 }

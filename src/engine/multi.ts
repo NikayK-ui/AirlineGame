@@ -72,6 +72,10 @@ export function joinWorld(w: World, uid: string, user: string, airlineName: stri
   state.cash = startCash(state.foundedYear, state.settings.difficulty, homeIata)
   for (const b of state.bases) b.openedDay = w.host.day
   state.news = []
+  // Everyone in the world hears about a new airline.
+  const hello = { day: w.host.day, key: 'news.playerStartup', params: { name, hub: homeIata }, scope: 'world' as const }
+  state.news.unshift({ ...hello })
+  for (const o of Object.values(w.players)) o.state.news.unshift({ ...hello })
   // Every player gets a computer rival on their base, unless the world has that switched off. One already there stays.
   if (w.host.settings.baseRival !== false) {
     let seed = (w.host.seed ^ (w.host.day * 2654435761) ^ homeIata.charCodeAt(0) * 7919) >>> 0
@@ -197,6 +201,16 @@ export function attach(w: World, uid: string): GameState {
 /** Writes the shared parts a player may have changed (used market, alliances, computer airlines) back to the world. */
 export function detach(w: World, uid: string) {
   const g = w.players[uid].state
+  // A player's own world news (milestones, a new base, bankruptcy) goes to everyone else too.
+  for (const n of g.news) {
+    if (!n.bcast) continue
+    delete n.bcast
+    for (const o of Object.values(w.players)) {
+      if (o.uid === uid) continue
+      o.state.news.unshift({ ...n })
+      if (o.state.news.length > 300) o.state.news.length = 300
+    }
+  }
   w.host.usedMarket = g.usedMarket
   w.host.alliances = g.alliances
   w.host.ai = g.ai.filter((a) => !a.human)
@@ -260,7 +274,7 @@ function simulateDayWorldRest(host: GameState) {
     return ((t ^ (t >>> 14)) >>> 0) / 4294967296
   }
   stepFuelMarket(host, rnd)
-  for (const n of stepAI(host, rnd)) host.news.unshift({ day: host.day, key: n.key, params: n.params, scope: 'world' })
+  for (const n of stepAI(host, rnd)) host.news.unshift({ day: host.day, key: n.key, params: { ...n.params, v: (host.day * 7 + n.key.length) % 4 }, scope: 'world' })
   if (host.news.length > 300) host.news.length = 300
   host.seed = seed
 }

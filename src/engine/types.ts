@@ -244,6 +244,8 @@ export interface NewsItem {
   scope: 'world' | 'own'
   key: string
   params?: Record<string, string | number>
+  /** Multiplayer: a player's own world news that still has to go to the other players. */
+  bcast?: boolean
 }
 
 export interface LedgerDay {
@@ -364,6 +366,12 @@ export interface GameState {
   stars?: number // 1..5 in half stars, from passengers' weekly ratings
   planes: Plane[]
   staff?: Staff
+  /** Milestones reached: tiered ones hold their level, one-off ones the day (+1). */
+  milestones?: Record<string, number>
+  paxTotal?: number // passengers carried since the start
+  punctual?: { month: number; sum: number; n: number; streak: number } // months in a row above 90% on time
+  /** Subjects of the last passenger reviews (so they do not repeat at once). */
+  recentReviews?: string[]
   /** Fleet families the crews are trained for (a new family costs a one-off entry fee). */
   families?: string[]
   menuNotice?: boolean
