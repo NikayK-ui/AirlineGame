@@ -1,5 +1,5 @@
 /** The game version players see. Bump the minor number (1.5, 1.6, ...) for big gameplay updates and the patch number (1.4.1, 1.4.2, ...) for small fixes and add a CHANGELOG entry at the top. */
-export const VERSION = '1.5.2.2'
+export const VERSION = '1.6'
 
 export interface ChangelogEntry {
   version: string
@@ -9,6 +9,44 @@ export interface ChangelogEntry {
 }
 
 export const CHANGELOG: ChangelogEntry[] = [
+  {
+    version: '1.6',
+    date: '2026-12-16',
+    nl: [
+      { title: 'Livery-editor', items: [
+        'Ontwerp je livery als in een tekenprogramma: emmer, kwast, gum, strepen, vormen, tekst en logo\'s.',
+        'Logo\'s op romp, staart en motoren; elke laag aan/uit en verschuifbaar.',
+        'Snelstart-sjablonen en voorbeeld op meerdere toesteltypes.',
+        'Bibliotheek met tot 10 ontwerpen (gratis bewaren).',
+        'Speciale livery op losse toestellen: 1 extra bij 25, 75 en 150 toestellen.',
+        'Dochtermaatschappij krijgt een eigen livery.',
+        'Kleine plaatjes in je livery bij routes, vloot, kopen en profielen.',
+      ] },
+      { title: 'Vliegvelden', items: [
+        'Plattegrond op elke vliegveldkaart: echte banen, eigen terminal per vliegveld.',
+        'Je toestellen landen, taxiën, staan aan de gate en vertrekken op hun tijden; anderen in grijs.',
+        'Baan in gebruik volgt de wind.',
+        '3D-weergave met draaibare camera (2D blijft standaard).',
+      ] },
+    ],
+    en: [
+      { title: 'Livery editor', items: [
+        'Design your livery like in a paint program: bucket, brush, eraser, stripes, shapes, text and logos.',
+        'Logos on fuselage, tail and engines; every layer can be switched off and moved.',
+        'Quick-start templates and previews on several aircraft types.',
+        'Library with up to 10 designs (free to keep).',
+        'Special livery on single planes: one more at 25, 75 and 150 planes.',
+        'Subsidiary gets its own livery.',
+        'Small pictures in your livery at routes, fleet, buy and profiles.',
+      ] },
+      { title: 'Airports', items: [
+        'Airport plan on every airport card: real runways, own terminal per airport.',
+        'Your planes land, taxi, park and leave at their times; others in grey.',
+        'Runway in use follows the wind.',
+        '3D view with a camera you can turn (2D stays the default).',
+      ] },
+    ],
+  },
   {
     version: '1.5.2.2',
     date: '2026-12-16',
