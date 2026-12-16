@@ -19,7 +19,7 @@ export const EVENT_SIZES: EventSize[] = ['small', 'big', 'mega']
 export const EVENT: Record<EventSize, { effect: number; days: number; cost: number }> = {
   small: { effect: 0.2, days: 14, cost: 280_000 }, // a fair or festival, about €250,000
   big: { effect: 0.4, days: 10, cost: 1_670_000 }, // a concert or a cup final, about €1.5 million
-  mega: { effect: 0.8, days: 30, cost: 13_300_000 }, // a big tournament, about €12 million
+  mega: { effect: 1.0, days: 20, cost: 13_300_000 }, // a big tournament, about €12 million
 }
 /** At most this many mega events per city per year (counting your own). */
 export const MEGA_PER_YEAR = 2
