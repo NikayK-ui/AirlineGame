@@ -253,6 +253,9 @@ table.product tr.preview td { background: var(--soft); }
 .newgame-card.online form { display: flex; flex-direction: column; gap: 8px; margin-top: 10px; }
 .newgame-card.online > * + * { margin-top: 10px; }
 .world-row { padding: 6px 0; border-bottom: 1px solid rgba(127, 127, 127, 0.2); }
+.world-row .world-mine { display: block; font-size: 13px; margin: 2px 0; font-variant-numeric: tabular-nums; }
+.world-row .world-mine > span { white-space: nowrap; }
+.world-row .world-mine .bad { color: #d6336c; }
 details.join { border: 1px solid rgba(127, 127, 127, 0.3); border-radius: 8px; padding: 8px 10px; display: flex; flex-direction: column; gap: 8px; }
 details.join[open] > * + * { margin-top: 8px; display: block; }
 details.join summary { cursor: pointer; font-weight: 600; }

@@ -5,6 +5,7 @@ import { ApiFail, createWorld, getToken, joinWorld, login, logout, me, register,
 import { AirportSearch } from './AirportSearch'
 import { NewGame } from './NewGame'
 import { Admin } from './Admin'
+import { WorldMine } from './Start'
 
 // ---------- the online part before you are in a world: log in, your worlds, join with a code, make a world ----------
 
@@ -79,7 +80,7 @@ export function Online({ onBack }: { onBack: () => void }) {
       {user.worlds.map((w) => (
         <div key={w.id} className="row spread world-row">
           <span>
-            <b>{w.name}</b> <span className="muted small">{t('mp.playersCount', { n: w.players, max: w.maxPlayers })}{w.admin === user.uid ? ' · ' + t('mp.youAdmin') : ''}</span>
+            <b>{w.name}</b> <WorldMine w={w} /><span className="muted small">{t('mp.playersCount', { n: w.players, max: w.maxPlayers })}{w.admin === user.uid ? ' · ' + t('mp.youAdmin') : ''}</span>
           </span>
           <button className="primary" onClick={() => enterWorld(w.id)}>{t('mp.enter')}</button>
         </div>

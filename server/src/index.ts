@@ -65,6 +65,8 @@ export interface WorldInfo {
   invite: string
   players: number
   maxPlayers: number
+  /** This player's own airline in the world, for the start menu. */
+  mine?: { airline: string; startYear: number; day: number; cash: number } | null
 }
 
 interface ChatMessage {
@@ -281,6 +283,14 @@ export class WorldRoom extends DurableObject<Env> {
       paused: w.host.paused,
       day: w.host.day,
     }
+  }
+
+  /** One player's airline name, game date and cash, for the world list in the start menu. */
+  async mine(uid: string): Promise<{ airline: string; startYear: number; day: number; cash: number } | null> {
+    const w = await this.load()
+    const p = w?.players[uid]
+    if (!w || !p) return null
+    return { airline: p.state.settings.airlineName, startYear: w.host.settings.startYear, day: w.host.day, cash: p.state.cash }
   }
 
   async exportWorld(uid: string): Promise<string> {
@@ -532,7 +542,8 @@ export default {
         return json(env, req, { ok: true })
       }
       if (path === '/api/me') {
-        const worlds = await accounts.worldsOf(me.uid)
+        const list = await accounts.worldsOf(me.uid)
+        const worlds = await Promise.all(list.map(async (w) => ({ ...w, mine: await env.WORLDS.get(env.WORLDS.idFromName(w.id)).mine(me.uid).catch(() => null) })))
         return json(env, req, { user: me.name, uid: me.uid, worlds, siteAdmin: await accounts.isSiteAdmin(me.uid) })
       }
       if (path.startsWith('/api/admin/')) {

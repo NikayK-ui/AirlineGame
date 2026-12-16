@@ -1,5 +1,19 @@
 # Airline Game: patchnotes
 
+## Versie 1.4.1 (2026-12-16)
+
+### Online wereldlijst
+
+- In het startmenu en bij Online met vrienden zie je per wereld nu je airlinenaam, welke datum en welk jaar het daar is, en hoeveel geld je hebt.
+
+<details><summary>English</summary>
+
+### Online world list
+
+- The start menu and the online screen now show, for each world, your airline name, the date and year in that world, and how much money you have.
+
+</details>
+
 ## Versie 1.4 (2026-12-15)
 
 ### Echte concurrentie

@@ -1,5 +1,5 @@
-/** The game version players see. Bump the minor number (1.1, 1.2, ...) for every update and add a CHANGELOG entry at the top. */
-export const VERSION = '1.4'
+/** The game version players see. Bump the minor number (1.5, 1.6, ...) for big gameplay updates and the patch number (1.4.1, 1.4.2, ...) for small fixes and add a CHANGELOG entry at the top. */
+export const VERSION = '1.4.1'
 
 export interface ChangelogEntry {
   version: string
@@ -9,6 +9,26 @@ export interface ChangelogEntry {
 }
 
 export const CHANGELOG: ChangelogEntry[] = [
+  {
+    version: '1.4.1',
+    date: '2026-12-16',
+    nl: [
+      {
+        title: 'Online wereldlijst',
+        items: [
+          'In het startmenu en bij Online met vrienden zie je per wereld nu je airlinenaam, welke datum en welk jaar het daar is, en hoeveel geld je hebt.',
+        ],
+      },
+    ],
+    en: [
+      {
+        title: 'Online world list',
+        items: [
+          'The start menu and the online screen now show, for each world, your airline name, the date and year in that world, and how much money you have.',
+        ],
+      },
+    ],
+  },
   {
     version: '1.4',
     date: '2026-12-15',

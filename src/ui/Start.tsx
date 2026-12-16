@@ -3,7 +3,7 @@ import { loadSolo, useGame } from '../game'
 import { formatDate, formatMoney } from '../i18n'
 import { VERSION } from '../version'
 import { PatchNotes, hasUnseenUpdate, markVersionSeen } from './PatchNotes'
-import { ApiFail, getLastWorld, getToken, logout, me, SERVER_URL, type Me } from '../online'
+import { ApiFail, getLastWorld, getToken, logout, me, SERVER_URL, type Me, type WorldInfo } from '../online'
 
 // ---------- the start menu: pick the solo game or one of your online worlds ----------
 
@@ -87,6 +87,7 @@ export function Start() {
                 <div key={w.id} className="row spread world-row">
                   <span>
                     <b>{w.name}</b>{' '}
+                    <WorldMine w={w} />
                     <span className="muted small">
                       {t('mp.playersCount', { n: w.players, max: w.maxPlayers })}
                       {w.admin === user.uid ? ' · ' + t('mp.youAdmin') : ''}
@@ -124,5 +125,17 @@ export function Start() {
         />
       )}
     </div>
+  )
+}
+
+/** Your airline, the game date and your cash in an online world, shown in the world lists. */
+export function WorldMine({ w }: { w: WorldInfo }) {
+  const { lang } = useGame()
+  if (!w.mine) return null
+  return (
+    <span className="world-mine">
+      <span>✈ {w.mine.airline}</span> · <span>📅 {formatDate(lang, w.mine.startYear, w.mine.day)}</span> ·{' '}
+      <span className={w.mine.cash < 0 ? 'bad' : ''}>💶 {formatMoney(lang, w.mine.cash)}</span>
+    </span>
   )
 }

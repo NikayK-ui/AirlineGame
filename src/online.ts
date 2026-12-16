@@ -23,6 +23,8 @@ export interface WorldInfo {
   invite: string
   players: number
   maxPlayers: number
+  /** Your own airline in this world (name, game date, cash). */
+  mine?: { airline: string; startYear: number; day: number; cash: number } | null
 }
 
 export interface Me {
