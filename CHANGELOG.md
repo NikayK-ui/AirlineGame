@@ -1,5 +1,23 @@
 # Airline Game: patchnotes
 
+## Versie 1.4.7 (2026-12-16)
+
+### Cyclonen, orkanen en tyfoons zien er echt uit
+
+- Een tropische storm heeft nu zijn eigen weerbeeld: een rustig oog, een ring van onweersbuien daaromheen en drie of vier spiraalbanden die naar binnen draaien (tegen de klok in op het noordelijk halfrond, met de klok mee op het zuidelijk).
+- Hij is een eigen lagedrukgebied met een L op de kaart, en de wind op kruishoogte draait er hard omheen. Gewone buien in de buurt maken plaats voor de storm.
+- Vliegtuigen vliegen om de banden heen, net als om andere onweersbuien.
+
+<details><summary>English</summary>
+
+### Cyclones, hurricanes and typhoons look real
+
+- A tropical storm now has its own weather: a calm eye, a ring of thunderstorms round it and three or four spiral bands curling inwards (anticlockwise in the northern hemisphere, clockwise in the southern).
+- It is a low of its own with an L on the map, and the wind at cruising height turns hard round it. Ordinary showers nearby make way for the storm.
+- Aircraft fly round the bands, like round other thunderstorms.
+
+</details>
+
 ## Versie 1.4.6 (2026-12-16)
 
 ### Marktonderzoeker duurder

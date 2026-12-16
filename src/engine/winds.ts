@@ -1,6 +1,6 @@
 import { airport } from './data'
 import { distanceKm, greatCircle } from './geo'
-import type { AircraftType, GameState, Route } from './types'
+import type { ActiveEvent, AircraftType, GameState, Route } from './types'
 import { isLow, looseCells, lowCells, pressureSystemsAt, snowAt } from './weatherSystems'
 
 export { pressureSystemsAt }
@@ -98,6 +98,70 @@ const rainCache = new Map<string, number>()
 const routeCache = new Map<string, number>()
 const snowCache = new Map<string, number>()
 
+// ---------- tropical storms (hurricanes, typhoons, cyclones) ----------
+
+interface Tropical {
+  lat: number
+  lon: number
+  radius: number // km
+  seed: number
+  start: number
+  end: number
+  drift: { lat: number; lon: number }
+}
+let tropical: Tropical[] = []
+let tropicalKey = ''
+
+/** Tells the weather which tropical storms are on now, so they get their own clouds: an eye, an eyewall and spiral bands. */
+export function setStorms(events: ActiveEvent[]) {
+  const list: Tropical[] = []
+  for (const e of events) {
+    if (e.kind !== 'storm' || !e.region || (e.weather !== 'hurricane' && e.weather !== 'typhoon' && e.weather !== 'cyclone')) continue
+    let seed = 0
+    for (let i = 0; i < e.id.length; i++) seed = (seed * 31 + e.id.charCodeAt(i)) | 0
+    list.push({ lat: e.region.lat, lon: e.region.lon, radius: e.region.radius, seed: Math.abs(seed), start: e.startDay, end: e.endDay, drift: e.drift ?? { lat: 0, lon: 0 } })
+  }
+  const key = list.map((x) => `${x.seed}:${x.lat.toFixed(2)}:${x.lon.toFixed(2)}`).join('|')
+  if (key === tropicalKey) return
+  tropicalKey = key
+  tropical = list
+  cellCache.t = NaN
+  showerCache.day = -1
+}
+
+/** The clouds of one tropical storm at time t: a clear eye, a ring of towering storms round it and spiral rain bands
+ *  that curl in towards the centre (anticlockwise north of the equator, clockwise south of it). */
+function tropicalCells(x: Tropical, t: number, out: (c: RainCell) => void) {
+  // The storm moves on during the day; it builds up on its first day and weakens on its last.
+  const f = t - Math.floor(t)
+  const lat = x.lat + x.drift.lat * f
+  const lon = x.lon + x.drift.lon * f
+  const grow = Math.max(0.35, Math.min(1, (t - x.start) / 0.6, (x.end - t) / 0.8))
+  const R = x.radius / 111 // degrees
+  const kx = 1 / Math.max(0.3, Math.cos((lat * Math.PI) / 180))
+  const turn = lat < 0 ? 1 : -1 // which way the arms curl going outward
+  const spin = turn * -t * 2.5 // the whole storm turns slowly
+  const put = (r: number, a: number, size: number, strength: number, id: number) =>
+    out({ lon: ((lon + r * Math.cos(a) * kx + 540) % 360) - 180, lat: lat + r * Math.sin(a), size, strength: strength * grow, seed: x.seed * 101 + id, cb: true })
+  // Eyewall: a closed ring of towering storms round a clear eye.
+  const wall = R * 0.16
+  for (let k = 0; k < 10; k++) put(wall, spin + (k / 10) * 2 * Math.PI, R * 0.045, 0.85, k)
+  // Spiral bands: three or four arms that curl in towards the eyewall, breaking up further out.
+  const arms = 3 + (x.seed % 2)
+  const r0 = R * 0.3
+  for (let b = 0; b < arms; b++) {
+    const a0 = spin + (b / arms) * 2 * Math.PI + hash(x.seed, b) * 0.6
+    for (let k = 0; k < 16; k++) {
+      const r = r0 + k * R * 0.09
+      if (r > R * 1.7) break
+      if (k > 5 && hash(x.seed + b, k) < 0.3) continue // gaps in the outer bands
+      const a = a0 + turn * Math.log(r / r0) * 2.4 // a logarithmic spiral, like on satellite pictures
+      const out01 = r / (R * 1.7)
+      put(r, a, R * 0.04, 0.42 - 0.24 * out01, 100 + b * 40 + k)
+    }
+  }
+}
+
 function dayCells(day: number): RainCell[][] {
   if (showerCache.day !== day) {
     showerCache.day = day
@@ -141,6 +205,7 @@ function worstOnPath(cells: RainCell[], pts: [number, number][]): number {
  *  day in the heart of a storm). Pilots fly round these; ordinary rain and snow they fly straight through, and that only
  *  slows the approach (see rainAtAirport). Weak cells (below 0.35) do not count. */
 export function showersOnRoute(s: GameState, r: Pick<Route, 'from' | 'to'>): number {
+  setStorms(s.events)
   dayCells(s.day)
   const sets = showerCache.cb
   const key = r.from + '>' + r.to
@@ -159,6 +224,7 @@ export function showersOnRoute(s: GameState, r: Pick<Route, 'from' | 'to'>): num
 
 /** How much rain (not snow) falls on an airport today, averaged over the day: it slows the approach and landing. */
 export function rainAtAirport(s: GameState, iata: string): number {
+  setStorms(s.events)
   const sets = dayCells(s.day)
   const hit = rainCache.get(iata)
   if (hit !== undefined) return hit
@@ -233,13 +299,26 @@ export interface PressureSystem {
   born: number
 }
 
+/** Lows and highs plus the tropical storms, which are deep lows of their own (no fronts). For the wind and the L/H marks. */
+export function allPressureSystemsAt(t: number): PressureSystem[] {
+  const list = pressureSystemsAt(t)
+  if (!tropical.length) return list
+  const extra: PressureSystem[] = []
+  for (const x of tropical) {
+    if (t < x.start || t >= x.end) continue
+    const f = t - Math.floor(t)
+    extra.push({ id: -x.seed, kind: 'low', lon: x.lon + x.drift.lon * f, lat: x.lat + x.drift.lat * f, radius: (x.radius / 111) * 0.35, speed: 160, age: 0.5, born: x.start })
+  }
+  return extra.length ? [...list, ...extra] : list
+}
+
 /** Extra wind from the pressure systems at one place, km/h (u east, v north). */
 function swirl(lon: number, lat: number, t: number): [number, number, number] {
   let u = 0
   let v = 0
   let inside = 0
   const k = Math.cos((lat * Math.PI) / 180)
-  for (const p of pressureSystemsAt(t)) {
+  for (const p of allPressureSystemsAt(t)) {
     const dy = lat - p.lat
     if (Math.abs(dy) > p.radius * 3) continue
     const dx = (((lon - p.lon + 540) % 360) - 180) * k
@@ -338,6 +417,17 @@ export function rainCellsAt(t: number): RainCell[] {
       i += 40
     }
     if (d >= day - 1) looseCells(d, t, add2)
+  }
+  // Hurricanes, typhoons and cyclones: they push the ordinary showers aside.
+  for (const x of tropical) {
+    if (t < x.start || t >= x.end) continue
+    const R = (x.radius / 111) * 1.4
+    for (let k = out.length - 1; k >= 0; k--) {
+      const c = out[k]
+      const dx = (c.lon - x.lon) * Math.cos((x.lat * Math.PI) / 180)
+      if (dx * dx + (c.lat - x.lat) ** 2 < R * R) out.splice(k, 1)
+    }
+    tropicalCells(x, t, add2)
   }
   // Lows: warm and cold fronts, occlusions and the showers behind them.
   const doy = ((day % 365) + 365) % 365

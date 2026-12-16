@@ -1,5 +1,5 @@
 /** The game version players see. Bump the minor number (1.5, 1.6, ...) for big gameplay updates and the patch number (1.4.1, 1.4.2, ...) for small fixes and add a CHANGELOG entry at the top. */
-export const VERSION = '1.4.6'
+export const VERSION = '1.4.7'
 
 export interface ChangelogEntry {
   version: string
@@ -9,6 +9,30 @@ export interface ChangelogEntry {
 }
 
 export const CHANGELOG: ChangelogEntry[] = [
+  {
+    version: '1.4.7',
+    date: '2026-12-16',
+    nl: [
+      {
+        title: 'Cyclonen, orkanen en tyfoons zien er echt uit',
+        items: [
+          'Een tropische storm heeft nu zijn eigen weerbeeld: een rustig oog, een ring van onweersbuien daaromheen en drie of vier spiraalbanden die naar binnen draaien (tegen de klok in op het noordelijk halfrond, met de klok mee op het zuidelijk).',
+          'Hij is een eigen lagedrukgebied met een L op de kaart, en de wind op kruishoogte draait er hard omheen. Gewone buien in de buurt maken plaats voor de storm.',
+          'Vliegtuigen vliegen om de banden heen, net als om andere onweersbuien.',
+        ],
+      },
+    ],
+    en: [
+      {
+        title: 'Cyclones, hurricanes and typhoons look real',
+        items: [
+          'A tropical storm now has its own weather: a calm eye, a ring of thunderstorms round it and three or four spiral bands curling inwards (anticlockwise in the northern hemisphere, clockwise in the southern).',
+          'It is a low of its own with an L on the map, and the wind at cruising height turns hard round it. Ordinary showers nearby make way for the storm.',
+          'Aircraft fly round the bands, like round other thunderstorms.',
+        ],
+      },
+    ],
+  },
   {
     version: '1.4.6',
     date: '2026-12-16',

@@ -18,7 +18,7 @@ import { ICON_KINDS, iconKind, planeIcon } from './planeIcons'
 import { SUB_DEFAULT_COLOR } from '../engine/subsidiary'
 import { WEATHER_COLOR, lightSources, lightsGeo, nightGeo, sunAltitude, sunPos, weatherIcon, boltIcon } from './mapArt'
 import { AIRPORT_PAX } from '../engine/airportTraffic'
-import { itczLat, pressureSystemsAt, rainCellsAt, rainPoints, snowAtAirport } from '../engine/winds'
+import { itczLat, rainCellsAt, setStorms, allPressureSystemsAt, rainPoints, snowAtAirport } from '../engine/winds'
 import { WindOverlay } from './windLayer'
 import { alongTrack, flightTrack } from './tracks'
 import { liveryOf, logoImage } from './Livery'
@@ -214,9 +214,10 @@ const FLASH_PHASES = 9
 function climateGeo(s: GameState, on: boolean, t: (k: string) => string, wind = false) {
   const features: GeoJSON.Feature[] = []
   const now = s.day + dayFraction(s, Date.now())
+  setStorms(s.events)
   // With the wind on, an L marks each low and an H each high, like on a weather map.
   if (wind) {
-    for (const p of pressureSystemsAt(now)) {
+    for (const p of allPressureSystemsAt(now)) {
       if (p.speed < 15) continue
       features.push({ type: 'Feature', geometry: { type: 'Point', coordinates: [p.lon, p.lat] }, properties: { kind: 'press', text: p.kind === 'low' ? 'L' : 'H', low: p.kind === 'low' ? 1 : 0 } })
     }
