@@ -10,6 +10,10 @@
 
 - Twee nieuwe ranglijsten: omzet per maand en winst per maand (de laatste volle maand), voor jou, de computermaatschappijen en andere spelers.
 
+### Andere spelers onder Concurrentie
+
+- Het overzicht heet nu Maatschappijen en toont ook de andere spelers (👤), één kaart per speler, ook als ze nog niet vliegen. Ze vallen onder klein, middelgroot (vanaf 15 toestellen) of groot (vanaf 60) en groeien mee.
+
 ### Betere foto van de 727-200
 
 - De Boeing 727-200 toont nu een foto van het hele toestel in plaats van alleen de neus.
@@ -23,6 +27,10 @@
 ### Rankings: revenue and profit
 
 - Two new rankings: revenue per month and profit per month (the last full month), for you, the computer airlines and other players.
+
+### Other players under Competition
+
+- The list is now called Airlines and also shows the other players (👤), one card per player, even before they fly. They count as small, mid-size (from 15 aircraft) or major (from 60) and grow along.
 
 ### Better photo of the 727-200
 

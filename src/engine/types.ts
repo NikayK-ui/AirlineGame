@@ -451,6 +451,7 @@ export interface AIAirline {
   human?: string // set when this is another player in a multiplayer world (their user id)
   player?: string // that player's login name, shown with a 👤
   stars?: number // a player's own rating; computer airlines get theirs from aiStars()
+  fleet?: number // a player's real number of aircraft
 }
 
 export interface Alliance {

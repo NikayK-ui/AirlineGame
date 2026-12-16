@@ -123,8 +123,9 @@ function humansFor(w: World, uid: string): AIAirline[] {
         seats.set(a.routeId, m)
       }
     }
-    const fleet = g.planes.length
+    const fleet = g.planes.filter((p) => p.status !== 'delivery').length
     const month = lastMonthResult(g)
+    const before = out.length
     for (const b of g.bases) {
       const routes: AIRoute[] = []
       for (const r of g.routes) {
@@ -138,7 +139,17 @@ function humansFor(w: World, uid: string): AIAirline[] {
         id: 'h:' + o.uid + ':' + b.iata, name: g.settings.airlineName, color: playerColor(o.uid), player: o.user, hub: b.iata, country: airport(b.iata).country,
         tier: fleet >= 60 ? 'major' : fleet >= 15 ? 'mid' : 'small', lowCost: false, strength: Math.max(0.3, Math.min(0.95, 0.35 + (0.55 * g.reputation) / 100)),
         alliance: g.playerAlliance?.id ?? null, routes, cash: 0, founded: 0, human: o.uid, stars: g.stars,
-        monthRevenue: month.revenue, monthProfit: month.profit,
+        monthRevenue: month.revenue, monthProfit: month.profit, fleet,
+      })
+    }
+    // A player without flights yet still shows up as an airline (at their home base, without routes).
+    if (out.length === before) {
+      const home = g.settings.homeIata
+      out.push({
+        id: 'h:' + o.uid + ':' + home, name: g.settings.airlineName, color: playerColor(o.uid), player: o.user, hub: home, country: airport(home).country,
+        tier: fleet >= 60 ? 'major' : fleet >= 15 ? 'mid' : 'small', lowCost: false, strength: Math.max(0.3, Math.min(0.95, 0.35 + (0.55 * g.reputation) / 100)),
+        alliance: g.playerAlliance?.id ?? null, routes: [], cash: 0, founded: 0, human: o.uid, stars: g.stars,
+        monthRevenue: month.revenue, monthProfit: month.profit, fleet,
       })
     }
   }

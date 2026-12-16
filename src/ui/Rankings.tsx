@@ -54,7 +54,7 @@ function rows(s: GameState): Row[] {
   for (const a of s.ai.filter((x) => x.human)) {
     const r = humans.get(a.human!) ?? { id: a.human!, name: rivalName(a), color: a.color, hub: a.hub, me: false, pax: 0, fleet: 0, destinations: 0, flights: 0, value: 0, stars: aiStars(a), revenue: 0, profit: 0 }
     r.pax += a.routes.reduce((v, x) => v + (x.pax ?? 0), 0)
-    r.fleet += aiFleet(a)
+    r.fleet = a.fleet ?? r.fleet + aiFleet(a)
     r.destinations += a.routes.length + 1
     r.flights += a.routes.reduce((v, x) => v + x.weekly, 0)
     r.value += aiFleet(a) * 30e6

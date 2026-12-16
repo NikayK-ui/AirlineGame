@@ -218,21 +218,45 @@ function Contested() {
   )
 }
 
+/** Computer airlines plus other players; a player with several bases is one entry, with all bases and routes. */
+function airlinesAndPlayers(all: AIAirline[]): AIAirline[] {
+  const out: AIAirline[] = []
+  const players = new Map<string, AIAirline>()
+  for (const a of all) {
+    if (!a.human) {
+      out.push(a)
+      continue
+    }
+    const p = players.get(a.human)
+    if (!p) {
+      const copy = { ...a, routes: [...a.routes] }
+      players.set(a.human, copy)
+      out.push(copy)
+    } else {
+      p.hub += ' ' + a.hub
+      p.routes.push(...a.routes)
+    }
+  }
+  return out
+}
+
 function Airlines() {
   const { s, t } = useRunningGame()
   const [tier, setTier] = useState<AITier | 'all'>('all')
   const [open, setOpen] = useState<string | null>(null)
   const partners = partnerIds(s)
   const rival = homeRival(s)
-  const list = s.ai.filter((a) => tier === 'all' || a.tier === tier).sort((a, b) => tierRank(a.tier) - tierRank(b.tier) || b.routes.length - a.routes.length)
+  const all = airlinesAndPlayers(s.ai)
+  const list = all.filter((a) => tier === 'all' || a.tier === tier).sort((a, b) => tierRank(a.tier) - tierRank(b.tier) || b.routes.length - a.routes.length)
+  const nPlayers = all.filter((a) => a.human).length
   return (
     <div className="card">
-      <h4>{t('comp.airlines')} ({s.ai.length})</h4>
-      <p className="muted small">{t('comp.intro')}</p>
+      <h4>{t('comp.airlines')} ({all.length})</h4>
+      <p className="muted small">{t('comp.intro')}{nPlayers > 0 && ' ' + t('comp.playersIntro', { n: nPlayers })}</p>
       <div className="seg">
         {(['all', 'major', 'mid', 'small'] as const).map((k) => (
           <button key={k} className={tier === k ? 'on' : ''} onClick={() => setTier(k)}>
-            {k === 'all' ? t('fleet.filter.all') : t('comp.tier.' + k)} ({s.ai.filter((a) => k === 'all' || a.tier === k).length})
+            {k === 'all' ? t('fleet.filter.all') : t('comp.tier.' + k)} ({all.filter((a) => k === 'all' || a.tier === k).length})
           </button>
         ))}
       </div>
@@ -253,9 +277,10 @@ function AICard({ ai, open, onToggle, partner, isRival }: { ai: AIAirline; open:
     <div className="card inset">
       <button className="card-head" onClick={onToggle}>
         <span>
-          <span className="dot" style={{ background: ai.color }} /> <b>{rivalName(ai)}</b> <span className="muted small">{ai.hub} · {airport(ai.hub).city}</span>
+          <span className="dot" style={{ background: ai.color }} /> <b>{rivalName(ai)}</b> <span className="muted small">{ai.human ? ai.hub : ai.hub + ' · ' + airport(ai.hub).city}</span>
         </span>
         <span className="small">
+          {ai.human && <span className="chip">👤 {t('comp.player')}</span>}
           <span className="chip">{t('comp.tier.' + ai.tier)}</span>
           <Stars value={aiStars(ai)} title={t('rank.stars')} />
           {ai.lowCost && <span className="chip">{t('comp.lowCost')}</span>}
@@ -268,8 +293,8 @@ function AICard({ ai, open, onToggle, partner, isRival }: { ai: AIAirline; open:
           <div className="facts small">
             <span>{t('comp.routes')}: {ai.routes.length}</span>
             <span>{t('comp.flightsWeek')}: {weekly}</span>
-            <span>{t('comp.strength')}: {pct(ai.strength)}</span>
-            <span>{t('comp.cash')}: {money(ai.cash)}</span>
+            {ai.human ? <span>{t('comp.fleet')}: {ai.fleet ?? 0}</span> : <span>{t('comp.strength')}: {pct(ai.strength)}</span>}
+            {!ai.human && <span>{t('comp.cash')}: {money(ai.cash)}</span>}
             {ai.monthProfit !== undefined && <span className={ai.monthProfit < 0 ? 'bad' : 'good'}>{t('comp.monthProfit')}: {money(ai.monthProfit)}</span>}
             {ai.founded > 0 && <span>{t('comp.founded', { date: date(ai.founded) })}</span>}
           </div>

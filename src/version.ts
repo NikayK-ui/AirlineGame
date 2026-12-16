@@ -24,6 +24,10 @@ export const CHANGELOG: ChangelogEntry[] = [
         items: ['Twee nieuwe ranglijsten: omzet per maand en winst per maand (de laatste volle maand), voor jou, de computermaatschappijen en andere spelers.'],
       },
       {
+        title: 'Andere spelers onder Concurrentie',
+        items: ['Het overzicht heet nu Maatschappijen en toont ook de andere spelers (👤), één kaart per speler, ook als ze nog niet vliegen. Ze vallen onder klein, middelgroot (vanaf 15 toestellen) of groot (vanaf 60) en groeien mee.'],
+      },
+      {
         title: 'Betere foto van de 727-200',
         items: ['De Boeing 727-200 toont nu een foto van het hele toestel in plaats van alleen de neus.'],
       },
@@ -38,6 +42,10 @@ export const CHANGELOG: ChangelogEntry[] = [
       {
         title: 'Rankings: revenue and profit',
         items: ['Two new rankings: revenue per month and profit per month (the last full month), for you, the computer airlines and other players.'],
+      },
+      {
+        title: 'Other players under Competition',
+        items: ['The list is now called Airlines and also shows the other players (👤), one card per player, even before they fly. They count as small, mid-size (from 15 aircraft) or major (from 60) and grow along.'],
       },
       {
         title: 'Better photo of the 727-200',
