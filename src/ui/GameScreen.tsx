@@ -3,7 +3,7 @@ import { LogoBadge } from './Livery'
 import { Dashboard } from './Dashboard'
 import { PatchNotes } from './PatchNotes'
 import { VERSION } from '../version'
-import { useCallback, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useRunningGame, type Theme } from '../game'
 import { setRegPrefix } from '../engine/actions'
 import { MapView } from './MapView'
@@ -39,6 +39,9 @@ export function GameScreen() {
   const [focusAirline, setFocusAirline] = useState<string | null>(null)
   const [tplFocus, setTplFocus] = useState<{ typeId?: string; templateId?: string }>({})
   const [profileKey, setProfileKey] = useState<string | null>(null)
+  const bodyRef = useRef<HTMLDivElement>(null)
+  // A newly opened profile starts at the top, not where the previous tab was scrolled.
+  useEffect(() => { if (profileKey) bodyRef.current?.scrollTo(0, 0) }, [profileKey])
   const [helpOn, setHelpOn] = useState(false)
   const [helpList, setHelpList] = useState(false)
   const offHelp = useCallback(() => setHelpOn(false), [])
@@ -186,7 +189,7 @@ export function GameScreen() {
               <button key={k} data-tab={k} data-help={'tab.' + k} className={tab === k ? 'on' : ''} onClick={() => { setTab(k); if (k === 'templates') setTplFocus({}); if (k !== 'fleet' && k !== 'routes' && k !== 'market') setRange(null) }}>{t('tab.' + k)}{k === 'chat' && unread > 0 && tab !== 'chat' ? <span className="badge">{unread}</span> : null}</button>
             ))}
           </nav>
-          <div className="panel-body">
+          <div className="panel-body" ref={bodyRef}>
             {tab === 'profile' && profileKey && <Profile id={profileKey} onClose={() => { setProfileKey(null); setTab('competition') }} />}
             {tab === 'chat' && online && <Chat />}
             {tab === 'overview' && <Overview />}
