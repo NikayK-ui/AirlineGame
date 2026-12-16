@@ -5,7 +5,61 @@ import { normalShare } from './market'
 import { CLASSES, type Cabin, type GameState, type Route, type Study } from './types'
 
 // ---------- market research agent ----------
-// Demand on a route is hidden until a researcher studies it. Better researchers are faster, run more studies and are more accurate.
+// Everyone sees a rough estimate of the demand on every route. A market researcher makes the estimate on all routes
+// more accurate at once (and splits it per class from level 2). The old one-route studies are no longer started.
+
+/** How far off the demand estimate can be: without a researcher, and at researcher level 1, 2 and 3. */
+export const ESTIMATE_ERROR = [0.4, 0.2, 0.1, 0.03]
+
+/** A stable number in [0, 1) for a city pair, a month and a researcher level: the estimate does not jump every day. */
+function pairNoise(s: GameState, a: string, b: string, lvl: number): number {
+  const key = (a < b ? a + b : b + a) + ':' + Math.floor(s.day / 30) + ':' + lvl + ':' + (s.seed ?? 0)
+  let h = 2166136261
+  for (let i = 0; i < key.length; i++) h = Math.imul(h ^ key.charCodeAt(i), 16777619) >>> 0
+  return (h % 100000) / 100000
+}
+
+/** A value as the player sees it: off by up to the estimate error, given as a range that holds the true value. */
+export function fuzzy(s: GameState, a: string, b: string, value: number): { lo: number; hi: number; mid: number; error: number } {
+  const lvl = researchLevel(s)
+  const error = ESTIMATE_ERROR[lvl]
+  const mid = value * (1 + (pairNoise(s, a, b, lvl) * 2 - 1) * error)
+  return { lo: nice(mid * (1 - error)), hi: nice(mid * (1 + error)), mid: nice(mid), error }
+}
+
+/** Rounded to two significant digits, so estimates do not look more exact than they are. */
+export function nice(v: number): number {
+  if (v < 10) return Math.max(0, Math.round(v))
+  const p = Math.pow(10, Math.floor(Math.log10(v)) - 1)
+  return Math.round(v / p) * p
+}
+
+export interface DemandEstimate {
+  market: Cabin // per class, per direction per day
+  expect: Cabin // what you could carry at the normal price with a daily service
+  total: { lo: number; hi: number; mid: number }
+  error: number
+  perClass: boolean
+}
+
+/** The demand on a city pair as the player sees it now. */
+export function demandEstimate(s: GameState, from: string, to: string): DemandEstimate {
+  const a = airport(from)
+  const b = airport(to)
+  const km = distanceKm(a.lat, a.lon, b.lat, b.lon)
+  const lvl = researchLevel(s)
+  const market: Cabin = { Y: 0, W: 0, J: 0, F: 0 }
+  const expect: Cabin = { Y: 0, W: 0, J: 0, F: 0 }
+  let real = 0
+  for (const c of CLASSES) real += marketDemand(s, from, to, km, c)
+  const f = fuzzy(s, from, to, real)
+  const k = real > 0 ? f.mid / real : 0
+  for (const c of CLASSES) {
+    market[c] = nice(marketDemand(s, from, to, km, c) * k)
+    expect[c] = nice(market[c] * normalShare(s, from, to, km, c, 14))
+  }
+  return { market, expect, total: f, error: f.error, perClass: lvl >= 2 }
+}
 
 export const RESEARCH_DAYS = [14, 7, 3]
 export const RESEARCH_MAX = [1, 3, 6]
@@ -76,7 +130,7 @@ export function stepResearch(s: GameState, rnd: () => number): Study[] {
 
 /** How many flights a week of a plane with this cabin you can add to a route and still fill every seat,
  *  going by a finished study (normal prices). Counts the planes already flying the route. */
-export function fillableWeekly(s: GameState, st: Study, r: Route, cabin: Cabin, maxWeekly: number): number {
+export function fillableWeekly(s: GameState, st: { result?: Cabin }, r: Route, cabin: Cabin, maxWeekly: number): number {
   if (!st.result) return 0
   const have: Cabin = { Y: 0, W: 0, J: 0, F: 0 }
   let haveWeekly = 0

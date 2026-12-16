@@ -38,7 +38,7 @@ function hm(h: number): string {
   const m = Math.round(h * 60)
   return Math.floor(m / 60) + ':' + String(m % 60).padStart(2, '0')
 }
-import { fillableWeekly, studyOf } from '../engine/research'
+import { demandEstimate, fillableWeekly, fuzzy, researchLevel } from '../engine/research'
 import { rivalName, rivalsOn } from '../engine/ai'
 
 const pct = (v: number) => Math.round(v * 100) + '%'
@@ -609,7 +609,7 @@ function OpenRoute({ presetTo, onOpened }: { presetTo?: string; onOpened?: (id: 
 }
 
 function RouteCard({ r, open, onToggle }: { r: Route; open: boolean; onToggle: () => void }) {
-  const { s, t, money, act } = useRunningGame()
+  const { s, t, money, act, lang } = useRunningGame()
   const ref = useRef<HTMLDivElement>(null)
   useEffect(() => {
     if (open) ref.current?.scrollIntoView({ block: 'nearest', behavior: 'smooth' })
@@ -654,10 +654,13 @@ function RouteCard({ r, open, onToggle }: { r: Route; open: boolean; onToggle: (
             {rivals.length > 0 && <span>{t('route.rivals')}: {rivals.map((x) => `${rivalName(x.ai)} ${x.weekly}/${t('fleet.wk')}`).join(', ')}</span>}
             {r.stats.market && r.stats.market.total > 0 && (
               <span>
-                {t('route.market', { n: Math.round(r.stats.market.total) })} · {t('route.marketYou', { n: Math.round(r.stats.market.you) })}
-                {r.stats.market.rivals.map((m) => {
+                {(() => {
+                  const f = fuzzy(s, r.from, r.to, r.stats.market.total)
+                  return f.error <= 0.05 ? t('route.market', { n: f.mid.toLocaleString(lang === 'nl' ? 'nl-NL' : 'en-GB') }) : t('route.marketRange', { lo: f.lo.toLocaleString(lang === 'nl' ? 'nl-NL' : 'en-GB'), hi: f.hi.toLocaleString(lang === 'nl' ? 'nl-NL' : 'en-GB') })
+                })()} · {t('route.marketYou', { n: Math.round(r.stats.market.you) })}
+                {researchLevel(s) >= 2 && r.stats.market.rivals.map((m) => {
                   const ai = s.ai.find((a) => a.id === m.id)
-                  return ai ? ` · ${rivalName(ai)} ${Math.round(m.pax)}` : ''
+                  return ai ? ` · ${rivalName(ai)} ~${fuzzy(s, r.from, r.to, m.pax).mid.toLocaleString(lang === 'nl' ? 'nl-NL' : 'en-GB')}` : ''
                 })}
               </span>
             )}
@@ -737,7 +740,7 @@ function AssignToRoute({ r }: { r: Route }) {
   const candidates = s.planes.filter((p) => p.status !== 'reserve' && !p.schedule.some((a) => a.routeId === r.id))
   const p = s.planes.find((x) => x.id === planeId)
   const max = p ? maxExtraWeekly(s, p, r) : 0
-  const study = studyOf(s, r.from, r.to)
+  const study = researchLevel(s) ? { result: demandEstimate(s, r.from, r.to).market } : undefined
   return (
     <div className="row wrap">
       <select value={planeId} onChange={(e) => setPlaneId(e.target.value)}>

@@ -12,6 +12,11 @@
 - Nieuwe instelling bij een nieuw spel of een nieuwe wereld: "Concurrent op je basis". Aan (standaard): elke speler krijgt een computermaatschappij op zijn eigen basis, ook wie later in een online wereld instapt. Uit: er wordt niemand op je basis gezet.
 - Een maatschappij die al op een vliegveld zat, blijft daar gewoon. Bij meedoen met een wereld zie je na het kiezen van je basis meteen wie daar al zit (computermaatschappijen en 👤 spelers), of dat er een concurrent bij komt.
 
+### Marktonderzoeker
+
+- Iedereen ziet nu op elke route een ruwe schatting van de vraag (±40%), ook zonder marktonderzoeker. Ook "Markt vandaag" bij je routes is nu een schatting in plaats van het exacte aantal.
+- Een marktonderzoeker maakt de schatting meteen op álle routes nauwkeuriger, zonder losse onderzoeken en zonder wachten: niveau 1 ±20% met een tip hoeveel vluchten je vol krijgt, niveau 2 ±10% per klasse en wat je concurrenten ongeveer vervoeren, niveau 3 ±3%.
+
 <details><summary>English</summary>
 
 ### Pocket money by base size
@@ -23,6 +28,11 @@
 
 - New setting for a new game or world: "Rival on your base". On (default): every player gets a computer airline on their own base, also players who join an online world later. Off: nobody is put on your base.
 - An airline that was already at an airport stays there. When joining a world you see right after picking your base who is already there (computer airlines and 👤 players), or that a rival will start there.
+
+### Market researcher
+
+- Everyone now sees a rough demand estimate on every route (±40%), also without a market researcher. "Market today" on your routes is now an estimate too instead of the exact number.
+- A market researcher makes the estimate more accurate on all routes at once, without separate studies or waiting: level 1 ±20% with a tip on how many flights you can fill, level 2 ±10% per class and roughly what your rivals carry, level 3 ±3%.
 
 </details>
 
