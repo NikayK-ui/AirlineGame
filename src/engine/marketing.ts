@@ -1,20 +1,41 @@
 import { aircraft, airport } from './data'
 import { sizeOf } from './cargo'
 import { DAYS_PER_YEAR, money2020 } from './economy'
-import type { Campaign, CampaignKind, ClassKey, GameState, Route } from './types'
+import type { ActiveEvent, Campaign, CampaignKind, ClassKey, EventSize, GameState, Route } from './types'
 
 // ---------- campaigns ----------
 
-export const CAMPAIGN_KINDS: CampaignKind[] = ['route', 'opening', 'region', 'brand', 'sponsor']
+export const CAMPAIGN_KINDS: CampaignKind[] = ['route', 'opening', 'region', 'event', 'brand', 'sponsor']
 
-export const CAMPAIGN_DAYS: Record<CampaignKind, number> = { route: 28, opening: 56, region: 56, brand: 90, sponsor: 365 }
+export const CAMPAIGN_DAYS: Record<CampaignKind, number> = { route: 28, opening: 56, region: 56, brand: 90, sponsor: 365, event: 14 }
 
 /** Base effect: extra demand (route, opening, region) or extra reputation points (brand, sponsor). */
-export const CAMPAIGN_EFFECT: Record<CampaignKind, number> = { route: 0.15, opening: 0.3, region: 0.12, brand: 8, sponsor: 14 }
+export const CAMPAIGN_EFFECT: Record<CampaignKind, number> = { route: 0.15, opening: 0.3, region: 0.12, brand: 8, sponsor: 14, event: 0.2 }
+
+// ---------- events you organise ----------
+
+export const EVENT_SIZES: EventSize[] = ['small', 'big', 'mega']
+/** Extra demand to and from the city for every airline that flies there, days it lasts, price (2020 dollars). */
+export const EVENT: Record<EventSize, { effect: number; days: number; cost: number }> = {
+  small: { effect: 0.2, days: 14, cost: 280_000 }, // a fair or festival, about €250,000
+  big: { effect: 0.4, days: 10, cost: 1_670_000 }, // a concert or a cup final, about €1.5 million
+  mega: { effect: 0.8, days: 30, cost: 13_300_000 }, // a big tournament, about €12 million
+}
+/** At most this many mega events per city per year (counting your own). */
+export const MEGA_PER_YEAR = 2
+/** The circle around the city that gets the extra travellers. */
+export const EVENT_RADIUS = 100
+
+/** Airports you can organise an event at: your bases and every airport you fly to. */
+export function eventAirports(s: GameState): string[] {
+  return [...new Set([...s.bases.map((b) => b.iata), ...s.routes.flatMap((r) => [r.from, r.to])])].sort()
+}
 
 /** Price in current-year dollars. */
-export function campaignCost(s: GameState, kind: CampaignKind, target?: string): number {
+export function campaignCost(s: GameState, kind: CampaignKind, target?: string, size: EventSize = 'small'): number {
   switch (kind) {
+    case 'event':
+      return money2020(s, EVENT[size].cost)
     case 'route':
     case 'opening': {
       const r = s.routes.find((x) => x.id === target)
@@ -36,7 +57,16 @@ export function repeatFactor(s: GameState, kind: CampaignKind, target?: string):
   return 1 / (1 + 0.35 * n)
 }
 
-export function campaignProblem(s: GameState, kind: CampaignKind, target?: string): string | null {
+export function campaignProblem(s: GameState, kind: CampaignKind, target?: string, size: EventSize = 'small'): string | null {
+  if (kind === 'event') {
+    if (!target) return 'err.pickAirport'
+    if (!eventAirports(s).includes(target)) return 'err.eventNotServed'
+    const a = airport(target)
+    // One organised event per city at a time, from anyone.
+    if (s.events.some((e) => e.organizer && e.endDay > s.day && e.region && e.region.name === a.city)) return 'err.eventRunning'
+    if (size === 'mega' && s.campaigns.filter((c) => c.kind === 'event' && c.size === 'mega' && c.target === target && c.startDay > s.day - DAYS_PER_YEAR).length >= MEGA_PER_YEAR) return 'err.megaLimit'
+    return null
+  }
   if (kind === 'route' || kind === 'opening') {
     const r = s.routes.find((x) => x.id === target)
     if (!r) return 'err.pickRoute'
@@ -47,7 +77,11 @@ export function campaignProblem(s: GameState, kind: CampaignKind, target?: strin
   return null
 }
 
-export function newCampaign(s: GameState, id: string, kind: CampaignKind, target?: string): Campaign {
+export function newCampaign(s: GameState, id: string, kind: CampaignKind, target?: string, size: EventSize = 'small'): Campaign {
+  if (kind === 'event') {
+    const e = EVENT[size]
+    return { id, kind, target, size, startDay: s.day, endDay: s.day + e.days, effect: e.effect, cost: campaignCost(s, kind, target, size), extraPax: 0 }
+  }
   return {
     id,
     kind,
@@ -78,6 +112,12 @@ export function campaignBoost(s: GameState, r: Route): { factor: number; by: Cam
     }
   }
   return { factor, by }
+}
+
+/** The event in the world for an event campaign: more travellers to and from the city for every airline. */
+export function eventFor(s: GameState, c: Campaign, id: string): ActiveEvent {
+  const a = airport(c.target!)
+  return { id, kind: 'boom', startDay: c.startDay, endDay: c.endDay, factor: 1 + c.effect, region: { lat: a.lat, lon: a.lon, radius: EVENT_RADIUS, name: a.city }, organizer: s.settings.airlineName }
 }
 
 /** Extra reputation points from brand campaigns and sponsoring. */

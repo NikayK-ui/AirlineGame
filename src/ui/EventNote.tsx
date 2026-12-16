@@ -18,9 +18,9 @@ export function EventNote({ s, iata }: { s: GameState; iata: string }) {
   return (
     <div className="alert warn small event-note">
       {evs.map((e) => {
-        const kind = e.kind === 'storm' ? weatherOf(e) : e.kind
+        const kind = e.kind === 'storm' ? weatherOf(e) : e.organizer ? 'event' : e.kind
         let effect = ''
-        if (e.kind === 'boom') effect = t('evnote.boom', { pct: Math.round((e.factor - 1) * 100) })
+        if (e.kind === 'boom') effect = t('evnote.boom', { pct: Math.round((e.factor - 1) * 100) }) + (e.organizer ? ' ' + t('evnote.organizer', { name: e.organizer }) : '')
         else if (e.kind === 'recession') effect = t('evnote.recession', { pct: Math.round((1 - e.factor) * 100) })
         else if (e.kind === 'closure') effect = t('evnote.closure')
         else if (e.kind === 'storm') {

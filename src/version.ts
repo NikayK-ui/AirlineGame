@@ -24,6 +24,14 @@ export const CHANGELOG: ChangelogEntry[] = [
         items: ['Twee nieuwe ranglijsten: omzet per maand en winst per maand (de laatste volle maand), voor jou, de computermaatschappijen en andere spelers.'],
       },
       {
+        title: 'Nieuw: evenementen organiseren',
+        items: [
+          'Nieuwe campagne Evenement in Marketing: organiseer een evenement in een stad waar je vliegt, ook op je thuisbasis.',
+          'Klein evenement: +20% vraag van en naar de stad, 14 dagen, €250.000. Groot evenement: +40%, 10 dagen, €1,5 mln. Mega-evenement: +80%, 30 dagen, €12 mln, hooguit 2 keer per jaar per stad.',
+          'Iedere maatschappij die erheen vliegt profiteert, ook andere spelers. Het evenement staat als oranje cirkel op de kaart, met wie het organiseert.',
+        ],
+      },
+      {
         title: 'Andere spelers onder Concurrentie',
         items: ['Het overzicht heet nu Maatschappijen en toont ook de andere spelers (👤), één kaart per speler, ook als ze nog niet vliegen. Ze vallen onder klein, middelgroot (vanaf 15 toestellen) of groot (vanaf 60) en groeien mee.'],
       },
@@ -42,6 +50,14 @@ export const CHANGELOG: ChangelogEntry[] = [
       {
         title: 'Rankings: revenue and profit',
         items: ['Two new rankings: revenue per month and profit per month (the last full month), for you, the computer airlines and other players.'],
+      },
+      {
+        title: 'New: organise events',
+        items: [
+          'New campaign Event in Marketing: organise an event in a city you fly to, your home base too.',
+          'Small event: +20% demand to and from the city, 14 days, €250,000. Big event: +40%, 10 days, €1.5 million. Mega event: +80%, 30 days, €12 million, at most twice a year per city.',
+          'Every airline that flies there benefits, other players too. The event shows as an orange circle on the map, with who organised it.',
+        ],
       },
       {
         title: 'Other players under Competition',

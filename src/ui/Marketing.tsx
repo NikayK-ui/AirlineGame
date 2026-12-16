@@ -1,9 +1,9 @@
 import { useState } from 'react'
 import { useRunningGame } from '../game'
 import { airport } from '../engine/data'
-import { CAMPAIGN_DAYS, CAMPAIGN_KINDS, TIER_SHARE, campaignCost, campaignProblem, loyaltyLaunchCost, loyaltyStrength, repeatFactor } from '../engine/marketing'
+import { CAMPAIGN_DAYS, CAMPAIGN_KINDS, EVENT, EVENT_SIZES, MEGA_PER_YEAR, TIER_SHARE, campaignCost, campaignProblem, eventAirports, loyaltyLaunchCost, loyaltyStrength, repeatFactor } from '../engine/marketing'
 import { launchLoyalty, startCampaign } from '../engine/actions'
-import type { CampaignKind } from '../engine/types'
+import type { CampaignKind, EventSize } from '../engine/types'
 import { LiveryCard } from './Livery'
 
 const pct = (v: number) => Math.round(v * 100) + '%'
@@ -23,11 +23,13 @@ function Campaigns() {
   const [kind, setKind] = useState<CampaignKind>('route')
   const [routeId, setRouteId] = useState('')
   const [country, setCountry] = useState('')
+  const [eventAt, setEventAt] = useState('')
+  const [size, setSize] = useState<EventSize>('small')
   const countries = [...new Set(s.routes.flatMap((r) => [airport(r.from).country, airport(r.to).country]))].sort()
   const needsRoute = kind === 'route' || kind === 'opening'
-  const target = needsRoute ? routeId || undefined : kind === 'region' ? country || undefined : undefined
-  const problem = campaignProblem(s, kind, target)
-  const rf = repeatFactor(s, kind, target)
+  const target = needsRoute ? routeId || undefined : kind === 'region' ? country || undefined : kind === 'event' ? eventAt || undefined : undefined
+  const problem = campaignProblem(s, kind, target, size)
+  const rf = kind === 'event' ? 1 : repeatFactor(s, kind, target)
   const routeName = (id?: string) => {
     const r = s.routes.find((x) => x.id === id)
     return r ? `${r.from} ⇄ ${r.to}` : ''
@@ -42,6 +44,19 @@ function Campaigns() {
         ))}
       </div>
       <p className="small">{t('mkt.desc.' + kind, { days: CAMPAIGN_DAYS[kind] })}</p>
+      {kind === 'event' && (
+        <>
+          <div className="seg wrap">
+            {EVENT_SIZES.map((k) => (
+              <button key={k} className={size === k ? 'on' : ''} onClick={() => setSize(k)}>{t('mkt.event.' + k)}</button>
+            ))}
+          </div>
+          <p className="small">
+            {t('mkt.eventSize', { pct: Math.round(EVENT[size].effect * 100), days: EVENT[size].days })}
+            {size === 'mega' && ' ' + t('mkt.megaLimit', { n: MEGA_PER_YEAR })}
+          </p>
+        </>
+      )}
       <div className="row wrap">
         {needsRoute && (
           <select value={routeId} onChange={(e) => setRouteId(e.target.value)}>
@@ -57,26 +72,32 @@ function Campaigns() {
             {countries.map((c) => <option key={c} value={c}>{t('mkt.country', { country: c })}</option>)}
           </select>
         )}
-        <button className="primary" disabled={!!problem} onClick={() => act((g) => startCampaign(g, kind, target))}>
-          {t('mkt.start', { p: money(campaignCost(s, kind, target)) })}
+        {kind === 'event' && (
+          <select value={eventAt} onChange={(e) => setEventAt(e.target.value)}>
+            <option value="">{t('mkt.pickAirport')}</option>
+            {eventAirports(s).map((i) => <option key={i} value={i}>{i} · {airport(i).city}</option>)}
+          </select>
+        )}
+        <button className="primary" disabled={!!problem} onClick={() => act((g) => startCampaign(g, kind, target, kind === 'event' ? size : undefined))}>
+          {t('mkt.start', { p: money(campaignCost(s, kind, target, size)) })}
         </button>
       </div>
       {rf < 1 && <p className="small bad">{t('mkt.repeat', { pct: pct(rf) })}</p>}
-      {problem && target && <p className="small bad">{t(problem)}</p>}
+      {problem && target && <p className="small bad">{t(problem, { n: MEGA_PER_YEAR })}</p>}
       {s.campaigns.length > 0 && (
         <table className="fin small">
           <tbody>
             {s.campaigns.map((c) => (
               <tr key={c.id}>
                 <td>
-                  <b>{t('mkt.kind.' + c.kind)}</b>{' '}
-                  {c.kind === 'region' && c.target ? t('mkt.country', { country: c.target }) : routeName(c.target)}
+                  <b>{c.kind === 'event' ? t('mkt.event.' + (c.size ?? 'small')) : t('mkt.kind.' + c.kind)}</b>{' '}
+                  {c.kind === 'event' && c.target ? `${c.target} · ${airport(c.target).city}` : c.kind === 'region' && c.target ? t('mkt.country', { country: c.target }) : routeName(c.target)}
                   {c.byAgent && <span className="muted small"> · {t('mkt.byAgent')}</span>}
                 </td>
                 <td className="muted">{c.endDay > s.day ? t('fuel.until', { date: date(c.endDay) }) : t('fuel.ended')}</td>
                 <td>{money(c.cost)}</td>
                 <td className="good">
-                  {c.kind === 'brand' || c.kind === 'sponsor' ? t('mkt.repEffect', { n: c.effect.toFixed(1) }) : t('mkt.paxEffect', { n: Math.round(c.extraPax).toLocaleString() })}
+                  {c.kind === 'event' ? t('mkt.eventEffect', { pct: Math.round(c.effect * 100) }) : c.kind === 'brand' || c.kind === 'sponsor' ? t('mkt.repEffect', { n: c.effect.toFixed(1) }) : t('mkt.paxEffect', { n: Math.round(c.extraPax).toLocaleString() })}
                 </td>
               </tr>
             ))}

@@ -17,7 +17,7 @@ import { runPriceAgent } from './pricing'
 import { rivalSeats, rivalWeight, splitMarket, type Offer } from './market'
 import { backfillHistory, recordDay } from './history'
 import { CONNECT_DEMAND, CONNECT_FARE, CONNECT_MISS, addMissed, connectTimeOf, emptyMissed, missedConnections, missedCost, type MissedResult } from './connections'
-import { LIVERY_NEW_EFFECT, liveryCost, liveryChangeBoosts, liveryNewFactor, runMarketingAgent, campaignBoost, campaignProblem, loungeBuildCost, loungeDailyCost, loungeLevel, loyaltyDay, loyaltyLaunchCost, loyaltyShareFactor, loyaltyStrength, newCampaign, reputationBoost } from './marketing'
+import { MEGA_PER_YEAR, eventFor, LIVERY_NEW_EFFECT, liveryCost, liveryChangeBoosts, liveryNewFactor, runMarketingAgent, campaignBoost, campaignProblem, loungeBuildCost, loungeDailyCost, loungeLevel, loyaltyDay, loyaltyLaunchCost, loyaltyShareFactor, loyaltyStrength, newCampaign, reputationBoost } from './marketing'
 import { weeklyStars } from './stars'
 import { WEATHER_IMPACT, monthOf, moveStorms, rollWeather, weatherOf } from './weather'
 import { rainAtAirport, routeBlockHours, showersOnRoute } from './winds'
@@ -30,7 +30,7 @@ export const APPROACH_RAIN_DELAY = 0.1
 import { baseProblem, historicActive, noDutyFree, routeRightsProblem, runHistoric, skipPastHistoric } from './rules'
 import {
   CLASSES, type ActiveEvent, type AircraftType, type Airport, type Base, type Cabin, type Config, type EventKind, type GameState,
-  type AgentKind, type CampaignKind, type LedgerDay, type Livery, type NewsItem, type Plane, type Route, type RouteStats, type Settings, type UpgradeKind,
+  type AgentKind, type CampaignKind, type EventSize, type LedgerDay, type Livery, type NewsItem, type Plane, type Route, type RouteStats, type Settings, type UpgradeKind,
 } from './types'
 
 export const SAVE_VERSION = 10
@@ -1663,16 +1663,23 @@ export function fireAgent(s: GameState, kind: AgentKind) {
 
 // ---------- marketing and loyalty ----------
 
-export function startCampaign(s: GameState, kind: CampaignKind, target?: string) {
-  const problem = campaignProblem(s, kind, target)
-  if (problem) throw new GameError(problem)
-  const c = newCampaign(s, nid(s, 'c'), kind, target)
+export function startCampaign(s: GameState, kind: CampaignKind, target?: string, size?: EventSize) {
+  const problem = campaignProblem(s, kind, target, size)
+  if (problem) throw new GameError(problem, { n: MEGA_PER_YEAR })
+  const c = newCampaign(s, nid(s, 'c'), kind, target, size)
   assertCanSpend(s, c.cost)
   s.cash -= c.cost
   const last = s.ledger[s.ledger.length - 1]
   if (last) last.marketing = (last.marketing ?? 0) + c.cost
   s.campaigns.unshift(c)
   if (s.campaigns.length > 60) s.campaigns.length = 60
+  if (kind === 'event') {
+    // The event belongs to the world: in multiplayer every airline flying there gets the extra travellers.
+    const e = eventFor(s, c, nid(s, 'e'))
+    s.events.push(e)
+    news(s, 'news.eventOrganised', { name: s.settings.airlineName, region: e.region!.name, pct: Math.round(c.effect * 100), size }, 'world')
+    return
+  }
   news(s, 'news.campaign', { kind })
 }
 

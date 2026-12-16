@@ -218,6 +218,7 @@ export interface ActiveEvent {
   factor: number
   weather?: WeatherKind // for storms: what kind of weather
   drift?: { lat: number; lon: number } // degrees per day for tropical storms that travel
+  organizer?: string // an event an airline organised (a 'boom' around one city): the airline's name
 }
 
 export type WeatherKind = 'storm' | 'hurricane' | 'typhoon' | 'cyclone' | 'sandstorm' | 'snow' | 'fog' | 'wind' | 'thunder' | 'monsoon' | 'ice' | 'heat' | 'smoke' | 'volcano'
@@ -398,7 +399,10 @@ export interface SharedWorks {
   building?: UpgradeKind[] // runway works or a winter service another player has under way
 }
 
-export type CampaignKind = 'route' | 'opening' | 'region' | 'brand' | 'sponsor'
+export type CampaignKind = 'route' | 'opening' | 'region' | 'brand' | 'sponsor' | 'event'
+
+/** How big an event you organise at a destination. */
+export type EventSize = 'small' | 'big' | 'mega'
 
 export interface Campaign {
   id: string
@@ -410,6 +414,7 @@ export interface Campaign {
   cost: number
   extraPax: number // measured extra passengers
   byAgent?: boolean // started by the marketing manager
+  size?: EventSize // for an event: its size (target is then the airport)
 }
 
 export interface Loyalty {

@@ -270,12 +270,12 @@ function eventsGeo(s: GameState, on: boolean) {
       if (!e.region) continue
       const pts = ring(e.region.lat, e.region.lon, e.region.radius)
       const w = e.kind === 'storm' ? ((e.weather ?? 'storm') as WeatherKind) : null
-      const color = w ? WEATHER_COLOR[w] : EVENT_COLOR[e.kind] ?? '#495057'
+      const color = w ? WEATHER_COLOR[w] : e.organizer ? '#f59f00' : EVENT_COLOR[e.kind] ?? '#495057'
       features.push({ type: 'Feature', geometry: { type: 'Polygon', coordinates: [pts] }, properties: { color } })
       const spin = w === 'hurricane' || w === 'typhoon' || w === 'cyclone'
       // Storms on the southern half of the world turn the other way.
       const rot = spin ? ((e.region.lat < 0 ? 1 : -1) * Date.now() / 25) % 360 : 0
-      features.push({ type: 'Feature', geometry: { type: 'Point', coordinates: [e.region.lon, e.region.lat] }, properties: { color, label: (w ?? e.kind) + '|' + e.endDay, icon: w ? 'wx-' + w : '', rot } })
+      features.push({ type: 'Feature', geometry: { type: 'Point', coordinates: [e.region.lon, e.region.lat] }, properties: { color, label: (w ?? (e.organizer ? 'event' : e.kind)) + '|' + e.endDay, icon: w ? 'wx-' + w : '', rot } })
     }
   }
   return { type: 'FeatureCollection' as const, features }
