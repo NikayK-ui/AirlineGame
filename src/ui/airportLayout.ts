@@ -1,0 +1,370 @@
+// A schematic airport: the real runways (OurAirports) and a made-up terminal, aprons and taxiways that differ per
+// airport. All in metres around the airport, x to the east and y to the north.
+
+export type P = [number, number]
+export type Poly = P[]
+
+export interface Runway {
+  a: P
+  b: P
+  w: number
+  ids: [string, string]
+  len: number
+  dir: P // unit vector a -> b
+  /** Taxiway beside the runway (terminal side): points beside a, at 0.4, 0.6, beside b. */
+  tw: [P, P, P, P]
+  /** Where the taxiway turns off towards the apron, and where it meets the apron lane. */
+  link: [P, P]
+}
+
+export interface Gate {
+  stand: P // nose position when parked
+  nose: number // compass heading of the nose when parked
+  /** From the stand back to the apron lane: pushback point, then on to the lane. */
+  out: P[]
+  big: boolean
+}
+
+export interface Layout {
+  runways: Runway[]
+  buildings: Poly[]
+  aprons: Poly[]
+  taxiways: [P, P][]
+  lane: [P, P]
+  gates: Gate[]
+  extras: { tower: P; parking: Poly; links: [P, P][] }
+  bounds: [number, number, number, number] // minX, minY, maxX, maxY
+  /** The terminal area, where the default view starts. */
+  focus: [number, number, number, number]
+  style: string
+}
+
+export type RunwayData = [number, number, [number, number, number, number, number, string, string][]]
+
+// ---------- small vector helpers ----------
+const add = (p: P, q: P): P => [p[0] + q[0], p[1] + q[1]]
+const sub = (p: P, q: P): P => [p[0] - q[0], p[1] - q[1]]
+const mul = (p: P, k: number): P => [p[0] * k, p[1] * k]
+const dot = (p: P, q: P) => p[0] * q[0] + p[1] * q[1]
+const len = (p: P) => Math.hypot(p[0], p[1])
+const lerp = (p: P, q: P, t: number): P => [p[0] + (q[0] - p[0]) * t, p[1] + (q[1] - p[1]) * t]
+export const dist = (p: P, q: P) => len(sub(p, q))
+/** Compass heading (0 = north, 90 = east) of a direction. */
+export const headingOf = (d: P) => ((Math.atan2(d[0], d[1]) * 180) / Math.PI + 360) % 360
+
+function closestOnSegment(p: P, a: P, b: P): P {
+  const ab = sub(b, a)
+  const t = Math.max(0, Math.min(1, dot(sub(p, a), ab) / Math.max(1e-9, dot(ab, ab))))
+  return lerp(a, b, t)
+}
+
+function box(pts: P[], pad: number): [number, number, number, number] {
+  const xs = pts.map((p) => p[0])
+  const ys = pts.map((p) => p[1])
+  return [Math.min(...xs) - pad, Math.min(...ys) - pad, Math.max(...xs) + pad, Math.max(...ys) + pad]
+}
+
+export function rng(seed: string) {
+  let h = 1779033703 ^ seed.length
+  for (let i = 0; i < seed.length; i++) {
+    h = Math.imul(h ^ seed.charCodeAt(i), 3432918353)
+    h = (h << 13) | (h >>> 19)
+  }
+  let a = h >>> 0
+  return () => {
+    a |= 0
+    a = (a + 0x6d2b79f5) | 0
+    let t = Math.imul(a ^ (a >>> 15), 1 | a)
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296
+  }
+}
+
+/** Builds the layout. `big` = a large airport (more gates, piers, satellites). */
+export function buildLayout(iata: string, data: RunwayData | undefined, big: boolean): Layout {
+  const rand = rng('ap:' + iata)
+  const [lat0, lon0] = data ?? [0, 0]
+  const kx = 111320 * Math.cos((lat0 * Math.PI) / 180)
+  const ky = 110540
+  const xy = (lat: number, lon: number): P => [(lon - lon0) * kx, (lat - lat0) * ky]
+  let raw = (data?.[2] ?? []).map(([la1, lo1, la2, lo2, w, i1, i2]) => ({ a: xy(la1, lo1), b: xy(la2, lo2), w, ids: [i1, i2] as [string, string] }))
+  if (!raw.length) {
+    // No runway known: one made-up runway in a direction of its own.
+    const h = Math.floor(rand() * 18) * 10
+    const d: P = [Math.sin((h * Math.PI) / 180), Math.cos((h * Math.PI) / 180)]
+    const L = big ? 3200 : 2200
+    const n = String(Math.round(h / 10) || 36).padStart(2, '0')
+    raw = [{ a: mul(d, -L / 2), b: mul(d, L / 2), w: 45, ids: [n, String(Math.round(((h + 180) % 360) / 10) || 36).padStart(2, '0')] }]
+  }
+  // The terminal lies along the longest runway, as close to the middle of all runways as it fits without
+  // touching one.
+  const main = raw.reduce((m, r) => (dist(r.a, r.b) > dist(m.a, m.b) ? r : m), raw[0])
+  const U: P = mul(sub(main.b, main.a), 1 / dist(main.a, main.b))
+  const N0: P = [-U[1], U[0]]
+  const hU = headingOf(U)
+  const styles = big ? ['piers', 'piers', 'satellite', 'u', 'linear'] : ['linear', 'linear', 'u', 'piers']
+  const style = styles[Math.floor(rand() * styles.length)]
+  const G = big ? 16 + Math.floor(rand() * 22) : 4 + Math.floor(rand() * 9)
+  const bDepth = 60 + rand() * 70
+  const bigFace = big && rand() < 0.6
+  const kPiers = style === 'satellite' ? 2 + Math.floor(rand() * 2) : big ? 3 + Math.floor(rand() * 3) : 2
+  const park = [160 + rand() * 120, 160 + rand() * 120, 110 + rand() * 80]
+  const sp = big ? 120 : 100 // gate spacing
+  const standLen = big ? 95 : 75
+  const vLane = 330
+
+  const terminal = (C: P, N: P) => {
+    const at = (u: number, v: number): P => add(add(C, mul(U, u)), mul(N, v))
+    const hN = headingOf(N)
+    const gates: Gate[] = []
+    const buildings: Poly[] = []
+    const links: [P, P][] = []
+    const rect = (u0: number, u1: number, v0: number, v1: number): Poly => [at(u0, v0), at(u1, v0), at(u1, v1), at(u0, v1)]
+    let uMin = 0
+    let uMax = 0
+    let vTop = vLane + 200
+    let apronTop = vTop
+    if (style === 'linear' || style === 'u') {
+      const n = style === 'u' ? Math.max(2, Math.round(G * 0.6)) : G
+      const vFace = vLane + standLen + 50
+      const w = n * sp
+      const u0 = -w / 2
+      for (let i = 0; i < n; i++) {
+        const u = u0 + (i + 0.5) * sp
+        gates.push({ stand: at(u, vFace - 8), nose: hN, out: [at(u, vLane + 25), at(u, vLane)], big: bigFace })
+      }
+      buildings.push(rect(u0 - 30, u0 + w + 30, vFace, vFace + bDepth))
+      uMin = u0 - 30
+      uMax = u0 + w + 30
+      vTop = vFace + bDepth
+      apronTop = vFace
+      if (style === 'u') {
+        // Two short piers at the ends, with gates on their inner side.
+        const per = Math.max(1, Math.round((G - n) / 2))
+        const pierLen = per * sp + 40
+        for (const side of [-1, 1]) {
+          const uc = side < 0 ? u0 - 30 - 22 : u0 + w + 30 + 22
+          buildings.push(rect(uc - 22, uc + 22, vFace - pierLen, vFace + 4))
+          for (let j = 0; j < per; j++) {
+            const v = vFace - pierLen + (j + 0.5) * sp
+            const su = uc - side * (22 + 8)
+            const pu = uc - side * (22 + standLen + 30)
+            gates.push({ stand: at(su, v), nose: side < 0 ? (hU + 180) % 360 : hU, out: [at(pu, v), at(pu, vLane)], big })
+          }
+          uMin = Math.min(uMin, uc - 40)
+          uMax = Math.max(uMax, uc + 40)
+        }
+      }
+    } else {
+      // Piers out from a main building, or satellites in front of it.
+      const k = kPiers
+      const per = Math.max(2, Math.ceil(G / k / 2))
+      const pierLen = per * sp + 40
+      const pitch = 2 * (22 + standLen + 70)
+      const vTip = vLane + 70
+      const vRoot = vTip + pierLen
+      const span = (k - 1) * pitch
+      const sat = style === 'satellite'
+      for (let i = 0; i < k; i++) {
+        const uc = -span / 2 + i * pitch
+        const half = sat ? 45 : 22
+        buildings.push(rect(uc - half, uc + half, vTip, vRoot - (sat ? 90 : 0)))
+        if (sat) links.push([at(uc, vRoot - 90), at(uc, vRoot + 60)])
+        for (const side of [-1, 1]) {
+          for (let j = 0; j < per; j++) {
+            const v = vTip + 40 + (j + 0.5) * sp
+            const su = uc + side * (half + 8)
+            const pu = uc + side * (half + standLen + 30)
+            gates.push({ stand: at(su, v), nose: side < 0 ? hU : (hU + 180) % 360, out: [at(pu, v), at(pu, vLane)], big: big && (sat || (i + j) % 2 === 0) })
+          }
+        }
+      }
+      const mainBack = vRoot + (sat ? 60 : 0)
+      buildings.push(rect(-span / 2 - 140, span / 2 + 140, mainBack, mainBack + bDepth + 30))
+      uMin = -span / 2 - 180
+      uMax = span / 2 + 180
+      vTop = mainBack + bDepth + 30
+      apronTop = mainBack
+    }
+    const aprons = [rect(uMin - 60, uMax + 60, vLane - 45, apronTop)]
+    const lane: [P, P] = [at(uMin - 40, vLane), at(uMax + 40, vLane)]
+    const parking = rect(-park[0], park[1], vTop + 30, vTop + 30 + park[2])
+    const tower = at(uMax + 70, vTop - 30)
+    return { gates, buildings, aprons, lane, parking, tower, links, box: [uMin - 150, uMax + 150, 180, vTop + 60 + park[2]] as const, at }
+  }
+
+  // Search outwards from the middle of the runways for a spot where the terminal touches no runway.
+  let wsum = 0
+  let cx = 0
+  let cy = 0
+  for (const r of raw) {
+    const w = dist(r.a, r.b)
+    const m = lerp(r.a, r.b, 0.5)
+    cx += m[0] * w
+    cy += m[1] * w
+    wsum += w
+  }
+  const centre: P = [cx / wsum, cy / wsum]
+  const probe = terminal([0, 0], N0)
+  const [bu0, bu1, bv0, bv1] = probe.box
+  const clear = (C: P, N: P) => {
+    for (const r of raw) {
+      const L = dist(r.a, r.b)
+      const steps = Math.ceil(L / 40)
+      const m = 100 + r.w / 2
+      for (let i = 0; i <= steps; i++) {
+        const q = sub(lerp(r.a, r.b, i / steps), C)
+        const u = dot(q, U)
+        const v = dot(q, N)
+        if (u > bu0 - m && u < bu1 + m && v > bv0 - m && v < bv1 + m) return false
+      }
+    }
+    return true
+  }
+  let place: { C: P; N: P } | null = null
+  const first = rand() < 0.5 ? 1 : -1
+  for (let rad = 0; rad <= 6000 && !place; rad += 150) {
+    const n = rad === 0 ? 1 : Math.max(8, Math.round(rad / 120))
+    for (let i = 0; i < n && !place; i++) {
+      const ang = (i / n) * Math.PI * 2
+      const C: P = [centre[0] + Math.cos(ang) * rad, centre[1] + Math.sin(ang) * rad]
+      for (const sgn of [first, -first]) {
+        const N = mul(N0, sgn)
+        if (clear(C, N)) {
+          place = { C, N }
+          break
+        }
+      }
+    }
+  }
+  place ??= { C: add(lerp(main.a, main.b, 0.5), mul(N0, 200)), N: N0 }
+  const term = terminal(place.C, place.N)
+  const { gates, buildings, aprons, lane, parking, tower, links } = term
+  const uMid = 0
+  const at = term.at
+
+  // ---------- taxiways ----------
+  const T = at(uMid, vLane)
+  const taxiways: [P, P][] = [lane]
+  const runways: Runway[] = raw.map((r) => {
+    const L = dist(r.a, r.b)
+    const d: P = mul(sub(r.b, r.a), 1 / L)
+    let n: P = [-d[1], d[0]]
+    const mid = lerp(r.a, r.b, 0.5)
+    if (dot(sub(T, mid), n) < 0) n = mul(n, -1)
+    const off = 160 + r.w / 2
+    const tw: [P, P, P, P] = [add(r.a, mul(n, off)), add(lerp(r.a, r.b, 0.4), mul(n, off)), add(lerp(r.a, r.b, 0.6), mul(n, off)), add(r.b, mul(n, off))]
+    taxiways.push([tw[0], tw[3]], [r.a, tw[0]], [r.b, tw[3]], [lerp(r.a, r.b, 0.4), tw[1]], [lerp(r.a, r.b, 0.6), tw[2]])
+    // Towards the apron: from the taxiway point nearest to the apron lane.
+    const m = closestOnSegment(T, tw[0], tw[3])
+    const j = closestOnSegment(m, lane[0], lane[1])
+    taxiways.push([m, j])
+    return { a: r.a, b: r.b, w: r.w, ids: r.ids, len: L, dir: d, tw, link: [m, j] }
+  })
+
+  const pts: P[] = [...runways.flatMap((r) => [r.a, r.b, ...r.tw]), ...buildings.flat(), ...parking]
+  const xs = pts.map((p) => p[0])
+  const ys = pts.map((p) => p[1])
+  return {
+    runways, buildings, aprons, taxiways, lane, gates, style,
+    extras: { tower, parking, links },
+    bounds: [Math.min(...xs) - 300, Math.min(...ys) - 300, Math.max(...xs) + 300, Math.max(...ys) + 300],
+    focus: box([...buildings.flat(), ...parking, ...aprons.flat()], 500),
+  }
+}
+
+// ---------- movements ----------
+
+export interface Leg {
+  pts: P[]
+  speed: number // m/s
+  back?: boolean // pushback: the nose points the other way
+  fade?: 'in' | 'out' // in the air beyond the airport
+}
+
+/** The runway (and direction) in use: take off and land into the wind, the longest runway that fits it best. */
+export function activeRunway(l: Layout, windFrom: number): { r: number; rev: boolean } {
+  const maxLen = Math.max(...l.runways.map((r) => r.len))
+  let best = { r: 0, rev: false, score: -9 }
+  l.runways.forEach((r, i) => {
+    for (const rev of [false, true]) {
+      const h = headingOf(rev ? mul(r.dir, -1) : r.dir)
+      const score = Math.cos(((h - windFrom) * Math.PI) / 180) * 0.6 + (r.len / maxLen) * 0.8
+      if (score > best.score) best = { r: i, rev, score }
+    }
+  })
+  return { r: best.r, rev: best.rev }
+}
+
+function laneTo(l: Layout, from: P, to: P): P[] {
+  // Along the apron lane between two points on it.
+  return [closestOnSegment(from, l.lane[0], l.lane[1]), closestOnSegment(to, l.lane[0], l.lane[1])]
+}
+
+/** From the gate to take off: push back, taxi, line up, roll and climb out. */
+export function departure(l: Layout, g: Gate, use: { r: number; rev: boolean }): Leg[] {
+  const r = l.runways[use.r]
+  const [s, f] = use.rev ? [r.b, r.a] : [r.a, r.b]
+  const [ts] = use.rev ? [r.tw[3]] : [r.tw[0]]
+  const d = use.rev ? mul(r.dir, -1) : r.dir
+  const push = g.out[0]
+  const laneIn = g.out[g.out.length - 1]
+  const [, j] = laneTo(l, laneIn, r.link[1])
+  return [
+    { pts: [g.stand, push], speed: 1.6, back: true },
+    { pts: [push, ...g.out.slice(1), j, r.link[0], ts, s], speed: 11 },
+    { pts: [s, add(s, mul(d, r.len * 0.62))], speed: 42 },
+    { pts: [add(s, mul(d, r.len * 0.62)), add(f, mul(d, 2500))], speed: 85, fade: 'out' },
+  ]
+}
+
+/** From the approach to the gate: land, roll out, leave the runway and taxi in. */
+export function arrival(l: Layout, g: Gate, use: { r: number; rev: boolean }): Leg[] {
+  const r = l.runways[use.r]
+  const s = use.rev ? r.b : r.a
+  const d = use.rev ? mul(r.dir, -1) : r.dir
+  const exitFrac = r.len > 2600 ? 0.6 : 0.6
+  const exitRw = add(s, mul(d, r.len * exitFrac))
+  // The taxiway exit at 0.6 of the way, seen from the landing end.
+  const exitTw = use.rev ? r.tw[1] : r.tw[2]
+  const laneIn = g.out[g.out.length - 1]
+  const [j] = laneTo(l, r.link[1], laneIn)
+  const back = [...g.out].reverse()
+  return [
+    { pts: [add(s, mul(d, -3500)), add(s, mul(d, 250))], speed: 75, fade: 'in' },
+    { pts: [add(s, mul(d, 250)), exitRw], speed: 38 },
+    { pts: [exitRw, exitTw, r.link[0], j, ...back, g.stand], speed: 10 },
+  ]
+}
+
+export function legsTime(legs: Leg[]): number {
+  let t = 0
+  for (const leg of legs) for (let i = 1; i < leg.pts.length; i++) t += dist(leg.pts[i - 1], leg.pts[i]) / leg.speed
+  return t
+}
+
+/** Where a plane is `t` seconds into its legs: position, nose heading, and how visible (fading in the air). */
+export function alongLegs(legs: Leg[], t: number): { p: P; h: number; alpha: number } {
+  let left = Math.max(0, t)
+  for (const leg of legs) {
+    const total = legsTime([leg])
+    if (left <= total || leg === legs[legs.length - 1]) {
+      let d = Math.min(left, total) * leg.speed
+      for (let i = 1; i < leg.pts.length; i++) {
+        const seg = dist(leg.pts[i - 1], leg.pts[i])
+        if (d <= seg || i === leg.pts.length - 1) {
+          const k = seg > 0 ? Math.min(1, d / seg) : 1
+          const dir = sub(leg.pts[i], leg.pts[i - 1])
+          const h = headingOf(leg.back ? mul(dir, -1) : dir)
+          const f = total > 0 ? Math.min(left, total) / total : 1
+          const alpha = leg.fade === 'in' ? Math.min(1, f * 3) : leg.fade === 'out' ? Math.max(0, 1 - Math.max(0, f - 0.4) / 0.6) : 1
+          return { p: lerp(leg.pts[i - 1], leg.pts[i], k), h, alpha }
+        }
+        d -= seg
+      }
+    }
+    left -= total
+  }
+  const last = legs[legs.length - 1].pts
+  return { p: last[last.length - 1], h: 0, alpha: 1 }
+}

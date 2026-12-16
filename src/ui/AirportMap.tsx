@@ -1,0 +1,160 @@
+import { useEffect, useMemo, useRef, useState } from 'react'
+import { useRunningGame } from '../game'
+import { airport } from '../engine/data'
+import { dayFraction } from '../engine/actions'
+import { activeRunway, buildLayout, type Layout, type P, type RunwayData } from './airportLayout'
+import { SCALE, movingAt, surfaceWindFrom, visitsAt } from './airportTraffic'
+import { planeLivery } from './Livery'
+
+// ---------- runway data, loaded once when the first airport map opens ----------
+let runwayData: Promise<Record<string, RunwayData>> | null = null
+function loadRunways() {
+  runwayData ??= fetch(import.meta.env.BASE_URL + 'runways.json').then((r) => r.json()).catch(() => ({}))
+  return runwayData
+}
+
+export function useLayout(iata: string): Layout | null {
+  const [data, setData] = useState<Record<string, RunwayData> | null>(null)
+  useEffect(() => {
+    let live = true
+    loadRunways().then((d) => live && setData(d))
+    return () => { live = false }
+  }, [])
+  return useMemo(() => (data ? buildLayout(iata, data[iata], airport(iata).size === 'L') : null), [data, iata])
+}
+
+/** A plane seen from above, nose along +x, 1 unit long. */
+function PlaneShape({ body, tail }: { body: string; tail: string }) {
+  return (
+    <>
+      <path d="M 0.12 0 L -0.18 -0.48 L -0.3 -0.48 L -0.12 0 L -0.3 0.48 L -0.18 0.48 Z" fill="#adb5bd" stroke="#495057" strokeWidth={0.015} />
+      <path d="M -0.36 0 L -0.46 -0.18 L -0.52 -0.18 L -0.47 0 L -0.52 0.18 L -0.46 0.18 Z" fill={tail} stroke="#495057" strokeWidth={0.015} />
+      <ellipse cx={0} cy={0} rx={0.5} ry={0.065} fill={body} stroke="#495057" strokeWidth={0.02} />
+      <path d="M -0.42 0 L -0.5 -0.02 L -0.5 0.02 Z" fill={tail} />
+    </>
+  )
+}
+
+function poly(pts: P[]) {
+  return pts.map((p) => `${p[0].toFixed(1)},${(-p[1]).toFixed(1)}`).join(' ')
+}
+
+/** The airport plan: real runways, a made-up terminal, and the planes coming and going at the right time. */
+export function AirportMap({ iata }: { iata: string }) {
+  const { s, t } = useRunningGame()
+  const layout = useLayout(iata)
+  const [others, setOthers] = useState(true)
+  const [, setFrame] = useState(0)
+  const [view, setView] = useState<[number, number, number, number] | null>(null)
+  const drag = useRef<{ x: number; y: number; v: [number, number, number, number] } | null>(null)
+  const svg = useRef<SVGSVGElement>(null)
+
+  useEffect(() => {
+    let id = 0
+    let last = 0
+    const loop = (ts: number) => {
+      if (ts - last > 80) {
+        last = ts
+        setFrame((n) => n + 1)
+      }
+      id = requestAnimationFrame(loop)
+    }
+    id = requestAnimationFrame(loop)
+    return () => cancelAnimationFrame(id)
+  }, [])
+
+  useEffect(() => setView(null), [iata])
+  const visits = useMemo(() => visitsAt(s, iata, others, (p) => planeLivery(s, p)), [s, s.day, iata, others, s.planes.length])
+  const windFrom = surfaceWindFrom(s, iata)
+
+  if (!layout) return <div className="ap-map muted small">{t('apmap.loading')}</div>
+  const [x0, y0, x1, y1] = layout.bounds
+  const full: [number, number, number, number] = [x0, -y1, x1 - x0, y1 - y0]
+  const [f0, g0, f1, g1] = layout.focus
+  const focus: [number, number, number, number] = [f0, -g1, f1 - f0, g1 - g0]
+  const vb = view ?? focus
+  const now = s.day + dayFraction(s, Date.now())
+  const planes = movingAt(layout, visits, now, windFrom)
+  const use = activeRunway(layout, windFrom)
+  const rw = layout.runways[use.r]
+  const inUse = use.rev ? rw.ids[1] : rw.ids[0]
+
+  const zoom = (k: number, cx?: number, cy?: number) => {
+    const [vx, vy, vw, vh] = vb
+    const px = cx ?? vx + vw / 2
+    const py = cy ?? vy + vh / 2
+    const nw = Math.min(full[2] * 1.5, Math.max(300, vw * k))
+    const nh = (nw / vw) * vh
+    setView([px - ((px - vx) / vw) * nw, py - ((py - vy) / vh) * nh, nw, nh])
+  }
+  const toSvg = (e: { clientX: number; clientY: number }) => {
+    const m = svg.current?.getScreenCTM()
+    if (!m) return { x: 0, y: 0 }
+    const p = new DOMPoint(e.clientX, e.clientY).matrixTransform(m.inverse())
+    return { x: p.x, y: p.y }
+  }
+
+  return (
+    <div className="ap-map">
+      <div className="row wrap ap-map-bar">
+        <b>{t('apmap.title')}</b>
+        <span className="muted small">{t('apmap.runwayInUse', { rw: inUse, wind: Math.round(windFrom / 10) * 10 || 360 })}</span>
+        <span className="grow" />
+        <label className="inline small"><input type="checkbox" checked={others} onChange={(e) => setOthers(e.target.checked)} />{t('apmap.others')}</label>
+        <button className="small" onClick={() => zoom(0.7)}>+</button>
+        <button className="small" onClick={() => zoom(1 / 0.7)}>−</button>
+        <button className="small" onClick={() => setView(null)}>{t('apmap.terminal')}</button>
+        <button className="small" onClick={() => setView(full)}>{t('apmap.all')}</button>
+      </div>
+      <svg
+        ref={svg}
+        className="ap-map-svg"
+        viewBox={vb.join(' ')}
+        preserveAspectRatio="xMidYMid meet"
+        onWheel={(e) => { const p = toSvg(e); zoom(e.deltaY > 0 ? 1.15 : 1 / 1.15, p.x, p.y) }}
+        onPointerDown={(e) => { (e.target as Element).setPointerCapture?.(e.pointerId); drag.current = { x: e.clientX, y: e.clientY, v: vb } }}
+        onPointerMove={(e) => {
+          const d = drag.current
+          const m = svg.current?.getScreenCTM()
+          if (!d || !m) return
+          setView([d.v[0] - (e.clientX - d.x) / m.a, d.v[1] - (e.clientY - d.y) / m.d, d.v[2], d.v[3]])
+        }}
+        onPointerUp={() => { drag.current = null }}
+      >
+        <rect x={vb[0] - vb[2]} y={vb[1] - vb[3]} width={vb[2] * 3} height={vb[3] * 3} className="ap-grass" />
+        {layout.aprons.map((a, i) => <polygon key={i} points={poly(a)} className="ap-apron" />)}
+        <polygon points={poly(layout.extras.parking)} className="ap-parking" />
+        {layout.taxiways.map(([a, b], i) => <line key={i} x1={a[0]} y1={-a[1]} x2={b[0]} y2={-b[1]} className="ap-twy" />)}
+        {layout.taxiways.map(([a, b], i) => <line key={'c' + i} x1={a[0]} y1={-a[1]} x2={b[0]} y2={-b[1]} className="ap-twy-line" />)}
+        {layout.runways.map((r, i) => (
+          <g key={i}>
+            <line x1={r.a[0]} y1={-r.a[1]} x2={r.b[0]} y2={-r.b[1]} className={'ap-rwy' + (i === use.r ? ' on' : '')} strokeWidth={r.w * 1.4} />
+            <line x1={r.a[0]} y1={-r.a[1]} x2={r.b[0]} y2={-r.b[1]} className="ap-rwy-cl" />
+            {([[r.a, r.ids[0], 1], [r.b, r.ids[1], -1]] as const).map(([p, id, sgn]) => {
+              const q: P = [p[0] + r.dir[0] * 90 * sgn, p[1] + r.dir[1] * 90 * sgn]
+              const ang = (Math.atan2(-r.dir[1] * sgn, r.dir[0] * sgn) * 180) / Math.PI + 90
+              return <text key={id} x={q[0]} y={-q[1]} className="ap-rwy-id" transform={`rotate(${ang} ${q[0]} ${-q[1]})`}>{id}</text>
+            })}
+          </g>
+        ))}
+        {layout.extras.links.map(([a, b], i) => <line key={i} x1={a[0]} y1={-a[1]} x2={b[0]} y2={-b[1]} className="ap-link" />)}
+        {layout.buildings.map((b, i) => <polygon key={i} points={poly(b)} className="ap-building" />)}
+        <circle cx={layout.extras.tower[0]} cy={-layout.extras.tower[1]} r={22} className="ap-tower" />
+        {layout.gates.map((g, i) => {
+          const o = g.out[0]
+          return <line key={i} x1={g.stand[0]} y1={-g.stand[1]} x2={o[0]} y2={-o[1]} className="ap-stand" />
+        })}
+        {planes.map((m) => {
+          const L = m.v.length * SCALE
+          return (
+            <g key={m.v.key} transform={`translate(${m.p[0]} ${-m.p[1]}) rotate(${m.h - 90}) scale(${L})`} opacity={m.alpha * (m.v.mine ? 1 : 0.8)} className={m.v.mine ? 'ap-plane mine' : 'ap-plane'}>
+              <title>{m.v.label}</title>
+              <PlaneShape body={m.v.body} tail={m.v.tail} />
+            </g>
+          )
+        })}
+      </svg>
+      <p className="muted small">{t('apmap.help')}</p>
+    </div>
+  )
+}

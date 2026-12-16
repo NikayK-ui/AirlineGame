@@ -22,6 +22,7 @@ import {
 import { CLASSES, type AircraftType, type LedgerDay, type Plane, type Route } from '../engine/types'
 import { AircraftPhoto } from './AircraftPhoto'
 import { PlaneThumb } from './Livery'
+import { AirportMap } from './AirportMap'
 import { PlaneProduct } from './Templates'
 import { BaseFacilities, Investments, PlaneRetrofits } from './Facilities'
 import { SubBadge } from './Subsidiary'
@@ -1103,6 +1104,7 @@ function AirportCard({ iata }: { iata: string }) {
         <span>{t('ap.gateFee')}: {money(gateFee(s, a, 150) * gateFactor(s, iata))}{b?.terminal ? ' (' + t('ap.ownTerminal') + ')' : ''}</span>
       </div>
       {s.sharedWorks?.[iata]?.runwayOwner && <p className="small muted">🛬 {t('ap.sharedRunway', { name: s.sharedWorks[iata].runwayOwner! })}</p>}
+      <AirportMap iata={iata} />
       {b ? (
         <>
           <p className="good">{t('ap.isBase')}</p>
