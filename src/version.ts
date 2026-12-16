@@ -1,5 +1,5 @@
 /** The game version players see. Bump the minor number (1.5, 1.6, ...) for big gameplay updates and the patch number (1.4.1, 1.4.2, ...) for small fixes and add a CHANGELOG entry at the top. */
-export const VERSION = '1.4.3'
+export const VERSION = '1.4.4'
 
 export interface ChangelogEntry {
   version: string
@@ -9,6 +9,28 @@ export interface ChangelogEntry {
 }
 
 export const CHANGELOG: ChangelogEntry[] = [
+  {
+    version: '1.4.4',
+    date: '2026-12-16',
+    nl: [
+      {
+        title: 'Zakgeld naar grootte van je basis',
+        items: [
+          'Hoe kleiner de markt rond je thuisbasis, hoe meer zakgeld je krijgt bovenop je eerste 737. In 1970 op moeilijkheid 5: Atlanta en Amsterdam €0,25 mln, Bangkok €0,35 mln, Nairobi €1,1 mln, Dar es Salaam €2,3 mln en Cochabamba €4 mln.',
+          'Het startscherm laat het bedrag zien zodra je een basis kiest. Online geldt het per speler, voor zijn eigen basis.',
+        ],
+      },
+    ],
+    en: [
+      {
+        title: 'Pocket money by base size',
+        items: [
+          'The smaller the market around your home base, the more pocket money you get on top of your first 737. In 1970 at difficulty 5: Atlanta and Amsterdam €0.25M, Bangkok €0.35M, Nairobi €1.1M, Dar es Salaam €2.3M and Cochabamba €4M.',
+          'The start screen shows the amount as soon as you pick a base. Online it applies per player, for their own base.',
+        ],
+      },
+    ],
+  },
   {
     version: '1.4.3',
     date: '2026-12-16',

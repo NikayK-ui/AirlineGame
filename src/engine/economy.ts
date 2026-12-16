@@ -1,4 +1,5 @@
-import { AIRCRAFT, airport, availableNew } from './data'
+import { AIRCRAFT, AIRPORTS, airport, availableNew } from './data'
+import { distanceKm } from './geo'
 import { AIRPORT_PAX } from './airportTraffic'
 import { CLASSES, type AircraftType, type Airport, type Cabin, type Catering, type ClassKey, type ClassProduct, type Config, type GameState, type Ife, type PriceLevel, type SaleItem, type ShopItem } from './types'
 
@@ -490,12 +491,34 @@ export function starterType(year: number): AircraftType {
   return c.sort((a, b) => newPrice(a, year) - newPrice(b, year))[0]
 }
 
+/** How big the home market of a base is: travellers per day (economy, one direction) to its 10 biggest destinations
+ *  within 3,500 km, in a given year. Used to give small bases more pocket money at the start. */
+export function homeMarket(year: number, iata: string): number {
+  const s = { settings: { startYear: year }, day: 182, events: [] } as unknown as GameState
+  const h = airport(iata)
+  const list: number[] = []
+  for (const a of AIRPORTS) {
+    if (a.iata === iata) continue
+    const d = distanceKm(h.lat, h.lon, a.lat, a.lon)
+    if (d < 300 || d > 3500) continue
+    list.push(marketDemand(s, iata, a.iata, d, 'Y'))
+  }
+  return list.sort((x, y) => y - x).slice(0, 10).reduce((v, x) => v + x, 0)
+}
+
+/** Small home markets get more pocket money: x0.5 at the biggest hubs up to x8 at the smallest bases. */
+export function pocketFactor(year: number, iata?: string): number {
+  if (!iata) return 1
+  return Math.min(8, Math.max(0.5, Math.pow(3000 / Math.max(1, homeMarket(year, iata)), 0.7)))
+}
+
 /** Starter discount on the first plane. */
 export const STARTER_DISCOUNT = 0.2
 
-/** Pocket money left after buying the starter plane, for losses in the first days: EUR 0.75M at difficulty 0 down to 0.25M at 10. */
-export function pocketMoney(difficulty: number): number {
-  return (0.75 - 0.05 * difficulty) * 1e6
+/** Pocket money left after buying the starter plane, for losses in the first days: 3.7% of the starter price at
+ *  difficulty 0 down to 1.2% at 10 (EUR 0.5M at difficulty 5 in 1970), times the home-market factor. */
+export function pocketMoney(difficulty: number, year: number, iata?: string): number {
+  return starterPrice(year) * (0.037 - 0.0025 * difficulty) * pocketFactor(year, iata)
 }
 
 /** The most the first plane costs: the newest 737 with the starter discount. */
@@ -504,8 +527,8 @@ export function starterPrice(year: number, _difficulty?: number): number {
 }
 
 /** Enough to buy the newest 737 with the starter discount, plus a little pocket money. Nothing more: you grow from what that plane earns. */
-export function startCash(year: number, difficulty: number): number {
-  return starterPrice(year, difficulty) + pocketMoney(difficulty)
+export function startCash(year: number, difficulty: number, homeIata?: string): number {
+  return starterPrice(year, difficulty) + pocketMoney(difficulty, year, homeIata)
 }
 
 export function runwayOf(a: Airport): number {

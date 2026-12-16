@@ -68,7 +68,7 @@ export function joinWorld(w: World, uid: string, user: string, airlineName: stri
   // Late joiners start on the world's current day, with enough money for the newest 737 of that day.
   state.day = w.host.day
   state.foundedYear = yearOf(state)
-  state.cash = startCash(state.foundedYear, state.settings.difficulty)
+  state.cash = startCash(state.foundedYear, state.settings.difficulty, homeIata)
   for (const b of state.bases) b.openedDay = w.host.day
   state.news = []
   const slot: PlayerSlot = { uid, user, state, lastSeen: now, joined: now }

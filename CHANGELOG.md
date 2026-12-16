@@ -1,5 +1,21 @@
 # Airline Game: patchnotes
 
+## Versie 1.4.4 (2026-12-16)
+
+### Zakgeld naar grootte van je basis
+
+- Hoe kleiner de markt rond je thuisbasis, hoe meer zakgeld je krijgt bovenop je eerste 737. In 1970 op moeilijkheid 5: Atlanta en Amsterdam €0,25 mln, Bangkok €0,35 mln, Nairobi €1,1 mln, Dar es Salaam €2,3 mln en Cochabamba €4 mln.
+- Het startscherm laat het bedrag zien zodra je een basis kiest. Online geldt het per speler, voor zijn eigen basis.
+
+<details><summary>English</summary>
+
+### Pocket money by base size
+
+- The smaller the market around your home base, the more pocket money you get on top of your first 737. In 1970 at difficulty 5: Atlanta and Amsterdam €0.25M, Bangkok €0.35M, Nairobi €1.1M, Dar es Salaam €2.3M and Cochabamba €4M.
+- The start screen shows the amount as soon as you pick a base. Online it applies per player, for their own base.
+
+</details>
+
 ## Versie 1.4.3 (2026-12-16)
 
 ### Nieuwe levertijden

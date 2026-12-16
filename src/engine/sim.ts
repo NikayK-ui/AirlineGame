@@ -181,7 +181,7 @@ export function newGame(settings: Settings): GameState {
     version: SAVE_VERSION,
     settings,
     day: 0,
-    cash: startCash(settings.startYear, settings.difficulty),
+    cash: startCash(settings.startYear, settings.difficulty, settings.homeIata),
     loan: 0,
     financeState: 'ok',
     financeDeadline: 0,

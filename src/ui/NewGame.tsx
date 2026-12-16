@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useMemo, useState } from 'react'
 import { useGame } from '../game'
 import { airport } from '../engine/data'
 import { pocketMoney, startCash, starterType } from '../engine/economy'
@@ -29,7 +29,9 @@ export function NewGame({ onBack, world }: Props) {
   const [realAI, setRealAI] = useState(true)
   const ap = airport(home)
   const realClash = realNameClash(name, realAI)
-  const money = (v: number) => '€' + (v / 1e6).toFixed(1) + (lang === 'nl' ? ' mln' : 'M')
+  const money = (v: number) => '€' + (v / 1e6).toFixed(v < 2e6 ? 2 : 1) + (lang === 'nl' ? ' mln' : 'M')
+  const pocket = useMemo(() => pocketMoney(difficulty, startYear, home), [difficulty, startYear, home])
+  const cash = useMemo(() => startCash(startYear, difficulty, home), [difficulty, startYear, home])
 
   return (
     <div className="newgame">
@@ -106,9 +108,9 @@ export function NewGame({ onBack, world }: Props) {
         </label>
         <p className="muted small">{t('new.realAIHelp')}</p>
         <p>
-          {t('new.cash')}: <b>{money(startCash(startYear, difficulty))}</b>
+          {t('new.cash')}: <b>{money(cash)}</b>
           <br />
-          <span className="muted small">{t('new.cashHelp', { type: starterType(startYear).name, pocket: money(pocketMoney(difficulty)) })}</span>
+          <span className="muted small">{t('new.cashHelp', { type: starterType(startYear).name, pocket: money(pocket) })}</span>
         </p>
         {(() => {
           const settings: Settings = { airlineName: name.trim(), homeIata: home, startYear, endYear, difficulty, minutesPerDay: minutes, trafficRights: rights, openSkies, historicEvents: historic, realAirlines: realAI }
