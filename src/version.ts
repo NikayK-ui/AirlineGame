@@ -1,5 +1,5 @@
 /** The game version players see. Bump the minor number (1.5, 1.6, ...) for big gameplay updates and the patch number (1.4.1, 1.4.2, ...) for small fixes and add a CHANGELOG entry at the top. */
-export const VERSION = '1.5.2'
+export const VERSION = '1.5.3'
 
 export interface ChangelogEntry {
   version: string
@@ -9,6 +9,12 @@ export interface ChangelogEntry {
 }
 
 export const CHANGELOG: ChangelogEntry[] = [
+  {
+    version: '1.5.3',
+    date: '2026-12-16',
+    nl: [{ title: 'Wereldnieuws over spelers', items: ['Online staat in het wereldnieuws als een speler vliegtuigen koopt of least, bijvoorbeeld "American Blue Air 👤 heeft 3 keer een Boeing 737-200 geleased." Ook tweedehands aankopen komen erin.'] }],
+    en: [{ title: 'World news about players', items: ['Online, the world news shows when a player buys or leases aircraft, for example "American Blue Air 👤 leased 3 Boeing 737-200s." Used purchases are included too.'] }],
+  },
   {
     version: '1.5.2',
     date: '2026-12-16',

@@ -1,5 +1,19 @@
 # Airline Game: patchnotes
 
+## Versie 1.5.3 (2026-12-16)
+
+### Wereldnieuws over spelers
+
+- Online staat in het wereldnieuws als een speler vliegtuigen koopt of least, bijvoorbeeld "American Blue Air 👤 heeft 3 keer een Boeing 737-200 geleased." Ook tweedehands aankopen komen erin.
+
+<details><summary>English</summary>
+
+### World news about players
+
+- Online, the world news shows when a player buys or leases aircraft, for example "American Blue Air 👤 leased 3 Boeing 737-200s." Used purchases are included too.
+
+</details>
+
 ## Versie 1.5.2 (2026-12-16)
 
 ### Kopen en leasen: vlootfamilies

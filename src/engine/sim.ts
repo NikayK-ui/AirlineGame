@@ -394,11 +394,19 @@ export function orderTotal(s: GameState, typeId: string, count: number): number 
   return total + familyEntryFor(s, typeId)
 }
 
+/** Multiplayer: world news for every player (yourself too) that a player bought or leased aircraft (shown with 👤). */
+function orderNews(s: GameState, how: 'bought' | 'leased' | 'boughtUsed', typeId: string, count: number) {
+  if (!s.playerId) return // only in online worlds
+  const key = 'news.player.' + how + (count > 1 ? 'Many' : '')
+  s.news.unshift({ day: s.day, key, params: { name: s.settings.airlineName, n: count, type: aircraft(typeId).name }, scope: 'world', bcast: true })
+}
+
 export function buyNew(s: GameState, typeId: string, base: string, templateId?: string, count = 1) {
   if (orderTotal(s, typeId, count) > s.cash) throw new GameError('err.noCash')
   const d = bulkDiscount(count)
   let prev: number | undefined
   for (let i = 0; i < count; i++) prev = order(s, typeId, base, true, templateId, d, prev).statusUntil
+  orderNews(s, 'bought', typeId, count)
 }
 
 export function leaseNew(s: GameState, typeId: string, base: string, templateId?: string, count = 1) {
@@ -406,6 +414,7 @@ export function leaseNew(s: GameState, typeId: string, base: string, templateId?
   if (leasePrepay(s, typeId, count) + familyEntryFor(s, typeId) > s.cash) throw new GameError('err.noLeaseCash', { n: LEASE_PREPAY_MONTHS })
   let prev: number | undefined
   for (let i = 0; i < count; i++) prev = order(s, typeId, base, false, templateId, d, prev).statusUntil
+  orderNews(s, 'leased', typeId, count)
 }
 
 export function buyUsed(s: GameState, offerId: string, base: string) {
@@ -419,6 +428,7 @@ export function buyUsed(s: GameState, offerId: string, base: string) {
   s.planes.push(p)
   s.firstPlaneDeal = false
   news(s, 'news.boughtUsed', { type: aircraft(o.typeId).name })
+  orderNews(s, 'boughtUsed', o.typeId, 1)
   return p
 }
 
