@@ -3,6 +3,7 @@ import { aircraft, airport } from '../engine/data'
 import { sizeOf } from '../engine/cargo'
 import { windField } from '../engine/winds'
 import type { GameState, Livery, Plane } from '../engine/types'
+import { engines, layout, type Layout as Kind } from './aircraftShape'
 import { activeRunway, alongLegs, arrival, departure, legsTime, rng, type Gate, type Layout, type Leg, type P } from './airportLayout'
 
 /** Wind at the airport today (compass direction it comes from): the big flow plus a local daily swing. */
@@ -27,6 +28,12 @@ export interface Visit {
   tail: string
   label: string
   big: boolean
+  /** Model: kind of aircraft and number of engines, plus the other livery colours. */
+  kind: Kind
+  engines: number
+  accent: string
+  belly: string
+  engine: string
 }
 
 function planeLength(seats: number) {
@@ -53,6 +60,7 @@ export function visitsAt(s: GameState, iata: string, others: boolean, liveryOf: 
         out.push({
           key: p.id + ':' + d + ':' + k, mine: true, at: d + frac, turn: Math.max(25, p.turnaround), length: planeLength(sizeOf(t)),
           body: liv.body, tail: liv.tail, label: `${p.reg} · ${t.name} · ${r.from}–${r.to}`, big: sizeOf(t) >= 240,
+          kind: layout(t), engines: engines(t, layout(t)), accent: liv.accent, belly: liv.belly ?? liv.body, engine: liv.engine ?? '#6c757d',
         })
       }
     }
@@ -68,9 +76,12 @@ export function visitsAt(s: GameState, iata: string, others: boolean, liveryOf: 
           const n = Math.floor(daily) + (rand() < daily % 1 ? 1 : 0)
           for (let k = 0; k < Math.min(n, 12); k++) {
             const seats = ai.tier === 'major' ? 220 + rand() * 180 : ai.tier === 'mid' ? 150 + rand() * 60 : 70 + rand() * 90
+            const kr = rand()
+            const kind: Kind = seats >= 340 && kr < 0.35 ? 'jumbo' : seats >= 240 ? 'wide' : seats < 100 ? (kr < 0.5 ? 'prop' : 'rear') : kr < 0.15 ? 'rear' : 'narrow'
             out.push({
               key: ai.id + r.to + d + ':' + k, mine: false, at: d + 0.2 + rand() * 0.75, turn: 40 + rand() * 40, length: planeLength(seats),
               body: '#ced4da', tail: '#868e96', label: `${ai.name}${ai.player ? ' 👤' : ''} · ${iata}–${other}`, big: seats >= 240,
+              kind, engines: kind === 'jumbo' ? 4 : 2, accent: '#adb5bd', belly: '#ced4da', engine: '#868e96',
             })
           }
         }
@@ -91,19 +102,50 @@ export interface Moving {
   state: 'arr' | 'gate' | 'dep'
 }
 
-/** Every plane on the ground or close to the airport right now. */
-export function movingAt(l: Layout, visits: Visit[], now: number, windFrom: number): Moving[] {
+const EST_MOVE = 420 // seconds for a typical landing and taxi
+const MAX_BUSY = 18
+const MAX_MINE = 10
+
+
+/** Every plane on the ground or close to the airport right now. The schedule follows the game clock, but
+ *  landing, taxiing and take-off play at real-life speed (in real seconds), so they look like the real thing.
+ *  `secPerDay` is how many real seconds one game day lasts. */
+export function movingAt(l: Layout, visits: Visit[], now: number, windFrom: number, secPerDay: number): Moving[] {
   const use = activeRunway(l, windFrom)
   const free = l.gates.map(() => -Infinity)
   const out: Moving[] = []
-  const DAY = 86400
+  const nowS = now * secPerDay
+  // The game day is much shorter than a real one, so at real speed not every flight fits on the picture: keep the
+  // busiest moments readable (your own planes first), at most MAX_BUSY planes on the move or parked at once.
+  const span = (v: Visit) => {
+    const half = Math.max(30, ((v.turn / 1440) * secPerDay) / 2)
+    return [v.at * secPerDay - half - EST_MOVE, v.at * secPerDay + half + EST_MOVE] as const
+  }
+  const kept: (readonly [number, number])[] = []
+  const chosen = new Set<Visit>()
+  for (const v of [...visits.filter((x) => x.mine), ...visits.filter((x) => !x.mine)]) {
+    const [a, b] = span(v)
+    if (b < nowS - 4 * EST_MOVE || a > nowS + 4 * EST_MOVE) continue
+    let busy = 0
+    for (const [c, d] of kept) if (c < b && d > a) busy++
+    if (busy >= (v.mine ? MAX_MINE : MAX_BUSY)) continue
+    kept.push([a, b])
+    chosen.add(v)
+  }
   for (const v of visits) {
-    // A free gate (big planes prefer big gates), held from landing until the plane has pushed back.
-    const startEst = v.at - (v.turn / 2 + 12) / 1440
+    if (!chosen.has(v)) continue
+    const g0 = l.gates[0]
+    if (!g0) break
+    // Time at the gate follows the game clock (a turnaround of 45 game minutes), but at least a minute.
+    const half = Math.max(30, ((v.turn / 1440) * secPerDay) / 2)
+    const atS = v.at * secPerDay
+    const inAt = atS - half
+    const outAt = atS + half
+    // A free gate (big planes prefer big gates), held while the plane is parked and pushing back.
     let gi = -1
     for (let pass = 0; pass < 2 && gi < 0; pass++) {
       for (let i = 0; i < l.gates.length; i++) {
-        if (free[i] > startEst) continue
+        if (free[i] > inAt) continue
         if (pass === 0 && v.big && !l.gates[i].big) continue
         gi = i
         break
@@ -113,21 +155,13 @@ export function movingAt(l: Layout, visits: Visit[], now: number, windFrom: numb
     const g: Gate = l.gates[gi]
     const arr: Leg[] = arrival(l, g, use)
     const dep: Leg[] = departure(l, g, use)
-    const ta = legsTime(arr) / DAY
-    const td = legsTime(dep) / DAY
-    const inAt = v.at - v.turn / 2 / 1440
-    const outAt = v.at + v.turn / 2 / 1440
-    free[gi] = outAt + 120 / DAY
-    if (now < inAt - ta || now > outAt + td) continue
-    if (now < inAt) {
-      const m = alongLegs(arr, (now - (inAt - ta)) * DAY)
-      out.push({ v, ...m, state: 'arr' })
-    } else if (now <= outAt) {
-      out.push({ v, p: g.stand, h: g.nose, alpha: 1, alt: 0, state: 'gate' })
-    } else {
-      const m = alongLegs(dep, (now - outAt) * DAY)
-      out.push({ v, ...m, state: 'dep' })
-    }
+    const ta = legsTime(arr)
+    const td = legsTime(dep)
+    free[gi] = outAt + 150
+    if (nowS < inAt - ta || nowS > outAt + td) continue
+    if (nowS < inAt) out.push({ v, ...alongLegs(arr, nowS - (inAt - ta)), state: 'arr' })
+    else if (nowS <= outAt) out.push({ v, p: g.stand, h: g.nose, alpha: 1, alt: 0, state: 'gate' })
+    else out.push({ v, ...alongLegs(dep, nowS - outAt), state: 'dep' })
   }
   return out
 }

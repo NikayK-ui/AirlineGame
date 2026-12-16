@@ -3,7 +3,7 @@ import { useEffect, useRef } from 'react'
 import * as THREE from 'three'
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js'
 import type { Layout, P, Poly } from './airportLayout'
-import { SCALE, type Moving } from './airportTraffic'
+import { SCALE, type Moving, type Visit } from './airportTraffic'
 
 const toV = (p: P, y = 0) => new THREE.Vector3(p[0], y, -p[1])
 
@@ -28,30 +28,99 @@ function slab(poly: Poly, height: number, color: string, y = 0) {
   return m
 }
 
-/** A low-poly plane, 1 unit long, nose along +x, in its livery colours. */
-function planeMesh(body: string, tail: string): THREE.Group {
+function wingGeo(span: number, straight: boolean, delta: boolean): THREE.BufferGeometry {
+  // Wing outline in (x along the plane, z sideways), made into a thin slab.
+  const half = span / 2
+  const pts: [number, number][] = delta
+    ? [[0.2, 0], [-0.45, -half], [-0.45, half]]
+    : straight
+      ? [[0.1, -half], [0.1, half], [-0.02, half], [-0.02, -half]]
+      : [[0.1, 0], [-0.2, -half], [-0.28, -half], [-0.12, 0], [-0.28, half], [-0.2, half]]
+  const shape = new THREE.Shape(pts.map(([x, z]) => new THREE.Vector2(x, z)))
+  const g = new THREE.ExtrudeGeometry(shape, { depth: 0.012, bevelEnabled: false })
+  g.rotateX(Math.PI / 2)
+  return g
+}
+
+/** A low-poly plane, 1 unit long, nose along +x, shaped after its kind and painted in its livery. */
+function planeMesh(v: Visit): THREE.Group {
+  const k = v.kind
   const g = new THREE.Group()
-  const bodyMat = new THREE.MeshLambertMaterial({ color: body })
-  const tailMat = new THREE.MeshLambertMaterial({ color: tail })
-  const wingMat = new THREE.MeshLambertMaterial({ color: '#adb5bd' })
-  const fus = new THREE.Mesh(new THREE.CapsuleGeometry(0.05, 0.86, 4, 10), bodyMat)
+  const mat = (c: string) => new THREE.MeshLambertMaterial({ color: c })
+  const bodyMat = mat(v.body)
+  const tailMat = mat(v.tail)
+  const wingMat = mat('#c3c8cd')
+  const engMat = mat(v.engine)
+  const r = k === 'superjumbo' ? 0.05 : k === 'jumbo' ? 0.047 : k === 'wide' || k === 'tri' ? 0.044 : k === 'super' ? 0.024 : 0.036
+  const y0 = r + 0.025
+  const fus = new THREE.Mesh(new THREE.CapsuleGeometry(r, 1 - 2 * r, 4, 12), bodyMat)
   fus.rotation.z = Math.PI / 2
-  fus.position.y = 0.07
+  fus.position.y = y0
+  if (k === 'superjumbo') fus.scale.set(1.3, 1, 1)
   g.add(fus)
-  const wing = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.012, 0.96), wingMat)
-  wing.position.set(-0.04, 0.05, 0)
+  // Belly colour and the cheatline in the accent colour along both sides.
+  if (v.belly !== v.body) {
+    const belly = new THREE.Mesh(new THREE.CapsuleGeometry(r * 0.97, 1 - 2 * r - 0.02, 4, 12), mat(v.belly))
+    belly.rotation.z = Math.PI / 2
+    belly.position.y = y0 - r * 0.18
+    g.add(belly)
+  }
+  for (const sg of [1, -1]) {
+    const stripe = new THREE.Mesh(new THREE.BoxGeometry(0.78, r * 0.22, 0.004), mat(v.accent))
+    stripe.position.set(-0.02, y0 - r * 0.15, sg * r * (k === 'superjumbo' ? 1.0 : 1.0))
+    g.add(stripe)
+  }
+  if (k === 'jumbo') {
+    const hump = new THREE.Mesh(new THREE.CapsuleGeometry(r * 0.75, 0.22, 4, 10), bodyMat)
+    hump.rotation.z = Math.PI / 2
+    hump.position.set(0.24, y0 + r * 0.55, 0)
+    g.add(hump)
+  }
+  const straight = k === 'prop' || k === 'highwing'
+  const span = k === 'super' ? 0.42 : straight ? 1.05 : k === 'rear' ? 0.85 : 0.95
+  const wing = new THREE.Mesh(wingGeo(span, straight, k === 'super'), wingMat)
+  wing.position.y = straight && (k === 'highwing' || v.engines === 2) ? y0 + r * 0.9 : y0 - r * 0.6
   g.add(wing)
-  const stab = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.01, 0.34), tailMat)
-  stab.position.set(-0.42, 0.09, 0)
-  g.add(stab)
-  const fin = new THREE.Mesh(new THREE.BoxGeometry(0.13, 0.16, 0.012), tailMat)
-  fin.position.set(-0.4, 0.17, 0)
+  // Tail: tailplane (on top of the fin for T-tails) and fin in the tail colour.
+  if (k !== 'super') {
+    const tTail = k === 'rear' || k === 'highwing'
+    const stab = new THREE.Mesh(wingGeo(0.36, false, false), tailMat)
+    stab.scale.set(0.5, 1, 1)
+    stab.position.set(-0.39, tTail ? y0 + r + 0.15 : y0, 0)
+    g.add(stab)
+  }
+  const fin = new THREE.Mesh(new THREE.BoxGeometry(0.13, 0.17, 0.012), tailMat)
+  fin.position.set(-0.41, y0 + r + 0.075, 0)
+  fin.rotation.z = 0.35
   g.add(fin)
-  for (const z of [-0.2, 0.2]) {
-    const eng = new THREE.Mesh(new THREE.CylinderGeometry(0.025, 0.025, 0.1, 8), wingMat)
-    eng.rotation.z = Math.PI / 2
-    eng.position.set(0.02, 0.03, z)
-    g.add(eng)
+  // Engines.
+  const pod = (x: number, y: number, z: number, len = 0.11, rad = r * 0.55) => {
+    const e = new THREE.Mesh(new THREE.CylinderGeometry(rad, rad * 0.9, len, 10), engMat)
+    e.rotation.z = Math.PI / 2
+    e.position.set(x, y, z)
+    g.add(e)
+    return e
+  }
+  if (k === 'rear') {
+    for (const sg of [1, -1]) pod(-0.3, y0 + r * 0.4, sg * (r + 0.03))
+    if (v.engines === 3) pod(-0.36, y0 + r + 0.02, 0)
+  } else if (k === 'super') {
+    for (const z of [-0.11, -0.06, 0.06, 0.11]) pod(-0.35, y0 - r - 0.005, z, 0.16, 0.014)
+  } else {
+    const ys = v.engines >= 4 ? [0.15, 0.3] : [0.17]
+    for (const z of ys) for (const sg of [1, -1]) {
+      const zz = z * sg * (span / 0.95)
+      if (straight) {
+        pod(0.07, wing.position.y - 0.005, zz, 0.14, r * 0.45)
+        const prop = new THREE.Mesh(new THREE.CylinderGeometry(0.09, 0.09, 0.004, 16), mat('#495057'))
+        prop.rotation.z = Math.PI / 2
+        prop.position.set(0.145, wing.position.y - 0.005, zz)
+        ;(prop.material as THREE.MeshLambertMaterial).transparent = true
+        ;(prop.material as THREE.MeshLambertMaterial).opacity = 0.35
+        g.add(prop)
+      } else pod(0.08 - z * 0.6, wing.position.y - r * 0.5, zz)
+    }
+    if (k === 'tri') pod(-0.36, y0 + r + 0.03, 0)
   }
   g.traverse((o) => { o.castShadow = true })
   return g
@@ -138,7 +207,7 @@ export default function AirportMap3D({ layout, planes, dark, activeRunway }: { l
         seen.add(m.v.key)
         let g = meshes.get(m.v.key)
         if (!g) {
-          g = planeMesh(m.v.body, m.v.tail)
+          g = planeMesh(m.v)
           meshes.set(m.v.key, g)
           scene.add(g)
         }

@@ -3,7 +3,7 @@ import { useRunningGame } from '../game'
 import { airport } from '../engine/data'
 import { dayFraction } from '../engine/actions'
 import { activeRunway, buildLayout, type Layout, type P, type RunwayData } from './airportLayout'
-import { SCALE, movingAt, surfaceWindFrom, visitsAt } from './airportTraffic'
+import { SCALE, movingAt, surfaceWindFrom, visitsAt, type Visit } from './airportTraffic'
 import { planeLivery } from './Livery'
 
 const Map3D = lazy(() => import('./AirportMap3D'))
@@ -25,14 +25,39 @@ export function useLayout(iata: string): Layout | null {
   return useMemo(() => (data ? buildLayout(iata, data[iata], airport(iata).size === 'L') : null), [data, iata])
 }
 
-/** A plane seen from above, nose along +x, 1 unit long. */
-function PlaneShape({ body, tail }: { body: string; tail: string }) {
+/** A plane seen from above, nose along +x, 1 unit long, shaped after its kind and in its livery. */
+function PlaneShape({ v }: { v: Visit }) {
+  const k = v.kind
+  const line = { stroke: '#343a40', strokeWidth: 0.012 }
+  const fw = k === 'superjumbo' ? 0.1 : k === 'jumbo' ? 0.09 : k === 'wide' || k === 'tri' ? 0.085 : k === 'super' ? 0.045 : 0.068
+  const span = k === 'super' ? 0.42 : k === 'prop' || k === 'highwing' ? 1.05 : k === 'rear' ? 0.85 : 0.95
+  const straight = k === 'prop' || k === 'highwing'
+  const wing =
+    k === 'super'
+      ? `M 0.2 0 L -0.45 ${-span / 2} L -0.45 ${span / 2} Z`
+      : straight
+        ? `M 0.1 ${-span / 2} L 0.1 ${span / 2} L -0.02 ${span / 2} L -0.02 ${-span / 2} Z`
+        : `M 0.1 0 L -0.2 ${-span / 2} L -0.28 ${-span / 2} L -0.12 0 L -0.28 ${span / 2} L -0.2 ${span / 2} Z`
+  const pods: [number, number][] = []
+  const ys = v.engines >= 4 ? [0.15, 0.3] : [0.17]
+  if (k === 'rear') pods.push([-0.3, 0.075], [-0.3, -0.075])
+  else if (k !== 'super') for (const y of ys) for (const sg of [1, -1]) pods.push([straight ? 0.09 : 0.08 - y * 0.6, y * sg * (span / 0.95)])
+  if (k === 'super') pods.push([-0.35, 0.06], [-0.35, -0.06], [-0.35, 0.11], [-0.35, -0.11])
   return (
     <>
-      <path d="M 0.12 0 L -0.18 -0.48 L -0.3 -0.48 L -0.12 0 L -0.3 0.48 L -0.18 0.48 Z" fill="#adb5bd" stroke="#495057" strokeWidth={0.015} />
-      <path d="M -0.36 0 L -0.46 -0.18 L -0.52 -0.18 L -0.47 0 L -0.52 0.18 L -0.46 0.18 Z" fill={tail} stroke="#495057" strokeWidth={0.015} />
-      <ellipse cx={0} cy={0} rx={0.5} ry={0.065} fill={body} stroke="#495057" strokeWidth={0.02} />
-      <path d="M -0.42 0 L -0.5 -0.02 L -0.5 0.02 Z" fill={tail} />
+      <path d={wing} fill="#c3c8cd" {...line} />
+      {pods.map(([x, y], i) => (
+        <g key={i}>
+          <rect x={x - 0.055} y={y - 0.018} width={0.11} height={0.036} rx={0.015} fill={v.engine} {...line} />
+          {straight && <line x1={x + 0.06} y1={y - 0.09} x2={x + 0.06} y2={y + 0.09} stroke="#495057" strokeWidth={0.012} />}
+        </g>
+      ))}
+      {k === 'tri' && <rect x={-0.47} y={-0.02} width={0.12} height={0.04} rx={0.015} fill={v.engine} {...line} />}
+      {k !== 'super' && <path d="M -0.36 0 L -0.46 -0.19 L -0.51 -0.19 L -0.47 0 L -0.51 0.19 L -0.46 0.19 Z" fill={v.tail} {...line} />}
+      <ellipse cx={0} cy={0} rx={0.5} ry={fw / 2} fill={v.body} {...line} />
+      {k === 'jumbo' && <ellipse cx={0.26} cy={0} rx={0.18} ry={fw / 2.6} fill={v.body} stroke="#343a40" strokeWidth={0.008} />}
+      {k === 'superjumbo' && <ellipse cx={0} cy={0} rx={0.42} ry={fw / 2.8} fill={v.body} stroke="#343a40" strokeWidth={0.008} />}
+      <rect x={-0.5} y={-0.008} width={0.2} height={0.016} fill={v.tail} />
     </>
   )
 }
@@ -75,7 +100,7 @@ export function AirportMap({ iata }: { iata: string }) {
   live.current = { layout: live.current.layout, visits, windFrom, s }
   const planesNow = useCallback(() => {
     const c = live.current
-    return c.layout ? movingAt(c.layout, c.visits, c.s.day + dayFraction(c.s, Date.now()), c.windFrom) : []
+    return c.layout ? movingAt(c.layout, c.visits, c.s.day + dayFraction(c.s, Date.now()), c.windFrom, c.s.settings.minutesPerDay * 60) : []
   }, [])
 
   live.current.layout = layout
@@ -86,7 +111,7 @@ export function AirportMap({ iata }: { iata: string }) {
   const focus: [number, number, number, number] = [f0, -g1, f1 - f0, g1 - g0]
   const vb = view ?? focus
   const now = s.day + dayFraction(s, Date.now())
-  const planes = movingAt(layout, visits, now, windFrom)
+  const planes = movingAt(layout, visits, now, windFrom, s.settings.minutesPerDay * 60)
   const use = activeRunway(layout, windFrom)
   const rw = layout.runways[use.r]
   const inUse = use.rev ? rw.ids[1] : rw.ids[0]
@@ -172,7 +197,7 @@ export function AirportMap({ iata }: { iata: string }) {
           return (
             <g key={m.v.key} transform={`translate(${m.p[0]} ${-m.p[1]}) rotate(${m.h - 90}) scale(${L})`} opacity={m.alpha * (m.v.mine ? 1 : 0.8)} className={m.v.mine ? 'ap-plane mine' : 'ap-plane'}>
               <title>{m.v.label}</title>
-              <PlaneShape body={m.v.body} tail={m.v.tail} />
+              <PlaneShape v={m.v} />
             </g>
           )
         })}
