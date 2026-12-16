@@ -1,5 +1,5 @@
 /** The game version players see. Bump the minor number (1.5, 1.6, ...) for big gameplay updates and the patch number (1.4.1, 1.4.2, ...) for small fixes and add a CHANGELOG entry at the top. */
-export const VERSION = '1.4.4'
+export const VERSION = '1.4.3'
 
 export interface ChangelogEntry {
   version: string
@@ -9,30 +9,6 @@ export interface ChangelogEntry {
 }
 
 export const CHANGELOG: ChangelogEntry[] = [
-  {
-    version: '1.4.4',
-    date: '2026-12-16',
-    nl: [
-      {
-        title: 'Rustiger begin',
-        items: [
-          'Je startkapitaal is nu precies genoeg voor één nieuwe Boeing 737 van je startjaar (de nieuwste die er dan is) met startkorting, plus een klein zakcentje voor de eerste dagen. Daarna moet je het verdienen met dat ene toestel. In 1970 is dat een 737-200 en begin je met €20,7 mln.',
-          'Leasen kan alleen als je de eerste 6 maanden direct contant betaalt (voor een 737-200 in 1970 ongeveer €1,4 mln). Die 6 maanden krijg je daarna geen leaserekening.',
-          'Wie later in een online wereld instapt, krijgt geld voor de nieuwste 737 van dat moment.',
-        ],
-      },
-    ],
-    en: [
-      {
-        title: 'Slower start',
-        items: [
-          'Your starting capital is now just enough for one new Boeing 737 of your start year (the newest one on sale) with the starter discount, plus a little pocket money for the first days. After that you earn it with that one plane. In 1970 that is a 737-200 and you start with €20.7M.',
-          'Leasing needs the first 6 months paid in cash up front (about €1.4M for a 737-200 in 1970). You get no lease bill for those 6 months.',
-          'Players who join an online world later get money for the newest 737 of that moment.',
-        ],
-      },
-    ],
-  },
   {
     version: '1.4.3',
     date: '2026-12-16',
@@ -46,6 +22,14 @@ export const CHANGELOG: ChangelogEntry[] = [
           'Bij het kopen zie je nu of een type narrow-body of widebody is, wanneer het eerste en laatste toestel komt, en tot wanneer de productielijn nog bezet is.',
         ],
       },
+      {
+        title: 'Rustiger begin',
+        items: [
+          'Je startkapitaal is nu precies genoeg voor één nieuwe Boeing 737 van je startjaar (de nieuwste die er dan is) met startkorting, plus een klein zakcentje voor de eerste dagen. Daarna moet je het verdienen met dat ene toestel. In 1970 is dat een 737-200 en begin je met €20,7 mln.',
+          'Leasen kan alleen als je de eerste 6 maanden direct contant betaalt (voor een 737-200 in 1970 ongeveer €1,4 mln). Die 6 maanden krijg je daarna geen leaserekening.',
+          'Wie later in een online wereld instapt, krijgt geld voor de nieuwste 737 van dat moment.',
+        ],
+      },
     ],
     en: [
       {
@@ -55,6 +39,14 @@ export const CHANGELOG: ChangelogEntry[] = [
           'Wide-body aircraft (such as 747, 767, 777, A330, DC-10): the first plane arrives after 4 weeks, then one every 3 weeks.',
           'A second, separate order of the same type family joins the back of the queue: the factory starts only once your earlier order is done, and the full lead time applies again. One big order is faster than several small ones.',
           'When buying you now see whether a type is narrow-body or wide-body, when the first and last plane arrive, and until when the production line is busy.',
+        ],
+      },
+      {
+        title: 'Slower start',
+        items: [
+          'Your starting capital is now just enough for one new Boeing 737 of your start year (the newest one on sale) with the starter discount, plus a little pocket money for the first days. After that you earn it with that one plane. In 1970 that is a 737-200 and you start with €20.7M.',
+          'Leasing needs the first 6 months paid in cash up front (about €1.4M for a 737-200 in 1970). You get no lease bill for those 6 months.',
+          'Players who join an online world later get money for the newest 737 of that moment.',
         ],
       },
     ],
