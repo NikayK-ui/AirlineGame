@@ -1246,7 +1246,7 @@ const nl: Dict = {
   'clean.noContract': 'Hier loopt geen contract.',
   'clean.signedNews': 'Schoonmaakcontract getekend in {iata} ({years} jaar).',
   'clean.endedNews': 'Het schoonmaakcontract in {iata} is afgelopen. Teken een nieuw, anders worden je vliegtuigen vies.',
-  'clean.endingNews': 'Het schoonmaakcontract in {iata} loopt over {n} dagen af.',
+  'clean.endingNews': 'Het schoonmaakcontract in {iata} loopt over {n} dagen af. Doe je niets, dan wordt het automatisch 1 jaar verlengd.',
   'clean.strikeNews': 'Staking bij het schoonmaakbedrijf in {iata}: een paar dagen geen schoonmaak.',
   'clean.sloppyNews': 'Het schoonmaakbedrijf in {iata} werkt een week slordig. Passagiers merken het.',
   'cfg.legroomTight': 'Beenruimte: krap. Op lange vluchten klagen passagiers.',
@@ -1589,11 +1589,12 @@ const nl: Dict = {
   'help.button': 'Help: uitleg per onderdeel',
   'badge.mln': '{n} mln',
   'clean.alertNone': '{iata}: geen schoonmaakcontract. Je toestellen worden vies en passagiers klagen. Teken een contract bij Vliegvelden.',
-  'clean.alertEnding': '{iata}: het schoonmaakcontract loopt af op {date}. Verleng het bij Vliegvelden.',
+  'clean.alertEnding': '{iata}: het schoonmaakcontract loopt af op {date} en wordt dan automatisch 1 jaar verlengd. Iets anders kiezen kan bij Vliegvelden.',
   'clean.renewedNews': 'Schoonmaak {iata}: vervolgcontract getekend ({level}, {years} jaar). Het gaat in als het huidige afloopt.',
   'clean.nextSet': 'Vervolgcontract staat klaar: {level}, {n} jaar.',
-  'clean.renewHint': 'Het contract loopt bijna af. Teken nu een vervolgcontract, dat ingaat zodra het huidige stopt.',
+  'clean.renewHint': 'Het contract loopt bijna af. Doe je niets, dan wordt het automatisch 1 jaar verlengd op hetzelfde niveau. Wil je iets anders, teken dan hier een vervolgcontract.',
   'clean.renew': 'Vervolgcontract tekenen (ongeveer {cost} per maand)',
+  'clean.autoRenewNews': 'Het schoonmaakcontract in {iata} is automatisch 1 jaar verlengd ({level}).',
 }
 
 const en: Dict = {
@@ -2837,7 +2838,7 @@ const en: Dict = {
   'clean.noContract': 'There is no contract here.',
   'clean.signedNews': 'Cleaning contract signed at {iata} ({years} years).',
   'clean.endedNews': 'The cleaning contract at {iata} has ended. Sign a new one, or your planes get dirty.',
-  'clean.endingNews': 'The cleaning contract at {iata} ends in {n} days.',
+  'clean.endingNews': 'The cleaning contract at {iata} ends in {n} days. If you do nothing, it renews for 1 year.',
   'clean.strikeNews': 'Strike at the cleaning company at {iata}: no cleaning for a few days.',
   'clean.sloppyNews': 'The cleaning company at {iata} is sloppy for a week. Passengers notice.',
   'cfg.legroomTight': 'Legroom: tight. Passengers complain on long flights.',
@@ -3180,11 +3181,12 @@ const en: Dict = {
   'help.button': 'Help: explanation per part',
   'badge.mln': '{n}M',
   'clean.alertNone': '{iata}: no cleaning contract. Your planes get dirty and passengers complain. Sign one under Airports.',
-  'clean.alertEnding': '{iata}: the cleaning contract ends on {date}. Renew it under Airports.',
+  'clean.alertEnding': '{iata}: the cleaning contract ends on {date} and then renews for 1 year. Choose something else under Airports.',
   'clean.renewedNews': 'Cleaning {iata}: follow-up contract signed ({level}, {years} years). It starts when the current one ends.',
   'clean.nextSet': 'Follow-up contract ready: {level}, {n} years.',
-  'clean.renewHint': 'The contract ends soon. Sign a follow-up now; it starts when the current one stops.',
+  'clean.renewHint': 'The contract ends soon. If you do nothing, it renews for 1 year at the same level. Want something else? Sign a follow-up here.',
   'clean.renew': 'Sign follow-up (about {cost} per month)',
+  'clean.autoRenewNews': 'The cleaning contract at {iata} renewed itself for 1 year ({level}).',
 }
 
 const DICTS: Record<Lang, Dict> = { nl, en }

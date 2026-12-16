@@ -131,13 +131,11 @@ export function cleaningDay(s: GameState, rnd: () => number): number {
   for (const b of s.bases) {
     const c = b.cleaning
     if (!c) continue
-    if (s.day >= c.until && c.next) {
-      b.cleaning = { level: c.next.level, years: c.next.years, start: s.day, until: s.day + c.next.years * 365 }
-      continue
-    }
     if (s.day >= c.until) {
-      s.news.unshift({ day: s.day, key: 'clean.endedNews', params: { iata: b.iata }, scope: 'own' })
-      delete b.cleaning
+      // Ends: the follow-up contract starts, or it renews itself for the shortest term (1 year) at the same level.
+      const next = c.next ?? { level: c.level, years: 1 }
+      b.cleaning = { level: next.level, years: next.years, start: s.day, until: s.day + next.years * 365 }
+      if (!c.next) s.news.unshift({ day: s.day, key: 'clean.autoRenewNews', params: { iata: b.iata, level: `clean.level${next.level}` }, scope: 'own' })
       continue
     }
     const left = c.until - s.day

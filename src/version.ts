@@ -45,7 +45,7 @@ export const CHANGELOG: ChangelogEntry[] = [
         items: [
           'Minder stoelen dan het maximum geeft meer beenruimte: betere beoordelingen en passagiers betalen iets meer. Krappe stoelen kosten vooral op vluchten langer dan 3 uur.',
           'Per basis sluit je een schoonmaakcontract (basis, standaard of premium, 1 tot 3 jaar; langer is goedkoper). Zonder contract worden toestellen vies en klagen passagiers. Goedkope bedrijven zijn soms slordig of staken.',
-          'In de laatste 90 dagen teken je een vervolgcontract dat direct aansluit. Het overzicht waarschuwt als een basis geen contract heeft.',
+          'Doe je niets, dan wordt een aflopend contract automatisch 1 jaar verlengd op hetzelfde niveau. In de laatste 90 dagen kun je ook zelf een ander vervolgcontract kiezen. Het overzicht waarschuwt als een basis geen contract heeft.',
           'Je thuisbasis begint met een basiscontract van 1 jaar.',
         ],
       },
@@ -107,7 +107,7 @@ export const CHANGELOG: ChangelogEntry[] = [
         items: [
           'Fewer seats than the maximum gives more legroom: better reviews and slightly higher fares. Tight seats hurt mostly on flights over 3 hours.',
           'Sign a cleaning contract per base (basic, standard or premium, 1 to 3 years; longer is cheaper). Without one, planes get dirty and passengers complain. Cheap firms are sometimes sloppy or strike.',
-          'In the last 90 days you can sign a follow-up contract that starts right after. The overview warns when a base has no contract.',
+          'If you do nothing, an ending contract renews for 1 year at the same level. In the last 90 days you can also pick a different follow-up yourself. The overview warns when a base has no contract.',
           'Your home base starts with a 1-year basic contract.',
         ],
       },
