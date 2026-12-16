@@ -286,6 +286,17 @@ export class WorldRoom extends DurableObject<Env> {
     }
   }
 
+  /** Who already sits at an airport (computer airlines with their hub there, players with their home there), for the join screen. */
+  async baseInfo(iata: string): Promise<{ baseRival: boolean; here: { name: string; human: boolean }[] }> {
+    const w = await this.load()
+    if (!w) throw new ApiError('mp.noWorld', 404)
+    const here = [
+      ...w.host.ai.filter((a) => a.hub === iata && !a.human).map((a) => ({ name: a.name, human: false })),
+      ...Object.values(w.players).filter((p) => p.state.settings.homeIata === iata).map((p) => ({ name: p.state.settings.airlineName, human: true })),
+    ]
+    return { baseRival: w.host.settings.baseRival !== false, here }
+  }
+
   /** One player's airline name, game date and cash, for the world list in the start menu. */
   async mine(uid: string): Promise<{ airline: string; startYear: number; day: number; cash: number } | null> {
     const w = await this.load()
@@ -588,6 +599,13 @@ export default {
         await room.join(me.uid, me.name, b.airlineName ?? me.name, b.homeIata)
         await accounts.addMember(me.uid, id)
         return json(env, req, { id, invite })
+      }
+      if (path === '/api/base-info' && req.method === 'POST') {
+        const b = await body<{ invite: string; homeIata: string }>(req)
+        const id = await accounts.worldIdByInvite(b.invite ?? '')
+        if (!id) throw new ApiError('mp.badInvite', 404)
+        const room = env.WORLDS.get(env.WORLDS.idFromName(id))
+        return json(env, req, await room.baseInfo(String(b.homeIata ?? '')))
       }
       if (path === '/api/join' && req.method === 'POST') {
         const b = await body<{ invite: string; airlineName: string; homeIata: string }>(req)

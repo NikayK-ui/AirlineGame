@@ -20,6 +20,13 @@ export const CHANGELOG: ChangelogEntry[] = [
           'Het startscherm laat het bedrag zien zodra je een basis kiest. Online geldt het per speler, voor zijn eigen basis.',
         ],
       },
+      {
+        title: 'Concurrent op je basis',
+        items: [
+          'Nieuwe instelling bij een nieuw spel of een nieuwe wereld: "Concurrent op je basis". Aan (standaard): elke speler krijgt een computermaatschappij op zijn eigen basis, ook wie later in een online wereld instapt. Uit: er wordt niemand op je basis gezet.',
+          'Een maatschappij die al op een vliegveld zat, blijft daar gewoon. Bij meedoen met een wereld zie je na het kiezen van je basis meteen wie daar al zit (computermaatschappijen en 👤 spelers), of dat er een concurrent bij komt.',
+        ],
+      },
     ],
     en: [
       {
@@ -27,6 +34,13 @@ export const CHANGELOG: ChangelogEntry[] = [
         items: [
           'The smaller the market around your home base, the more pocket money you get on top of your first 737. In 1970 at difficulty 5: Atlanta and Amsterdam €0.25M, Bangkok €0.35M, Nairobi €1.1M, Dar es Salaam €2.3M and Cochabamba €4M.',
           'The start screen shows the amount as soon as you pick a base. Online it applies per player, for their own base.',
+        ],
+      },
+      {
+        title: 'Rival on your base',
+        items: [
+          'New setting for a new game or world: "Rival on your base". On (default): every player gets a computer airline on their own base, also players who join an online world later. Off: nobody is put on your base.',
+          'An airline that was already at an airport stays there. When joining a world you see right after picking your base who is already there (computer airlines and 👤 players), or that a rival will start there.',
         ],
       },
     ],

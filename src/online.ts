@@ -92,6 +92,9 @@ export const createWorld = (name: string, settings: Settings, maxPlayers: number
 export const joinWorld = (invite: string, airlineName: string, homeIata: string) =>
   call<{ id: string }>('/api/join', { invite: invite.trim().toUpperCase(), airlineName, homeIata })
 
+export const baseInfo = (invite: string, homeIata: string) =>
+  call<{ baseRival: boolean; here: { name: string; human: boolean }[] }>('/api/base-info', { invite: invite.trim().toUpperCase(), homeIata })
+
 export function wsUrl(worldId: string): string {
   return SERVER_URL.replace(/^http/, 'ws') + `/api/worlds/${worldId}/ws?token=${encodeURIComponent(getToken())}`
 }

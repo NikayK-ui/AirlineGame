@@ -27,6 +27,7 @@ export function NewGame({ onBack, world }: Props) {
   const [openSkies, setOpenSkies] = useState(true)
   const [historic, setHistoric] = useState(true)
   const [realAI, setRealAI] = useState(true)
+  const [baseRival, setBaseRival] = useState(true)
   const ap = airport(home)
   const realClash = realNameClash(name, realAI)
   const money = (v: number) => '€' + (v / 1e6).toFixed(v < 2e6 ? 2 : 1) + (lang === 'nl' ? ' mln' : 'M')
@@ -107,13 +108,17 @@ export function NewGame({ onBack, world }: Props) {
           <input type="checkbox" checked={realAI} onChange={(e) => setRealAI(e.target.checked)} /> {t('new.realAI')}
         </label>
         <p className="muted small">{t('new.realAIHelp')}</p>
+        <label className="check">
+          <input type="checkbox" checked={baseRival} onChange={(e) => setBaseRival(e.target.checked)} /> {t('new.baseRival')}
+        </label>
+        <p className="muted small">{t('new.baseRivalHelp')}</p>
         <p>
           {t('new.cash')}: <b>{money(cash)}</b>
           <br />
           <span className="muted small">{t('new.cashHelp', { type: starterType(startYear).name, pocket: money(pocket) })}</span>
         </p>
         {(() => {
-          const settings: Settings = { airlineName: name.trim(), homeIata: home, startYear, endYear, difficulty, minutesPerDay: minutes, trafficRights: rights, openSkies, historicEvents: historic, realAirlines: realAI }
+          const settings: Settings = { airlineName: name.trim(), homeIata: home, startYear, endYear, difficulty, minutesPerDay: minutes, trafficRights: rights, openSkies, historicEvents: historic, realAirlines: realAI, baseRival }
           const bad = !name.trim() || !!realClash || startYear < 1937 || startYear > 2025 || endYear <= startYear
           if (!world)
             return (

@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState } from 'react'
 import { useGame } from '../game'
 import { airport } from '../engine/data'
-import { ApiFail, createWorld, getToken, joinWorld, login, logout, me, register, type Me } from '../online'
+import { ApiFail, baseInfo, createWorld, getToken, joinWorld, login, logout, me, register, type Me } from '../online'
 import { AirportSearch } from './AirportSearch'
 import { NewGame } from './NewGame'
 import { Admin } from './Admin'
@@ -167,6 +167,15 @@ function Join({ onJoined, fail }: { onJoined: (id: string) => void; fail: (e: un
   const [home, setHome] = useState('')
   const [busy, setBusy] = useState(false)
   const ap = home ? airport(home) : null
+  const [info, setInfo] = useState<{ home: string; baseRival: boolean; here: { name: string; human: boolean }[] } | null>(null)
+  useEffect(() => {
+    if (!home || code.trim().length < 4) return
+    let live = true
+    baseInfo(code, home).then((r) => live && setInfo({ home, ...r })).catch(() => live && setInfo(null))
+    return () => {
+      live = false
+    }
+  }, [code, home])
   return (
     <details className="join">
       <summary>{t('mp.joinTitle')}</summary>
@@ -183,6 +192,13 @@ function Join({ onJoined, fail }: { onJoined: (id: string) => void; fail: (e: un
         <AirportSearch placeholder={ap ? `${ap.iata} · ${ap.city}` : t('mp.pickHome')} onPick={(a) => setHome(a.iata)} />
       </label>
       {ap && <p className="muted small"><b>{ap.iata}</b> {ap.name}, {ap.city}</p>}
+      {info && info.home === home && (
+        <p className={'small alert ' + (info.here.length ? 'warn' : 'info')}>
+          {info.here.length
+            ? t('mp.baseTaken', { iata: home, names: info.here.map((x) => (x.human ? '👤 ' : '') + x.name).join(', ') })
+            : t(info.baseRival ? 'mp.baseRivalComes' : 'mp.baseFree', { iata: home })}
+        </p>
+      )}
       <button
         className="primary"
         disabled={busy || !code.trim() || !airline.trim() || !home}

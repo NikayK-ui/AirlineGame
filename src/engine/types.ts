@@ -276,6 +276,8 @@ export interface Settings {
   openSkies: boolean // EU single market, EU-US and other open skies agreements
   historicEvents: boolean // oil crises, 9/11, ash cloud, COVID, ...
   realAirlines?: boolean // computer airlines are real airlines (KLM, Lufthansa, ...) instead of made-up ones
+  /** Every player gets a computer airline on their own base (default on). Off: no computer airline is put on a player's base. */
+  baseRival?: boolean
 }
 
 export type TrafficRights = 'realistic' | 'loose' | 'off'

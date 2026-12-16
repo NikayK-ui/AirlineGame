@@ -3,7 +3,7 @@ import { refFare, startCash, yearOf } from './economy'
 import { ACTIONS } from './actions'
 import { GameError, closeRoute, hireAgent, newGame, sellPlane, simulateDay, worldDay } from './sim'
 import { stepFuelMarket } from './fuel'
-import { stepAI } from './ai'
+import { addBaseRival, stepAI } from './ai'
 import { realNameClash } from './realAirlines'
 import { CLASSES, type AIAirline, type AIRoute, type GameState, type NewsItem, type Settings, type SharedWorks } from './types'
 
@@ -71,6 +71,12 @@ export function joinWorld(w: World, uid: string, user: string, airlineName: stri
   state.cash = startCash(state.foundedYear, state.settings.difficulty, homeIata)
   for (const b of state.bases) b.openedDay = w.host.day
   state.news = []
+  // Every player gets a computer rival on their base, unless the world has that switched off. One already there stays.
+  if (w.host.settings.baseRival !== false) {
+    let seed = (w.host.seed ^ (w.host.day * 2654435761) ^ homeIata.charCodeAt(0) * 7919) >>> 0
+    const rnd = () => ((seed = (seed * 1664525 + 1013904223) >>> 0) / 2 ** 32)
+    addBaseRival(w.host, homeIata, rnd)
+  }
   const slot: PlayerSlot = { uid, user, state, lastSeen: now, joined: now }
   w.players[uid] = slot
   return slot

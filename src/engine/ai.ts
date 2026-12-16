@@ -268,7 +268,52 @@ export function createAI(s: GameState, rnd: Rnd) {
   finishAI(s, rnd, homeCountry)
 }
 
+/** Which computer airlines have their hub at an airport. */
+export function aiAtBase(s: GameState, iata: string): AIAirline[] {
+  return s.ai.filter((a) => a.hub === iata && !a.human)
+}
+
+/** Puts a computer airline on a player's base if there is none yet: a real one from that airport or country when
+ *  the world uses real airlines, otherwise a made-up one. Returns it, or null if one was already there. */
+export function addBaseRival(s: GameState, iata: string, rnd: Rnd, withRoutes = true): AIAirline | null {
+  if (aiAtBase(s, iata).length) return null
+  const a = airport(iata)
+  let tier: AITier = a.size === 'L' ? 'mid' : 'small'
+  let ai: AIAirline
+  if (s.settings.realAirlines) {
+    const year = Math.floor(yearFrac(s))
+    const free = realFree(s, year)
+    const real = free.find((r) => r.hub === iata) ?? free.find((r) => airport(r.hub).country === a.country && r.tier !== 'major') ?? free.find((r) => airport(r.hub).country === a.country)
+    if (real && real.hub === iata) tier = year - real.from < 8 ? (real.tier === 'major' ? 'mid' : 'small') : real.tier
+    ai = newAirline(s, rnd, iata, tier, !!real?.lowCost, real)
+  } else {
+    ai = newAirline(s, rnd, iata, tier, rnd() < 0.4)
+  }
+  if (withRoutes) {
+    const def = TIERS[ai.tier]
+    const n = def.routes[0] + Math.round(rnd() * (def.routes[1] - def.routes[0]))
+    for (let k = 0; k < n; k++) addRoute(s, ai, rnd)
+    for (const r of ai.routes) r.since = -1
+  }
+  return ai
+}
+
+/** The world founder's base: a rival there (setting on), or none there (setting off: move them to another airport). */
+function placeOwnBase(s: GameState, rnd: Rnd, homeCountry: string) {
+  const own = s.settings.homeIata
+  if (s.settings.baseRival === false) {
+    for (const ai of aiAtBase(s, own)) {
+      const to = otherHomeAirport(s, rnd, homeCountry) ?? startupHub(s, rnd, 'small')
+      if (to) {
+        ai.hub = to
+        ai.country = airport(to).country
+      } else s.ai = s.ai.filter((x) => x !== ai)
+    }
+  } else addBaseRival(s, own, rnd, false)
+}
+
 function finishAI(s: GameState, rnd: Rnd, homeCountry: string) {
+  placeOwnBase(s, rnd, homeCountry)
   // Alliances, each led by one of the big airlines.
   const bigs = s.ai.filter((a) => a.tier === 'major' && a.country !== homeCountry).sort(() => rnd() - 0.5)
   s.alliances = ALLIANCES.map((a, i) => ({ ...a, leader: bigs[i]?.id ?? '' }))
