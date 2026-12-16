@@ -326,7 +326,25 @@ export interface Livery {
   accent: string // cheatline along the windows and the logo colour
   symbol: LogoSymbol
   logo?: string // uploaded picture as a small PNG data URL; replaces the symbol
+  belly?: string // lower fuselage colour (painted editor); default = body
+  engine?: string // engine colour; default grey
+  /** Painted design: stripes, shapes, text and logos, bottom first. Without it the plane gets the classic look
+   *  (a cheatline in the accent colour and the logo on the tail). */
+  layers?: LiveryLayer[]
+  brush?: string // free-hand paint on the fuselage, a PNG data URL stretched over the fuselage box
 }
+
+export type LiveryFont = 'sans' | 'serif' | 'script' | 'mono' | 'display'
+export type LiveryShape = 'rect' | 'circle' | 'triangle'
+export type LogoPlace = 'body' | 'tail' | 'engine'
+
+/** One element of a painted livery. Positions on the fuselage are shares of its length (x, from the nose) and height
+ *  (y, from the top), so one design fits every aircraft type. Sizes are in fuselage heights. */
+export type LiveryLayer =
+  | { kind: 'stripe'; on: boolean; color: string; y: number; th: number; curve: number; x0: number; x1: number }
+  | { kind: 'shape'; on: boolean; shape: LiveryShape; color: string; x: number; y: number; w: number; h: number; rot: number }
+  | { kind: 'text'; on: boolean; text: string; font: LiveryFont; color: string; x: number; y: number; size: number }
+  | { kind: 'logo'; on: boolean; place: LogoPlace; x: number; y: number; size: number; rot: number }
 
 export interface Agent {
   level: 1 | 2 | 3

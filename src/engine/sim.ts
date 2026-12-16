@@ -1,6 +1,7 @@
 import { milestonesDay } from './milestones'
 import { CLEAN_SCORE, cleaningDay, legroomScore, routeCleanLevel, spareSpace, starterCleaning } from './comfort'
 import { SHORT_CANCEL, crewCostFactor, crewShortage, staffDay, staffDelayFactor, strikeShare } from './staff'
+import { cleanLivery } from './livery'
 import { countByFamily, enterFamily, familyCrewDiscount, familyEntryFor, familyFixedPerDay, familyMaintDiscount, familyOfType } from './families'
 import { AIRCRAFT, AIRPORTS, aircraft, airport, availableNew } from './data'
 import {
@@ -687,14 +688,15 @@ export function setManualPrice(s: GameState, routeId: string, manual: boolean) {
   else delete r.manualPrice
 }
 
-const COLOR = /^#[0-9a-f]{6}$/i
-const SYMBOLS = ['initial', 'star', 'bird', 'wave', 'tulip', 'globe', 'swoosh', 'crown', 'none']
-export const LOGO_MAX_CHARS = 60_000
+export { LOGO_MAX_CHARS } from './livery'
 
 export function setLivery(s: GameState, l: Livery) {
-  if (!COLOR.test(l.body) || !COLOR.test(l.tail) || !COLOR.test(l.accent) || !SYMBOLS.includes(l.symbol)) throw new GameError('err.livery')
-  if (l.logo !== undefined && (!/^data:image\/png;base64,[A-Za-z0-9+/=]+$/.test(l.logo) || l.logo.length > LOGO_MAX_CHARS)) throw new GameError('err.logo')
-  const next = { body: l.body, tail: l.tail, accent: l.accent, symbol: l.symbol as Livery['symbol'], ...(l.logo ? { logo: l.logo } : {}) }
+  let next: Livery
+  try {
+    next = cleanLivery(l)
+  } catch (e) {
+    throw new GameError(String((e as Error).message) === 'logo' ? 'err.logo' : 'err.livery')
+  }
   if (JSON.stringify(next) === JSON.stringify(s.livery ?? null)) return
   const cost = liveryCost(s)
   assertCanSpend(s, cost)

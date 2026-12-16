@@ -298,6 +298,23 @@ code.invite { font-size: 1.15em; letter-spacing: 2px; font-weight: 700; user-sel
 .logo-picks { display: flex; flex-wrap: wrap; gap: 6px; margin: 8px 0 4px; }
 .logo-pick { padding: 3px; border-radius: 50%; border: 2px solid transparent; background: none; line-height: 0; width: 40px; height: 40px; display: inline-flex; align-items: center; justify-content: center; }
 .logo-pick.on { border-color: var(--accent); }
+.liv-editor { display: flex; flex-direction: column; gap: 6px; }
+.liv-templates, .liv-previews { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+.liv-tpl, .liv-prev { display: flex; flex-direction: column; align-items: center; gap: 2px; padding: 4px 6px; border: 2px solid var(--line, #dee2e6); border-radius: 8px; background: var(--soft); line-height: 1.1; }
+.liv-prev.on { border-color: var(--accent); }
+.liv-tools { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+.liv-tools button.on { background: var(--accent); color: #fff; }
+.liv-canvas svg.art { max-width: 100%; height: auto; }
+.liv-slider { display: inline-flex; align-items: center; gap: 6px; font-size: 0.85em; }
+.liv-slider input { width: 110px; }
+.liv-layers { border-top: 1px solid var(--line, #dee2e6); padding-top: 6px; }
+.liv-layers .row { gap: 6px; }
+.liv-layer-list { list-style: none; padding: 0; margin: 6px 0; max-height: 220px; overflow: auto; }
+.liv-layer-list li { display: flex; align-items: center; gap: 6px; padding: 3px 6px; border-radius: 6px; cursor: pointer; }
+.liv-layer-list li.on { background: var(--soft); outline: 2px solid var(--accent); }
+.liv-layer-name { flex: 1; }
+.liv-swatch { width: 14px; height: 14px; border-radius: 3px; border: 1px solid #0003; }
+.liv-props { display: flex; flex-wrap: wrap; gap: 8px 14px; align-items: center; padding: 6px; background: var(--soft); border-radius: 8px; }
 .livery-upload { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 6px 0 10px; padding: 10px; border: 1px dashed var(--line); border-radius: 8px; }
 .livery-upload p { flex-basis: 100%; margin: 0; }
 .livery-effects { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin: 6px 0 8px; }

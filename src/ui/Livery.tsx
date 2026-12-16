@@ -1,11 +1,12 @@
 import { useMemo, useRef, useState } from 'react'
 import { useRunningGame } from '../game'
 import { setLivery } from '../engine/actions'
-import { aircraft, AIRCRAFT } from '../engine/data'
+import { aircraft } from '../engine/data'
 import { LOGO_MAX_CHARS } from '../engine/sim'
 import { LIVERY_NEW_DAYS, LIVERY_NEW_EFFECT, LIVERY_TRUST_EFFECT, LIVERY_TRUST_YEARS, liveryChangeBoosts, liveryCost, liveryNewFactor, liveryTrust } from '../engine/marketing'
 import type { Livery, LogoSymbol } from '../engine/types'
 import { AircraftArt } from './AircraftArt'
+import { LiveryEditor, painted, previewTypes } from './LiveryEditor'
 
 export const DEFAULT_LIVERY: Livery = { body: '#ffffff', tail: '#d6336c', accent: '#d6336c', symbol: 'initial' }
 
@@ -133,17 +134,12 @@ const SYMBOLS: LogoSymbol[] = ['initial', 'star', 'bird', 'wave', 'tulip', 'glob
 /** The livery editor: colours, a logo symbol or your own picture, with a preview on one of your aircraft. */
 export function LiveryCard() {
   const { s, t, act, showToast, money } = useRunningGame()
-  const [draft, setDraft] = useState<Livery>(() => liveryOf(s.livery))
+  const saved = useMemo(() => painted(liveryOf(s.livery)), [s.livery])
+  const [draft, setDraft] = useState<Livery>(saved)
   const file = useRef<HTMLInputElement>(null)
   const name = s.settings.airlineName
-  // Preview on the type you fly most, or a common narrow-body.
-  const type = useMemo(() => {
-    const count = new Map<string, number>()
-    for (const p of s.planes) count.set(p.typeId, (count.get(p.typeId) ?? 0) + 1)
-    const top = [...count].sort((a, b) => b[1] - a[1])[0]
-    return top ? aircraft(top[0]) : (AIRCRAFT.find((x) => x.name.includes('737-800')) ?? AIRCRAFT[0])
-  }, [s.planes])
-  const changed = JSON.stringify(draft) !== JSON.stringify(liveryOf(s.livery))
+  const types = useMemo(() => previewTypes(s.planes), [s.planes])
+  const changed = JSON.stringify(draft) !== JSON.stringify(saved)
   const set = (p: Partial<Livery>) => setDraft((d) => ({ ...d, ...p }))
   return (
     <div className="card livery">
@@ -152,17 +148,7 @@ export function LiveryCard() {
         <LogoBadge livery={draft} name={name} size={30} />
       </div>
       <p className="muted small">{t('liv.help')}</p>
-      <div className="livery-preview">
-        <AircraftArt type={type} livery={draft} airline={name} width={320} />
-      </div>
-      <div className="row wrap livery-colors">
-        {(['body', 'tail', 'accent'] as const).map((k) => (
-          <label key={k} className="inline">
-            <input type="color" value={draft[k]} onChange={(e) => set({ [k]: e.target.value })} />
-            {t('liv.' + k)}
-          </label>
-        ))}
-      </div>
+      <LiveryEditor draft={draft} setDraft={setDraft} airline={name} types={types} t={t} showToast={showToast} />
       <div className="logo-picks">
         {SYMBOLS.map((sym) => (
           <button key={sym} className={'logo-pick' + (!draft.logo && draft.symbol === sym ? ' on' : '')} title={t('liv.sym.' + sym)} onClick={() => set({ symbol: sym, logo: undefined })}>
@@ -218,7 +204,7 @@ export function LiveryCard() {
       {changed && <p className="small livery-warn">{t('liv.costNote', { p: money(liveryCost(s)), n: s.planes.length })}</p>}
       <div className="buttons">
         <button className="primary" disabled={!changed} onClick={() => act((g) => setLivery(g, draft))}>{changed ? t('liv.saveCost', { p: money(liveryCost(s)) }) : t('liv.save')}</button>
-        <button disabled={!changed} onClick={() => setDraft(liveryOf(s.livery))}>{t('liv.undo')}</button>
+        <button disabled={!changed} onClick={() => setDraft(saved)}>{t('liv.undo')}</button>
       </div>
     </div>
   )
