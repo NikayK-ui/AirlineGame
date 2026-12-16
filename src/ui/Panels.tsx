@@ -282,7 +282,7 @@ function PlaneCard({ p, open, onToggle }: { p: Plane; open: boolean; onToggle: (
     <div className={'card plane ' + p.status}>
       <button className="card-head" onClick={onToggle}>
         <span>
-          <PlaneThumb typeId={p.typeId} sub={p.sub} width={56} /> <b>{p.reg}</b> {type.name} <SubBadge show={!!p.sub} />
+          <PlaneThumb typeId={p.typeId} sub={p.sub} special={p.special} width={56} /> <b>{p.reg}</b> {type.name} <SubBadge show={!!p.sub} />
         </span>
         <span className="muted small">
           {t('fleet.status.' + p.status, { date: date(p.statusUntil) })} · {pct(hours / 168)} · {Math.round(p.condition)}%
@@ -737,7 +737,7 @@ function RouteCard({ r, open, onToggle }: { r: Route; open: boolean; onToggle: (
               const max = maxExtraWeekly(s, p, r) + a.weekly
               return (
                 <div key={p.id} className="row">
-                  <span className="grow"><b>{p.reg}</b> {aircraft(p.typeId).name}{p.status === 'delivery' ? ' ⏳' : ''} <PlaneThumb typeId={p.typeId} sub={p.sub} /></span>
+                  <span className="grow"><b>{p.reg}</b> {aircraft(p.typeId).name}{p.status === 'delivery' ? ' ⏳' : ''} <PlaneThumb typeId={p.typeId} sub={p.sub} special={p.special} /></span>
                   <input type="number" className="num" min={0} max={max} value={a.weekly} onChange={(e) => act((g) => assign(g, p.id, r.id, Number(e.target.value)))} />
                   <span className="muted small">/{t('fleet.wk')} · {t('fleet.max', { n: max })}</span>
                 </div>

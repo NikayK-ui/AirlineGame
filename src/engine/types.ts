@@ -108,6 +108,8 @@ export interface Plane {
   leaseEnd?: number
   /** Leased planes: the first months were paid up front; no lease bill before this game day. */
   leasePaidUntil?: number
+  /** Special livery from the library (id of a LiveryDesign), instead of the airline's own. */
+  special?: string
   /** Fleet renewal: the old plane this new one will replace on delivery, and the other way round. */
   replaces?: string
   replacedBy?: string
@@ -338,6 +340,13 @@ export type LiveryFont = 'sans' | 'serif' | 'script' | 'mono' | 'display'
 export type LiveryShape = 'rect' | 'circle' | 'triangle'
 export type LogoPlace = 'body' | 'tail' | 'engine'
 
+/** A saved livery in the library. */
+export interface LiveryDesign {
+  id: string
+  name: string
+  livery: Livery
+}
+
 /** One element of a painted livery. Positions on the fuselage are shares of its length (x, from the nose) and height
  *  (y, from the top), so one design fits every aircraft type. Sizes are in fuselage heights. */
 export type LiveryLayer =
@@ -363,6 +372,8 @@ export interface Subsidiary {
   readyDay: number
   reputation: number
   stars?: number
+  /** Own painted livery; without it the subsidiary flies white with its colour on the tail. */
+  livery?: Livery
 }
 
 /** Staff: salary level, reserve crew and satisfaction (0..100). */
@@ -423,6 +434,8 @@ export interface GameState {
   fuelContracts: FuelContract[]
   agents: Partial<Record<AgentKind, Agent>>
   livery?: Livery
+  /** Saved livery designs (free to keep, cost money only when painted on planes). */
+  liveryLibrary?: LiveryDesign[]
   /** Day the current livery was introduced (none = since the start). */
   liveryFrom?: number
   /** A new livery that people still find exciting: extra demand that fades out. */

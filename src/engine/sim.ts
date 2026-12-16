@@ -22,7 +22,7 @@ import { runPriceAgent } from './pricing'
 import { rivalSeats, rivalWeight, splitMarket, type Offer } from './market'
 import { backfillHistory, recordDay } from './history'
 import { CONNECT_DEMAND, CONNECT_FARE, CONNECT_MISS, addMissed, connectTimeOf, emptyMissed, missedConnections, missedCost, type MissedResult } from './connections'
-import { MEGA_PER_YEAR, eventFor, LIVERY_NEW_EFFECT, liveryCost, liveryChangeBoosts, liveryNewFactor, runMarketingAgent, campaignBoost, campaignProblem, loungeBuildCost, loungeDailyCost, loungeLevel, loyaltyDay, loyaltyLaunchCost, loyaltyShareFactor, loyaltyStrength, newCampaign, reputationBoost } from './marketing'
+import { MEGA_PER_YEAR, eventFor, LIVERY_NEW_EFFECT, liveryCost, repaintCost, liveryChangeBoosts, liveryNewFactor, runMarketingAgent, campaignBoost, campaignProblem, loungeBuildCost, loungeDailyCost, loungeLevel, loyaltyDay, loyaltyLaunchCost, loyaltyShareFactor, loyaltyStrength, newCampaign, reputationBoost } from './marketing'
 import { weeklyStars } from './stars'
 import { WEATHER_IMPACT, monthOf, moveStorms, rollWeather, weatherOf } from './weather'
 import { rainAtAirport, routeBlockHours, showersOnRoute } from './winds'
@@ -691,12 +691,7 @@ export function setManualPrice(s: GameState, routeId: string, manual: boolean) {
 export { LOGO_MAX_CHARS } from './livery'
 
 export function setLivery(s: GameState, l: Livery) {
-  let next: Livery
-  try {
-    next = cleanLivery(l)
-  } catch (e) {
-    throw new GameError(String((e as Error).message) === 'logo' ? 'err.logo' : 'err.livery')
-  }
+  const next = cleanOrThrow(l)
   if (JSON.stringify(next) === JSON.stringify(s.livery ?? null)) return
   const cost = liveryCost(s)
   assertCanSpend(s, cost)
@@ -706,6 +701,82 @@ export function setLivery(s: GameState, l: Livery) {
   if (liveryChangeBoosts(s)) s.liveryNew = { start: s.day, effect: LIVERY_NEW_EFFECT }
   s.liveryFrom = s.day
   s.livery = next
+}
+
+/** Library: at most this many saved designs, together at most this big (they travel with the save). */
+export const LIBRARY_MAX = 10
+export const LIBRARY_MAX_CHARS = 300_000
+/** Special liveries on single planes: one more at each of these fleet sizes. */
+export const SPECIAL_AT = [25, 75, 150]
+
+function cleanOrThrow(l: Livery): Livery {
+  try {
+    return cleanLivery(l)
+  } catch (e) {
+    throw new GameError(String((e as Error).message) === 'logo' ? 'err.logo' : 'err.livery')
+  }
+}
+
+/** Saves a design in the library (free). With an id, the design is replaced. Returns its id. */
+export function saveDesign(s: GameState, name: string, l: Livery, id?: string): string {
+  const livery = cleanOrThrow(l)
+  const lib = (s.liveryLibrary ??= [])
+  const title = String(name ?? '').replace(/[\u0000-\u001f<>]/g, '').trim().slice(0, 30) || 'Livery'
+  const old = id ? lib.find((d) => d.id === id) : undefined
+  if (!old && lib.length >= LIBRARY_MAX) throw new GameError('err.libraryFull', { n: LIBRARY_MAX })
+  const others = lib.filter((d) => d !== old)
+  if (JSON.stringify(others).length + JSON.stringify(livery).length > LIBRARY_MAX_CHARS) throw new GameError('err.librarySize')
+  if (old) {
+    old.name = title
+    old.livery = livery
+    return old.id
+  }
+  let n = lib.length + 1
+  while (lib.some((d) => d.id === 'd' + n)) n++
+  lib.push({ id: 'd' + n, name: title, livery })
+  return 'd' + n
+}
+
+export function deleteDesign(s: GameState, id: string) {
+  if (s.planes.some((p) => p.special === id)) throw new GameError('err.designInUse')
+  s.liveryLibrary = (s.liveryLibrary ?? []).filter((d) => d.id !== id)
+}
+
+export function specialSlots(s: GameState): number {
+  const n = s.planes.filter((p) => p.status !== 'delivery').length
+  return SPECIAL_AT.filter((x) => n >= x).length
+}
+
+/** Paints one plane in a special livery from the library (null: back to the normal livery). Costs one repaint. */
+export function paintSpecial(s: GameState, planeId: string, designId: string | null) {
+  const p = s.planes.find((x) => x.id === planeId)
+  if (!p) throw new GameError('err.gone')
+  if ((p.special ?? null) === designId) return
+  if (designId) {
+    if (!(s.liveryLibrary ?? []).some((d) => d.id === designId)) throw new GameError('err.gone')
+    const used = s.planes.filter((x) => x.special && x.id !== p.id).length
+    if (used >= specialSlots(s)) throw new GameError('err.noSpecialSlot')
+  }
+  const cost = repaintCost(s, p.typeId)
+  assertCanSpend(s, cost)
+  s.cash -= cost
+  if (designId) p.special = designId
+  else delete p.special
+}
+
+/** The subsidiary's own livery: design plus repainting its planes. */
+export function setSubLivery(s: GameState, l: Livery | null) {
+  const sub = s.subsidiary
+  if (!sub) throw new GameError('err.gone')
+  const next = l ? cleanOrThrow(l) : undefined
+  if (JSON.stringify(next ?? null) === JSON.stringify(sub.livery ?? null)) return
+  const cost = liveryCost(s, true)
+  assertCanSpend(s, cost)
+  s.cash -= cost
+  if (next) {
+    sub.livery = next
+    sub.color = next.tail
+  } else delete sub.livery
 }
 
 export function setMarketingBudget(s: GameState, share: number) {

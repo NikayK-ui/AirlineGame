@@ -1,10 +1,10 @@
 import { useMemo, useRef, useState } from 'react'
 import { useRunningGame } from '../game'
-import { setLivery } from '../engine/actions'
+import { LIBRARY_MAX, SPECIAL_AT, deleteDesign, paintSpecial, saveDesign, setLivery, setSubLivery, specialSlots } from '../engine/actions'
 import { aircraft } from '../engine/data'
 import { LOGO_MAX_CHARS } from '../engine/sim'
-import { LIVERY_NEW_DAYS, LIVERY_NEW_EFFECT, LIVERY_TRUST_EFFECT, LIVERY_TRUST_YEARS, liveryChangeBoosts, liveryCost, liveryNewFactor, liveryTrust } from '../engine/marketing'
-import type { Livery, LogoSymbol } from '../engine/types'
+import { LIVERY_NEW_DAYS, LIVERY_NEW_EFFECT, LIVERY_TRUST_EFFECT, LIVERY_TRUST_YEARS, liveryChangeBoosts, liveryCost, liveryNewFactor, liveryTrust, repaintCost } from '../engine/marketing'
+import type { Livery, LiveryDesign, LogoSymbol } from '../engine/types'
 import { AircraftArt } from './AircraftArt'
 import { LiveryEditor, painted, previewTypes } from './LiveryEditor'
 
@@ -133,18 +133,42 @@ const SYMBOLS: LogoSymbol[] = ['initial', 'star', 'bird', 'wave', 'tulip', 'glob
 
 /** The livery editor: colours, a logo symbol or your own picture, with a preview on one of your aircraft. */
 export function LiveryCard() {
+  const { s, t } = useRunningGame()
+  const [target, setTarget] = useState<'main' | 'sub'>('main')
+  const sub = s.subsidiary && s.day >= s.subsidiary.readyDay ? s.subsidiary : null
+  return (
+    <>
+      {sub && (
+        <div className="seg liv-target">
+          <span className="muted small">{t('liv.designFor')}</span>
+          <button className={target === 'main' ? 'on' : ''} onClick={() => setTarget('main')}>{s.settings.airlineName}</button>
+          <button className={target === 'sub' ? 'on' : ''} onClick={() => setTarget('sub')}>{sub.name}</button>
+        </div>
+      )}
+      <LiveryDesigner key={target} target={sub ? target : 'main'} />
+      <SpecialLiveries />
+    </>
+  )
+}
+
+function LiveryDesigner({ target }: { target: 'main' | 'sub' }) {
   const { s, t, act, showToast, money } = useRunningGame()
-  const saved = useMemo(() => painted(liveryOf(s.livery)), [s.livery])
+  const isSub = target === 'sub' && !!s.subsidiary
+  const saved = useMemo(() => painted(isSub ? subLivery(s.subsidiary!) : liveryOf(s.livery)), [s.livery, s.subsidiary, isSub])
   const [draft, setDraft] = useState<Livery>(saved)
+  const [designId, setDesignId] = useState<string | null>(null)
+  const [designName, setDesignName] = useState('')
   const file = useRef<HTMLInputElement>(null)
-  const name = s.settings.airlineName
-  const types = useMemo(() => previewTypes(s.planes), [s.planes])
+  const name = isSub ? s.subsidiary!.name : s.settings.airlineName
+  const types = useMemo(() => previewTypes(s.planes.filter((p) => !!p.sub === isSub)), [s.planes, isSub])
   const changed = JSON.stringify(draft) !== JSON.stringify(saved)
+  const cost = liveryCost(s, isSub)
   const set = (p: Partial<Livery>) => setDraft((d) => ({ ...d, ...p }))
+  const lib = s.liveryLibrary ?? []
   return (
     <div className="card livery">
       <div className="row spread">
-        <h4>{t('liv.title')}</h4>
+        <h4>{isSub ? t('liv.titleSub', { name }) : t('liv.title')}</h4>
         <LogoBadge livery={draft} name={name} size={30} />
       </div>
       <p className="muted small">{t('liv.help')}</p>
@@ -182,7 +206,7 @@ export function LiveryCard() {
         {draft.logo && <button onClick={() => set({ logo: undefined })}>{t('liv.removeLogo')}</button>}
         <p className="muted small">{t('liv.uploadHelp')}</p>
       </div>
-      <div className="livery-effects">
+      {!isSub && <div className="livery-effects">
         <div>
           <b>{t('liv.trustTitle')}</b>
           <span className="muted small">
@@ -200,29 +224,111 @@ export function LiveryCard() {
                 : t('liv.newTooSoon')}
           </span>
         </div>
-      </div>
-      {changed && <p className="small livery-warn">{t('liv.costNote', { p: money(liveryCost(s)), n: s.planes.length })}</p>}
+      </div>}
+      {changed && <p className="small livery-warn">{t('liv.costNote', { p: money(cost), n: s.planes.filter((p) => !p.special && !!p.sub === isSub).length })}</p>}
       <div className="buttons">
-        <button className="primary" disabled={!changed} onClick={() => act((g) => setLivery(g, draft))}>{changed ? t('liv.saveCost', { p: money(liveryCost(s)) }) : t('liv.save')}</button>
+        <button className="primary" disabled={!changed} onClick={() => act((g) => (isSub ? setSubLivery(g, draft) : setLivery(g, draft)))}>{changed ? t('liv.saveCost', { p: money(cost) }) : t('liv.save')}</button>
         <button disabled={!changed} onClick={() => setDraft(saved)}>{t('liv.undo')}</button>
+      </div>
+
+      <div className="liv-library">
+        <h4>{t('liv.library', { n: lib.length, max: LIBRARY_MAX })}</h4>
+        <p className="muted small">{t('liv.libraryHelp')}</p>
+        <div className="row wrap">
+          <input type="text" maxLength={30} placeholder={t('liv.designName')} value={designName} onChange={(e) => setDesignName(e.target.value)} />
+          <button disabled={!designId && lib.length >= LIBRARY_MAX} onClick={() => act((g) => { const id = saveDesign(g, designName || name, draft, designId ?? undefined); setDesignId(id) })}>
+            💾 {designId ? t('liv.updateDesign') : t('liv.saveDesign')}
+          </button>
+          {designId && <button className="link" onClick={() => { setDesignId(null); setDesignName('') }}>{t('liv.asNew')}</button>}
+        </div>
+        <div className="liv-lib-list">
+          {lib.map((d) => (
+            <div key={d.id} className={'liv-lib-item' + (d.id === designId ? ' on' : '')}>
+              <AircraftArt type={types[0]} livery={d.livery} airline={name} width={130} />
+              <b className="small">{d.name}</b>
+              <div className="row">
+                <button className="small" onClick={() => { setDraft(painted(d.livery)); setDesignId(d.id); setDesignName(d.name) }}>{t('liv.open')}</button>
+                <button className="small link" onClick={() => act((g) => deleteDesign(g, d.id))}>{t('liv.delete')}</button>
+              </div>
+            </div>
+          ))}
+        </div>
       </div>
     </div>
   )
 }
 
-/** The livery a plane flies in: the subsidiary's colours for its planes, otherwise the airline's livery. */
-export function planeLivery(s: { livery?: Livery; subsidiary?: { color: string } | null }, p: { sub?: boolean }): Livery {
-  if (p.sub && s.subsidiary) return { body: '#ffffff', tail: s.subsidiary.color, accent: s.subsidiary.color, symbol: 'initial' }
+/** Special liveries: a design from the library on one plane (a few, unlocked by fleet size). */
+function SpecialLiveries() {
+  const { s, t, act, money } = useRunningGame()
+  const lib = s.liveryLibrary ?? []
+  const slots = specialSlots(s)
+  const used = s.planes.filter((p) => p.special)
+  const free = s.planes.filter((p) => !p.special && p.status !== 'delivery')
+  const [plane, setPlane] = useState('')
+  const [design, setDesign] = useState('')
+  const pl = s.planes.find((p) => p.id === plane)
+  const next = SPECIAL_AT.find((x) => x > s.planes.length)
+  return (
+    <div className="card livery">
+      <h4>{t('liv.special', { n: used.length, max: slots })}</h4>
+      <p className="muted small">{t('liv.specialHelp', { a: SPECIAL_AT[0], b: SPECIAL_AT[1], c: SPECIAL_AT[2] })}</p>
+      {used.map((p) => (
+        <div key={p.id} className="row liv-special-row">
+          <PlaneThumb typeId={p.typeId} sub={p.sub} special={p.special} width={90} />
+          <span className="grow"><b>{p.reg}</b> {aircraft(p.typeId).name} · {lib.find((d) => d.id === p.special)?.name}</span>
+          <button className="small" onClick={() => act((g) => paintSpecial(g, p.id, null))}>{t('liv.specialBack', { p: money(repaintCost(s, p.typeId)) })}</button>
+        </div>
+      ))}
+      {slots === 0 && <p className="small">{t('liv.specialLocked', { n: SPECIAL_AT[0] })}</p>}
+      {slots > 0 && used.length < slots && (
+        lib.length === 0 ? <p className="small">{t('liv.specialNoDesign')}</p> : (
+          <div className="row wrap">
+            <select value={plane} onChange={(e) => setPlane(e.target.value)}>
+              <option value="">{t('liv.pickPlane')}</option>
+              {free.map((p) => <option key={p.id} value={p.id}>{p.reg} · {aircraft(p.typeId).name}</option>)}
+            </select>
+            <select value={design} onChange={(e) => setDesign(e.target.value)}>
+              <option value="">{t('liv.pickDesign')}</option>
+              {lib.map((d) => <option key={d.id} value={d.id}>{d.name}</option>)}
+            </select>
+            {pl && design && <PlaneThumb typeId={pl.typeId} special={design} width={90} />}
+            <button className="primary" disabled={!pl || !design} onClick={() => act((g) => paintSpecial(g, plane, design))}>
+              {t('liv.specialPaint', { p: pl ? money(repaintCost(s, pl.typeId)) : '' })}
+            </button>
+          </div>
+        )
+      )}
+      {slots > 0 && used.length >= slots && next && <p className="muted small">{t('liv.specialNext', { n: next })}</p>}
+    </div>
+  )
+}
+
+/** The subsidiary's livery: its own painted one, or white with its colour on the tail. */
+export function subLivery(sub: { color: string; livery?: Livery }): Livery {
+  return sub.livery ?? { body: '#ffffff', tail: sub.color, accent: sub.color, symbol: 'initial' }
+}
+
+/** The livery a plane flies in: a special one from the library, the subsidiary's, or the airline's own. */
+export function planeLivery(
+  s: { livery?: Livery; subsidiary?: { color: string; livery?: Livery } | null; liveryLibrary?: LiveryDesign[] },
+  p: { sub?: boolean; special?: string },
+): Livery {
+  if (p.special) {
+    const d = s.liveryLibrary?.find((x) => x.id === p.special)
+    if (d) return d.livery
+  }
+  if (p.sub && s.subsidiary) return subLivery(s.subsidiary)
   return liveryOf(s.livery)
 }
 
 /** A small side view of a plane in its livery, for lists. */
-export function PlaneThumb({ typeId, sub, width = 72 }: { typeId: string; sub?: boolean; width?: number }) {
+export function PlaneThumb({ typeId, sub, special, width = 72 }: { typeId: string; sub?: boolean; special?: string; width?: number }) {
   const { s } = useRunningGame()
   const name = sub && s.subsidiary ? s.subsidiary.name : s.settings.airlineName
   return (
     <span className="plane-thumb" title={aircraft(typeId).name}>
-      <AircraftArt type={aircraft(typeId)} livery={planeLivery(s, { sub })} airline={name} width={width} />
+      <AircraftArt type={aircraft(typeId)} livery={planeLivery(s, { sub, special })} airline={name} width={width} />
     </span>
   )
 }

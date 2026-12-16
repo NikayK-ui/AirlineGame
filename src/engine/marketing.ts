@@ -136,9 +136,15 @@ export const LIVERY_MIN_AGE = DAYS_PER_YEAR
 export const LIVERY_TRUST_EFFECT = 0.03
 
 /** What a new livery costs: a design fee plus repainting every aircraft you have, bigger ones cost more. */
-export function liveryCost(s: GameState): number {
+/** Painting one plane (no design fee). */
+export function repaintCost(s: GameState, typeId: string): number {
+  return Math.round(money2020(s, 120_000 + 1_200 * sizeOf(aircraft(typeId))))
+}
+
+/** A new livery: the design, plus repainting every plane that wears it (subsidiary or special planes keep theirs). */
+export function liveryCost(s: GameState, sub = false): number {
   let v = 200_000
-  for (const p of s.planes) v += 120_000 + 1_200 * sizeOf(aircraft(p.typeId))
+  for (const p of s.planes) if (!p.special && !!p.sub === sub) v += 120_000 + 1_200 * sizeOf(aircraft(p.typeId))
   return Math.round(money2020(s, v))
 }
 
