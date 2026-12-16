@@ -440,3 +440,5 @@ body.help-mode [data-help="top.help"]::after { display: none; }
 .help-item p { margin: 2px 0 8px 18px; line-height: 1.45; }
 button.on { outline: 2px solid #1c7ed6; }
 table.class-table caption { text-align: left; padding: 2px 4px; }
+.plane-thumb { display: inline-block; vertical-align: middle; line-height: 0; margin: -6px 4px; }
+.plane-thumb svg.art { height: auto; }

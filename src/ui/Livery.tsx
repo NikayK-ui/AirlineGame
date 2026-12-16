@@ -223,3 +223,20 @@ export function LiveryCard() {
     </div>
   )
 }
+
+/** The livery a plane flies in: the subsidiary's colours for its planes, otherwise the airline's livery. */
+export function planeLivery(s: { livery?: Livery; subsidiary?: { color: string } | null }, p: { sub?: boolean }): Livery {
+  if (p.sub && s.subsidiary) return { body: '#ffffff', tail: s.subsidiary.color, accent: s.subsidiary.color, symbol: 'initial' }
+  return liveryOf(s.livery)
+}
+
+/** A small side view of a plane in its livery, for lists. */
+export function PlaneThumb({ typeId, sub, width = 72 }: { typeId: string; sub?: boolean; width?: number }) {
+  const { s } = useRunningGame()
+  const name = sub && s.subsidiary ? s.subsidiary.name : s.settings.airlineName
+  return (
+    <span className="plane-thumb" title={aircraft(typeId).name}>
+      <AircraftArt type={aircraft(typeId)} livery={planeLivery(s, { sub })} airline={name} width={width} />
+    </span>
+  )
+}
