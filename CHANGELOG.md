@@ -1,5 +1,23 @@
 # Airline Game: patchnotes
 
+## Versie 1.5.1 (2026-12-16)
+
+### Vraag en bezetting per klasse
+
+- Een route laat nu per klasse (Economy, Premium, Business, First) zien hoeveel stoelen je biedt, hoeveel passagiers je vervoert, de bezetting in % en de markt van vandaag. Zo zie je meteen of bijvoorbeeld Business halfleeg vliegt terwijl Economy vol zit.
+- In de routelijst staat achter de totale bezetting ook de bezetting per klasse.
+- De schatting van de vraag is nu altijd per klasse, ook zonder marktonderzoeker (±40%). Elke klasse heeft een eigen marge. Een marktonderzoeker maakt dit nauwkeuriger: niveau 1 ±20%, niveau 2 ±10%, niveau 3 ±3%.
+
+<details><summary>English</summary>
+
+### Demand and load per class
+
+- A route now shows per class (Economy, Premium, Business, First) how many seats you offer, how many passengers you carry, the load factor and today's market. You see right away if Business flies half empty while Economy is full.
+- The route list shows the load per class next to the total load.
+- The demand estimate is now always split per class, also without a market researcher (±40%). Each class has its own margin. A market researcher makes it more accurate: level 1 ±20%, level 2 ±10%, level 3 ±3%.
+
+</details>
+
 ## Versie 1.5 (2026-12-16)
 
 ### Profielen en meekijken

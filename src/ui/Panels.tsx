@@ -42,7 +42,7 @@ function hm(h: number): string {
   const m = Math.round(h * 60)
   return Math.floor(m / 60) + ':' + String(m % 60).padStart(2, '0')
 }
-import { demandEstimate, fillableWeekly, fuzzy, researchLevel } from '../engine/research'
+import { demandEstimate, fillableWeekly, fuzzy, rangeText, researchLevel } from '../engine/research'
 import { rivalName, rivalsOn } from '../engine/ai'
 
 const pct = (v: number) => Math.round(v * 100) + '%'
@@ -637,6 +637,9 @@ function RouteCard({ r, open, onToggle }: { r: Route; open: boolean; onToggle: (
   const load = r.stats.seats ? r.stats.pax / r.stats.seats : 0
   const profit = r.stats.revenue - r.stats.cost
   const planes = s.planes.filter((p) => p.schedule.some((a) => a.routeId === r.id))
+  const byClass = r.stats.classes ?? {}
+  const classLoads = CLASSES.flatMap((c) => { const x = byClass[c]; return x && x.seats > 0 ? [[c, x.pax / x.seats] as const] : [] })
+  const nf = (v: number) => v.toLocaleString(lang === 'nl' ? 'nl-NL' : 'en-GB')
   return (
     <div className="card" ref={ref}>
       <button className="card-head" onClick={onToggle}>
@@ -644,7 +647,7 @@ function RouteCard({ r, open, onToggle }: { r: Route; open: boolean; onToggle: (
           <b>{r.from} ⇄ {r.to}</b> <SubBadge show={!!r.sub} /> <span className="muted small">{r.distance} km</span>
         </span>
         <span className={'small ' + (profit < 0 ? 'bad' : 'good')}>
-          {t('route.load')} {pct(load)} · {money(profit)}
+          {t('route.load')} {pct(load)}{classLoads.length > 1 && <span className="muted"> ({classLoads.map(([c, v]) => `${t('cls.short.' + c)} ${pct(v)}`).join(' · ')})</span>} · {money(profit)}
         </span>
       </button>
       {open && (
@@ -682,6 +685,34 @@ function RouteCard({ r, open, onToggle }: { r: Route; open: boolean; onToggle: (
             )}
             {(r.stats.cargoCap ?? 0) > 0 && <span>{t('route.cargo')}: {tonnes(r.stats.cargo ?? 0)} / {tonnes(r.stats.cargoCap ?? 0)} · {money(r.stats.cargoRevenue ?? 0)}{(r.stats.cargoSpecial ?? 0) > 0 && <> · ⭐ {t('cargo.specialRoute', { kg: tonnes(r.stats.cargoSpecial ?? 0) })}</>}</span>}
           </div>
+          {CLASSES.some((c) => byClass[c]) && (
+            <table className="agenda small class-table">
+              <caption className="muted small">{t('route.clsCaption')}</caption>
+              <tbody>
+                <tr>
+                  <td />
+                  <td className="muted">{t('route.clsSeats')}</td>
+                  <td className="muted">{t('route.clsPax')}</td>
+                  <td className="muted">{t('route.load')}</td>
+                  <td className="muted">{t('route.clsMarket')}</td>
+                </tr>
+                {CLASSES.filter((c) => byClass[c]).map((c) => {
+                  const x = byClass[c]! // both directions; shown per direction like the demand box below
+                  const f = fuzzy(s, r.from, r.to, x.market / 2, c)
+                  const full = x.seats > 0 && x.pax / x.seats >= 0.98
+                  return (
+                    <tr key={c}>
+                      <td>{t('cls.' + c)}</td>
+                      <td>{x.seats > 0 ? Math.round(x.seats / 2) : '–'}</td>
+                      <td>{x.seats > 0 ? Math.round(x.pax / 2) : '–'}</td>
+                      <td className={full ? 'good' : ''}>{x.seats > 0 ? pct(x.pax / x.seats) : '–'}</td>
+                      <td>{rangeText(f, nf)}</td>
+                    </tr>
+                  )
+                })}
+              </tbody>
+            </table>
+          )}
           {r.stats.snow && (
             <p className="small snow-line">
               ❄ {t(r.stats.snow.cancelled >= 0.5 ? 'route.snowCancel' : 'route.snowDelay', { city: airport(r.stats.snow.at).city, pct: Math.round(r.stats.snow.level * 100), n: Math.round(r.stats.snow.cancelled) })}

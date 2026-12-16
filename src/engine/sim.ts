@@ -1212,6 +1212,7 @@ export function simulateDay(s: GameState, world = true) {
   const ticketRev = new Map<string, number>()
   const wanted = new Map<string, Partial<Cabin>>() // passengers who wanted a seat, per seat offered
   const marketInfo = new Map<string, NonNullable<RouteStats['market']>>()
+  const marketByClass = new Map<string, Cabin>() // per direction per day
   const onTime = new Map<string, number>()
   const cancelShare = new Map<string, number>()
   const quality = new Map<string, number>()
@@ -1232,12 +1233,14 @@ export function simulateDay(s: GameState, world = true) {
     const rest = zero()
     let rev = 0
     let marketTotal = 0
+    const marketC = zero()
     const rivalPax = rivals.map(() => 0)
     for (const c of CLASSES) {
       const perDir = agg.seats[c]
       // The route's travellers in this class, shared by every airline that flies it.
       const market = marketDemand(s, r.from, r.to, r.distance, c) * feed
       marketTotal += market
+      marketC[c] = market
       const rivalOffers: Offer[] = rivals.map((x) => ({
         w: rivalWeight(x.ai, x.weekly, x.fare, c) * (partners.has(x.ai.id) ? (noCompete ? 0.1 : 0.25) : 1),
         seats: rivalSeats(x.ai, x.weekly, c, x.seats),
@@ -1258,6 +1261,7 @@ export function simulateDay(s: GameState, world = true) {
       rest[c] = perDir - got[c]
       rev += got[c] * 2 * r.prices[c] * revMult
     }
+    marketByClass.set(r.id, marketC)
     marketInfo.set(r.id, { total: marketTotal * 2, you: CLASSES.reduce((v, c) => v + got[c], 0) * 2, rivals: rivals.map((x, i) => ({ id: x.ai.id, pax: rivalPax[i] * 2 })) })
     carried.set(r.id, got)
     left.set(r.id, rest)
@@ -1400,10 +1404,13 @@ export function simulateDay(s: GameState, world = true) {
     let seats = 0
     let svcCost = 0
     let svcRev = 0
+    const mkC = marketByClass.get(r.id)!
+    const classes: NonNullable<RouteStats['classes']> = {}
     for (const c of CLASSES) {
       seats += agg.seats[c] * 2
       const n = got[c] * 2
       pax += n
+      if (agg.seats[c] > 0 || mkC[c] > 0) classes[c] = { pax: n, seats: agg.seats[c] * 2, market: mkC[c] * 2 }
       if (agg.seats[c] > 0) {
         svcCost += n * (agg.svcCost[c] / agg.seats[c])
         svcRev += n * (agg.svcRev[c] / agg.seats[c])
@@ -1429,6 +1436,7 @@ export function simulateDay(s: GameState, world = true) {
       onTime: onTime.get(r.id)!, cancelled: agg.cancelled, service: seatsAll ? (agg.score.Y + agg.score.W + agg.score.J + agg.score.F) / seatsAll : 0,
       transfer: transfer.get(r.id) ?? 0, missed: miss, ratio: wanted.get(r.id), ...(how ? { missedHow: how } : {}),
       market: marketInfo.get(r.id),
+      classes,
       legroom: agg.spareN ? agg.spare / agg.spareN : undefined,
       clean: routeCleanLevel(s, r.from, r.to),
       ...(agg.snow > 0.02 ? { snow: { at: agg.snowAt, level: agg.snow, cancelled: agg.snowCancelled } } : {}),

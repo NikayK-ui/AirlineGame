@@ -439,3 +439,4 @@ body.help-mode [data-help="top.help"]::after { display: none; }
 .help-list input { width: 100%; margin: 8px 0; }
 .help-item p { margin: 2px 0 8px 18px; line-height: 1.45; }
 button.on { outline: 2px solid #1c7ed6; }
+table.class-table caption { text-align: left; padding: 2px 4px; }

@@ -1,11 +1,12 @@
 import { useState } from 'react'
 import { useRunningGame } from '../game'
 import { airport } from '../engine/data'
-import { demandEstimate, researchLevel } from '../engine/research'
+import { demandEstimate, rangeText, researchLevel } from '../engine/research'
 import { CLASSES, type Cabin } from '../engine/types'
 import { AirportSearch } from './AirportSearch'
 
 const sum = (c: Cabin) => CLASSES.reduce((v, k) => v + c[k], 0)
+
 
 /** What we know about the demand on a city pair: always an estimate, more accurate with a better market researcher. */
 export function DemandBox({ from, to }: { from: string; to: string }) {
@@ -21,18 +22,15 @@ export function DemandBox({ from, to }: { from: string; to: string }) {
         {t('res.marketRange', { lo: n(est.total.lo), hi: n(est.total.hi) })} · {t('res.expect', { n: n(sum(est.expect)) })}
         <span className="muted"> · {t(lvl ? 'res.accuracyNow' : 'res.accuracyRough', { pct: Math.round(est.error * 100) })}</span>
       </p>
-      {est.perClass ? (
-        <table className="agenda small">
-          <tbody>
-            <tr><td /><td className="muted">{t('res.marketCol')}</td><td className="muted">{t('res.expectCol')}</td></tr>
-            {CLASSES.map((c) => (
-              <tr key={c}><td>{t('cls.' + c)}</td><td>{n(est.market[c])}</td><td>{n(est.expect[c])}</td></tr>
-            ))}
-          </tbody>
-        </table>
-      ) : (
-        <p className="muted small">{t(lvl ? 'res.l1' : 'res.needAgent')}</p>
-      )}
+      <table className="agenda small">
+        <tbody>
+          <tr><td /><td className="muted">{t('res.marketCol')}</td><td className="muted">{t('res.expectCol')}</td></tr>
+          {CLASSES.map((c) => (
+            <tr key={c}><td>{t('cls.' + c)}</td><td>{rangeText(est.range[c], n)}</td><td>~{n(est.expect[c])}</td></tr>
+          ))}
+        </tbody>
+      </table>
+      {!lvl && <p className="muted small">{t('res.needAgent')}</p>}
     </div>
   )
 }
