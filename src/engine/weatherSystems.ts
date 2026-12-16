@@ -206,6 +206,27 @@ export const isLow = (p: PressureSystem): p is Low => p.kind === 'low' && 'depth
 
 type Add = (c: RainCell) => void
 
+const inBox = (lon: number, lat: number, b: number[]) => lon >= b[0] && lon <= b[1] && lat >= b[2] && lat <= b[3]
+/** Warm sea currents where winter fronts really do bring thunder: the Gulf Stream, the Kuroshio, the Agulhas and the
+ *  East Australian Current. Over the rest of the ocean a winter front is mostly heavy rain with only now and then a storm. */
+const WARM_SEA = [[-82, -55, 28, 42], [122, 160, 25, 40], [20, 40, -42, -30], [150, 160, -38, -25]]
+/** Land where fronts set off big thunderstorms in summer. */
+const SUMMER_LAND = [[-125, -65, 25, 55], [-10, 45, 36, 62], [45, 135, 25, 55], [-70, -45, -40, -20]]
+
+/** Chance that a shower on a front is a real thunderstorm (towering cumulonimbus with lightning), by place and month.
+ *  Lightning maps (satellite counts) show that over the open ocean fronts give little lightning, apart from the warm
+ *  currents in winter; over land the summer fronts are the stormy ones. */
+function frontStormChance(lon: number, lat: number, month: number): number {
+  const north = lat >= 0
+  const summer = north ? WINTER_N[(month + 6) % 12] : WINTER_N[month]
+  const winter = 1 - summer
+  if (WARM_SEA.some((b) => inBox(lon, lat, b))) return 0.5 + 0.25 * winter
+  if (SUMMER_LAND.some((b) => inBox(lon, lat, b))) return 0.15 + 0.65 * summer
+  // Open ocean. The trailing end of a front in the subtropics sits under the high and gives almost no storms.
+  if (Math.abs(lat) < 32) return 0.08
+  return 0.12 + 0.18 * winter
+}
+
 /** The rain of one low: warm front, cold front, occlusion and the showers behind the cold front, by stage. */
 export function lowCells(p: Low, t: number, doy: number, add: Add) {
   const { sgn, age, id } = p
@@ -246,13 +267,18 @@ export function lowCells(p: Low, t: number, doy: number, add: Add) {
       if (hash(id, 120 + i) < 0.6) put(x - 1, y + 3.2, 1.8 + 1.2 * hash(id, 140 + i), rain * 0.3, 160 + i, true)
     }
     // Cold front: narrow and fierce, trailing towards the equator and west, bowing east.
+    // Only some parts of it are thunderstorms (see frontStormChance); the trailing end towards the subtropics fades.
     const lc = L * (1 - 0.25 * occl)
     const nc = 5 + Math.round(lc / 2.5)
+    const month = monthOfDoy(doy)
     for (let i = 0; i < nc; i++) {
       const q = i / Math.max(1, nc - 1)
       const x = tx - q * lc * 0.55 + Math.sin(Math.PI * q) * p.bow
       const y = ty - q * lc
-      put(x, y, 0.8 + 0.7 * hash(id, 200 + i), rain * (0.55 + 0.45 * hash(id, 220 + i)) * (1 - 0.35 * q), 200 + i, false, true)
+      const lat = p.lat + sgn * y
+      const sub = Math.max(0, Math.min(1, (34 - Math.abs(lat)) / 10)) // 0 north of 34 degrees, 1 at 24 degrees
+      const cb = hash(id, 240 + i) < frontStormChance(wrap(p.lon + x * k), lat, month)
+      put(x, y, 0.8 + 0.7 * hash(id, 200 + i), rain * (0.55 + 0.45 * hash(id, 220 + i)) * (1 - 0.45 * q) * (1 - 0.55 * sub), 200 + i, false, cb)
     }
   }
   // Behind the cold front: loose showers in the cold air, more in the cold half of the year and over the sea.
@@ -267,7 +293,9 @@ export function lowCells(p: Low, t: number, doy: number, add: Add) {
       const cyc = ((a2 % 1) + 1) % 1
       const x = tx - 3 - L * 0.5 * hash(id, 340 + i) - 4 * hash(id, 360 + i)
       const y = ty - L * 0.7 * hash(id, 380 + i) + 2
-      put(x, y, 0.45 + 0.5 * hash(id, 400 + i), (0.35 + 0.55 * hash(id, 420 + i)) * Math.sin(Math.PI * cyc) * fade, 300 + i, false, hash(id, 440 + i) < 0.6)
+      // Showers in the cold air: some grow into small storms, most stay ordinary showers.
+      const storm = frontStormChance(wrap(p.lon + x * k), p.lat + sgn * y, monthOfDoy(doy))
+      put(x, y, 0.45 + 0.5 * hash(id, 400 + i), (0.35 + 0.55 * hash(id, 420 + i)) * Math.sin(Math.PI * cyc) * fade, 300 + i, false, hash(id, 440 + i) < Math.min(0.6, storm * 1.3))
     }
   }
 }
