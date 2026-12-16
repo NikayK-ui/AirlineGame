@@ -103,6 +103,7 @@ export interface Moving {
 }
 
 const EST_MOVE = 420 // seconds for a typical landing and taxi
+const MIN_GATE = 300 // real seconds a plane at least stands at the gate, so the gates are not empty
 const MAX_BUSY = 18
 const MAX_MINE = 10
 
@@ -118,7 +119,7 @@ export function movingAt(l: Layout, visits: Visit[], now: number, windFrom: numb
   // The game day is much shorter than a real one, so at real speed not every flight fits on the picture: keep the
   // busiest moments readable (your own planes first), at most MAX_BUSY planes on the move or parked at once.
   const span = (v: Visit) => {
-    const half = Math.max(30, ((v.turn / 1440) * secPerDay) / 2)
+    const half = Math.max(MIN_GATE / 2, ((v.turn / 1440) * secPerDay) / 2)
     return [v.at * secPerDay - half - EST_MOVE, v.at * secPerDay + half + EST_MOVE] as const
   }
   const kept: (readonly [number, number])[] = []
@@ -136,15 +137,18 @@ export function movingAt(l: Layout, visits: Visit[], now: number, windFrom: numb
     if (!chosen.has(v)) continue
     const g0 = l.gates[0]
     if (!g0) break
-    // Time at the gate follows the game clock (a turnaround of 45 game minutes), but at least a minute.
-    const half = Math.max(30, ((v.turn / 1440) * secPerDay) / 2)
+    // Time at the gate follows the game clock, but at least MIN_GATE real seconds.
+    const half = Math.max(MIN_GATE / 2, ((v.turn / 1440) * secPerDay) / 2)
     const atS = v.at * secPerDay
     const inAt = atS - half
     const outAt = atS + half
     // A free gate (big planes prefer big gates), held while the plane is parked and pushing back.
     let gi = -1
     for (let pass = 0; pass < 2 && gi < 0; pass++) {
-      for (let i = 0; i < l.gates.length; i++) {
+      // Start at a gate of its own (from its name), so the planes spread over the terminal.
+      const first = Math.floor(rng(v.key)() * l.gates.length)
+      for (let j = 0; j < l.gates.length; j++) {
+        const i = (first + j) % l.gates.length
         if (free[i] > inAt) continue
         if (pass === 0 && v.big && !l.gates[i].big) continue
         gi = i
@@ -152,7 +156,11 @@ export function movingAt(l: Layout, visits: Visit[], now: number, windFrom: numb
       }
     }
     if (gi < 0) continue // full: this one does not fit on the picture
-    const g: Gate = l.gates[gi]
+    // The stand is where the nose stops; the plane's middle is half its (drawn) length behind it.
+    const g0g = l.gates[gi]
+    const back = (v.length * SCALE) / 2 + 4
+    const hr = (g0g.nose * Math.PI) / 180
+    const g: Gate = { ...g0g, stand: [g0g.stand[0] - Math.sin(hr) * back, g0g.stand[1] - Math.cos(hr) * back] }
     const arr: Leg[] = arrival(l, g, use)
     const dep: Leg[] = departure(l, g, use)
     const ta = legsTime(arr)
