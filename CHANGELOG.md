@@ -2,14 +2,16 @@
 
 ## Versie 1.5.2 (2026-12-16)
 
-### Leasen: juist bedrag
+### Kopen en leasen: vlootfamilies
 
+- Online: in werelden die al bestonden voor versie 1.5 zag de server je huidige vlootfamilies als nieuw. Kopen of leasen van een type dat je al vloog werd daardoor geweigerd of kostte onterecht omscholing. Je families tellen nu gewoon als bekend.
 - Bij leasen van een type uit een nieuwe vlootfamilie telde de omscholing wel mee in de controle, maar stond die niet in het bedrag onder de knop. Nu zie je daar het totaal dat je contant nodig hebt: de eerste 6 maanden plus de omscholing.
 
 <details><summary>English</summary>
 
-### Leasing: correct amount
+### Buying and leasing: fleet families
 
+- Online: in worlds that existed before version 1.5 the server saw your current fleet families as new. Buying or leasing a type you already flew was refused or wrongly charged conversion. Your families now count as known.
 - When leasing a type from a new fleet family, the conversion cost was checked but not shown in the amount under the button. It now shows the total cash you need: the first 6 months plus the conversion.
 
 </details>

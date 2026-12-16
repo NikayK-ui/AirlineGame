@@ -7,6 +7,7 @@ import { addBaseRival, stepAI } from './ai'
 import { realNameClash } from './realAirlines'
 import { publicView, type PublicAirline } from './profile'
 import { lastMonthResult } from './history'
+import { familyOfType } from './families'
 import { CLASSES, type AIAirline, type AIRoute, type GameState, type NewsItem, type Settings, type SharedWorks } from './types'
 
 // ---------- multiplayer worlds ----------
@@ -183,6 +184,9 @@ function sharedWorksFor(w: World, uid: string): Record<string, SharedWorks> {
 /** Puts the shared world into a player's state. Pair every attach with a detach. */
 export function attach(w: World, uid: string): GameState {
   const g = w.players[uid].state
+  // Airlines from before 1.5 have no family list yet: the families already in the fleet count as trained (the page does
+  // the same in migrate(), the server never ran that on stored players).
+  if (!g.families) g.families = [...new Set(g.planes.map((p) => familyOfType(p.typeId)))]
   const host = w.host as unknown as Record<string, unknown>
   const gs = g as unknown as Record<string, unknown>
   for (const k of SHARED) gs[k] = host[k]
