@@ -5,6 +5,7 @@ import { DurableObject } from 'cloudflare:workers'
 import * as M from '../../src/engine/multi'
 import * as A from '../../src/engine/admin'
 import { GameError } from '../../src/engine/sim'
+import { realNameClash } from '../../src/engine/realAirlines'
 import type { Settings } from '../../src/engine/types'
 
 interface Env {
@@ -577,6 +578,7 @@ export default {
       }
       if (path === '/api/worlds' && req.method === 'POST') {
         const b = await body<{ name: string; settings: Settings; airlineName: string; homeIata: string; maxPlayers?: number }>(req)
+        if (realNameClash(b.airlineName ?? me.name, b.settings?.realAirlines)) throw new ApiError('mp.realName')
         const id = newWorldId()
         const max = Math.max(2, Math.min(20, Math.round(b.maxPlayers ?? 8)))
         const name = (b.name ?? '').trim().slice(0, 40) || 'Wereld'

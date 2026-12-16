@@ -176,3 +176,46 @@ export const SUCCESSOR: Record<string, string> = {
   CAAC: 'Air China',
   'British Midland': 'British Airways',
 }
+
+/** Other names players might type for the same real airlines (full names, old names, short forms). */
+const REAL_ALIASES = [
+  'KLM Royal Dutch Airlines', 'Koninklijke Luchtvaart Maatschappij', 'Pan American', 'Pan American World Airways', 'Trans World Airlines',
+  'British Overseas Airways Corporation', 'British European Airways', 'bmi', 'Deutsche Lufthansa', 'Swiss International Air Lines',
+  'Scandinavian Airlines', 'Scandinavian Airlines System', 'Norwegian Air Shuttle', 'TAP Portugal', 'TAP', 'Olympic Air', 'LOT', 'CSA',
+  'Malev Hungarian Airlines', 'Aeroflot Russian Airlines', 'Siberia Airlines', 'THY', 'Aeromexico', 'Aerolineas Argentinas', 'TAM', 'LATAM',
+  'LATAM Airlines', 'LATAM Brasil', 'LAN', 'LAN Chile', 'Emirates Airline', 'Saudi Arabian Airlines', 'Saudia Airlines', 'Egypt Air', 'Misrair',
+  'Pakistan International Airlines', 'ANA', 'JAL', 'Japan Air Lines', 'Korean Air Lines', 'Qantas Airways', 'Garuda', 'Air Asia', 'Thai',
+  'Cathay', 'Singapore Airlines', 'TWA', 'US Air', 'USAir', 'Northwest Orient', 'Ansett Australia', 'Virgin Blue', 'Wizzair', 'Vueling Airlines',
+  'Brussels Airlines', 'Sabena Belgian World Airlines', 'Alitalia Linee Aeree Italiane', 'ITA', 'Air India Express', 'Indigo Airlines',
+  'China Eastern Airlines', 'China Southern Airlines', 'Hainan', 'EVA Airways', 'Air Berlin', 'Transavia Airlines',
+]
+
+/** Words that do not make a name different: "Lufthansa Airlines" is still Lufthansa. */
+const FILLER = /\b(airlines?|airways|air ?lines|aviation|aerolineas|lineas aereas|company|corporation|corp|ltd|inc|nv|bv|sa|ag|plc|the)\b/g
+
+/** Compares names regardless of case, accents, spaces, punctuation and words like "Airlines". */
+export function nameKey(name: string): string {
+  const s = name.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().replace(/&/g, ' and ').replace(/[^a-z0-9]+/g, ' ')
+  const core = s.replace(FILLER, ' ').replace(/\s+/g, '')
+  return core || s.replace(/\s+/g, '')
+}
+
+let realKeys: Map<string, string> | null = null
+function realNameKeys(): Map<string, string> {
+  if (realKeys) return realKeys
+  realKeys = new Map()
+  const add = (n: string, real: string) => { const k = nameKey(n); if (k && !realKeys!.has(k)) realKeys!.set(k, real) }
+  for (const r of REAL_AIRLINES) {
+    add(r.name, r.name)
+    for (const part of r.name.split('/')) add(part, r.name)
+  }
+  for (const a of REAL_ALIASES) add(a, a)
+  return realKeys
+}
+
+/** In a world with real airlines, every real airline of every era is in the game at some point (Pan Am stops in 1991,
+ *  easyJet only starts in 1995), so players may never pick one of those names. Returns the real airline it matches. */
+export function realNameClash(name: string, realAirlines: boolean | undefined): string | null {
+  if (!realAirlines || !name.trim()) return null
+  return realNameKeys().get(nameKey(name)) ?? null
+}

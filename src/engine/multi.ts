@@ -4,6 +4,7 @@ import { ACTIONS } from './actions'
 import { GameError, closeRoute, hireAgent, newGame, sellPlane, simulateDay, worldDay } from './sim'
 import { stepFuelMarket } from './fuel'
 import { stepAI } from './ai'
+import { realNameClash } from './realAirlines'
 import { CLASSES, type AIAirline, type AIRoute, type GameState, type NewsItem, type Settings, type SharedWorks } from './types'
 
 // ---------- multiplayer worlds ----------
@@ -48,17 +49,19 @@ export function createWorld(id: string, name: string, settings: Settings, admin:
 }
 
 /** Returns an error key, or null when this user may start an airline in the world. */
-export function joinProblem(w: World, uid: string, homeIata: string): string | null {
+export function joinProblem(w: World, uid: string, homeIata: string, airlineName = ''): string | null {
   if (w.players[uid]) return 'mp.alreadyIn'
   if (Object.keys(w.players).length >= w.maxPlayers) return 'mp.full'
   if (!airport(homeIata)) return 'mp.badHome'
+  if (realNameClash(airlineName, w.host.settings.realAirlines)) return 'mp.realName'
   return null
 }
 
 export function joinWorld(w: World, uid: string, user: string, airlineName: string, homeIata: string, now = Date.now()): PlayerSlot {
-  const problem = joinProblem(w, uid, homeIata)
+  const name = airlineName.trim() || user
+  const problem = joinProblem(w, uid, homeIata, name)
   if (problem) throw new GameError(problem)
-  const state = newGame({ ...w.host.settings, airlineName: airlineName.trim() || user, homeIata })
+  const state = newGame({ ...w.host.settings, airlineName: name, homeIata })
   state.playerId = uid
   state.codeshares = []
   state.playerAlliance = null
