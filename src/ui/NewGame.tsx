@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { useGame } from '../game'
 import { airport } from '../engine/data'
 import { startCash } from '../engine/economy'
+import { realNameClash } from '../engine/realAirlines'
 import { AirportSearch } from './AirportSearch'
 import type { Settings, TrafficRights } from '../engine/types'
 
@@ -27,6 +28,7 @@ export function NewGame({ onBack, world }: Props) {
   const [historic, setHistoric] = useState(true)
   const [realAI, setRealAI] = useState(true)
   const ap = airport(home)
+  const realClash = realNameClash(name, realAI)
   const money = (v: number) => '€' + (v / 1e6).toFixed(1) + (lang === 'nl' ? ' mln' : 'M')
 
   return (
@@ -56,6 +58,7 @@ export function NewGame({ onBack, world }: Props) {
           {t('new.name')}
           <input value={name} maxLength={40} onChange={(e) => setName(e.target.value)} placeholder="Dutch Sky" />
         </label>
+        {realClash && <div className="alert bad small">{t('err.realName', { name: realClash })}</div>}
         <label>
           {t('new.home')}
           <AirportSearch placeholder={`${ap.iata} · ${ap.city}`} onPick={(a) => setHome(a.iata)} />
@@ -107,7 +110,7 @@ export function NewGame({ onBack, world }: Props) {
         </p>
         {(() => {
           const settings: Settings = { airlineName: name.trim(), homeIata: home, startYear, endYear, difficulty, minutesPerDay: minutes, trafficRights: rights, openSkies, historicEvents: historic, realAirlines: realAI }
-          const bad = !name.trim() || startYear < 1937 || startYear > 2025 || endYear <= startYear
+          const bad = !name.trim() || !!realClash || startYear < 1937 || startYear > 2025 || endYear <= startYear
           if (!world)
             return (
               <div className="row">

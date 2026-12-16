@@ -2,6 +2,7 @@ import type { ClassKey, GameState, Plane, Route, SubKind } from './types'
 import { DAYS_PER_YEAR } from './economy'
 import { monthIndex } from './history'
 import { GameError, buyNew, leaseNew } from './sim'
+import { realNameClash } from './realAirlines'
 
 // ---------- subsidiary: a second brand inside your own airline ----------
 // The subsidiary flies from your bases with its own name, colour, reputation and stars, and about 15% lower costs.
@@ -37,6 +38,8 @@ export function subFoundProblem(s: GameState): { key: string; params?: Record<st
 export function foundSubsidiary(s: GameState, name: string, kind: SubKind, color: string) {
   const p = subFoundProblem(s)
   if (p) throw new GameError(p.key, p.params)
+  const real = realNameClash(name, s.settings.realAirlines)
+  if (real) throw new GameError('err.realName', { name: real })
   if (!/^#[0-9a-f]{6}$/i.test(color)) color = SUB_DEFAULT_COLOR
   s.cash -= SUB_COST
   s.subsidiary = {
@@ -53,6 +56,8 @@ export function foundSubsidiary(s: GameState, name: string, kind: SubKind, color
 export function editSubsidiary(s: GameState, name: string, color: string) {
   const sub = s.subsidiary
   if (!sub) throw new GameError('sub.none')
+  const real = realNameClash(name, s.settings.realAirlines)
+  if (real) throw new GameError('err.realName', { name: real })
   if (name.trim()) sub.name = name.trim().slice(0, 40)
   if (/^#[0-9a-f]{6}$/i.test(color)) sub.color = color
 }

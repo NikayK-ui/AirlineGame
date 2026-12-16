@@ -1,5 +1,5 @@
 /** The game version players see. Bump the minor number (1.5, 1.6, ...) for big gameplay updates and the patch number (1.4.1, 1.4.2, ...) for small fixes and add a CHANGELOG entry at the top. */
-export const VERSION = '1.4.1'
+export const VERSION = '1.4.2'
 
 export interface ChangelogEntry {
   version: string
@@ -9,6 +9,32 @@ export interface ChangelogEntry {
 }
 
 export const CHANGELOG: ChangelogEntry[] = [
+  {
+    version: '1.4.2',
+    date: '2026-12-16',
+    nl: [
+      {
+        title: 'Geen namen van echte maatschappijen',
+        items: [
+          'Staan echte luchtvaartmaatschappijen aan, dan kun je je eigen maatschappij (en je dochtermaatschappij) geen naam meer geven van een echte maatschappij, zoals KLM, Lufthansa of Ryanair. Zo staat dezelfde naam nooit twee keer in het spel.',
+          'Dat geldt voor alle echte maatschappijen uit het spel, ook voor maatschappijen die al gestopt zijn (zoals Pan Am) en voor maatschappijen die pas later worden opgericht (zoals easyJet in een spel dat in 1970 begint).',
+          'Hoofdletters, spaties, accenten en woorden als "Airlines" maken niet uit: "Lufthansa Airlines", "K.L.M." en "Easy Jet" worden ook herkend.',
+          'Dit wordt ook online op de server gecontroleerd, bij het maken van en meedoen aan een wereld.',
+        ],
+      },
+    ],
+    en: [
+      {
+        title: 'No real airline names',
+        items: [
+          'With real airlines switched on, your own airline (and your subsidiary) can no longer take the name of a real airline such as KLM, Lufthansa or Ryanair, so the same name never shows up twice.',
+          'This covers every real airline in the game, also those that already stopped (like Pan Am) and those that are only founded later (like easyJet in a game that starts in 1970).',
+          'Capitals, spaces, accents and words like "Airlines" do not matter: "Lufthansa Airlines", "K.L.M." and "Easy Jet" are caught too.',
+          'Online worlds check this on the server as well, when you create or join a world.',
+        ],
+      },
+    ],
+  },
   {
     version: '1.4.1',
     date: '2026-12-16',

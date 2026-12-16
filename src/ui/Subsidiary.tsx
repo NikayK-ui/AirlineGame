@@ -6,6 +6,7 @@ import {
   moveToBrand, subFoundProblem, subReady, subTooBig,
 } from '../engine/actions'
 import { SUB_DEFAULT_COLOR } from '../engine/subsidiary'
+import { realNameClash } from '../engine/realAirlines'
 import type { SubKind } from '../engine/types'
 import { Stars } from './Stars'
 
@@ -28,6 +29,7 @@ function FoundForm() {
   const [kind, setKind] = useState<SubKind>('budget')
   const [color, setColor] = useState(SUB_DEFAULT_COLOR)
   const problem = subFoundProblem(s)
+  const clash = realNameClash(name, s.settings.realAirlines)
   const planes = s.planes.filter((p) => p.status !== 'delivery').length
   const years = Math.floor(s.day / 365)
   return (
@@ -58,7 +60,8 @@ function FoundForm() {
           </label>
         ))}
       </div>
-      <button className="primary" disabled={!!problem} onClick={() => act((g) => foundSubsidiary(g, name, kind, color))}>
+      {clash && <div className="alert bad small">{t('err.realName', { name: clash })}</div>}
+      <button className="primary" disabled={!!problem || !!clash} onClick={() => act((g) => foundSubsidiary(g, name, kind, color))}>
         {t('sub.found', { cost: money(SUB_COST) })}
       </button>
     </div>
@@ -113,6 +116,7 @@ export function SubsidiaryTab() {
   const [name, setName] = useState(sub?.name ?? '')
   const [color, setColor] = useState(sub?.color ?? SUB_DEFAULT_COLOR)
   if (!sub) return <FoundForm />
+  const editClash = realNameClash(name, s.settings.realAirlines)
   const ready = subReady(s)
   const rev = brandRevenue12(s)
   const n = brandCounts(s)
@@ -141,8 +145,9 @@ export function SubsidiaryTab() {
           <div className="row wrap">
             <input value={name} maxLength={40} onChange={(e) => setName(e.target.value)} />
             <input type="color" value={color} onChange={(e) => setColor(e.target.value)} />
-            <button onClick={() => act((g) => editSubsidiary(g, name, color))}>{t('sub.save')}</button>
+            <button disabled={!!editClash} onClick={() => act((g) => editSubsidiary(g, name, color))}>{t('sub.save')}</button>
           </div>
+          {editClash && <div className="alert bad small">{t('err.realName', { name: editClash })}</div>}
         </details>
       </div>
       {ready && <MoveTool toSub />}
