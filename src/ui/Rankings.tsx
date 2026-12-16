@@ -7,6 +7,7 @@ import type { AIAirline, GameState } from '../engine/types'
 import { aiStars } from '../engine/stars'
 import { rivalName } from '../engine/ai'
 import { Stars } from './Stars'
+import { lastMonthResult } from '../engine/history'
 
 interface Row {
   id: string
@@ -19,6 +20,8 @@ interface Row {
   destinations: number
   flights: number
   value: number
+  revenue: number
+  profit: number
   stars: number
 }
 
@@ -38,21 +41,26 @@ function rows(s: GameState): Row[] {
     id: 'me', name: s.settings.airlineName, color: '#f08c00', hub: s.settings.homeIata, me: true,
     pax: s.routes.reduce((v, r) => v + r.stats.pax, 0), fleet: deliveredCount(s), destinations: new Set(s.routes.flatMap((r) => [r.from, r.to])).size,
     flights: s.planes.reduce((v, p) => v + p.schedule.reduce((w, a) => w + a.weekly, 0), 0), value: companyValue(s), stars: s.stars ?? 0,
+    ...lastMonthResult(s),
   }
   const ai = s.ai.filter((a) => !a.human).map((a) => ({
     id: a.id, name: a.name, color: a.color, hub: a.hub, me: false,
     pax: a.routes.reduce((v, r) => v + (r.pax ?? 0), 0), fleet: aiFleet(a), destinations: a.routes.length + 1,
     flights: a.routes.reduce((v, r) => v + r.weekly, 0), value: Math.max(0, a.cash) + aiFleet(a) * 30e6, stars: aiStars(a),
+    revenue: a.monthRevenue ?? 0, profit: a.monthProfit ?? 0,
   }))
   // Another player shows up once per base in s.ai: one row per player here.
   const humans = new Map<string, Row>()
   for (const a of s.ai.filter((x) => x.human)) {
-    const r = humans.get(a.human!) ?? { id: a.human!, name: rivalName(a), color: a.color, hub: a.hub, me: false, pax: 0, fleet: 0, destinations: 0, flights: 0, value: 0, stars: aiStars(a) }
+    const r = humans.get(a.human!) ?? { id: a.human!, name: rivalName(a), color: a.color, hub: a.hub, me: false, pax: 0, fleet: 0, destinations: 0, flights: 0, value: 0, stars: aiStars(a), revenue: 0, profit: 0 }
     r.pax += a.routes.reduce((v, x) => v + (x.pax ?? 0), 0)
     r.fleet += aiFleet(a)
     r.destinations += a.routes.length + 1
     r.flights += a.routes.reduce((v, x) => v + x.weekly, 0)
     r.value += aiFleet(a) * 30e6
+    // The same whole-airline month figures sit on every base entry of a player.
+    r.revenue = a.monthRevenue ?? 0
+    r.profit = a.monthProfit ?? 0
     if (!r.hub.split(' ').includes(a.hub)) r.hub += ' ' + a.hub
     humans.set(a.human!, r)
   }
@@ -60,7 +68,7 @@ function rows(s: GameState): Row[] {
   return [me, ...ai]
 }
 
-const KEYS = ['pax', 'fleet', 'destinations', 'flights', 'value', 'stars'] as const
+const KEYS = ['pax', 'fleet', 'destinations', 'flights', 'revenue', 'profit', 'value', 'stars'] as const
 type Key = (typeof KEYS)[number]
 
 export function Rankings() {
@@ -68,7 +76,7 @@ export function Rankings() {
   const [by, setBy] = useState<Key>('pax')
   const list = rows(s).sort((a, b) => b[by] - a[by])
   const myPos = list.findIndex((r) => r.me) + 1
-  const fmt = (r: Row) => (by === 'value' ? money(r.value) : by === 'stars' ? <Stars value={r.stars || undefined} /> : Math.round(r[by]).toLocaleString())
+  const fmt = (r: Row) => (by === 'value' || by === 'revenue' || by === 'profit' ? money(r[by]) : by === 'stars' ? <Stars value={r.stars || undefined} /> : Math.round(r[by]).toLocaleString())
   return (
     <div>
       <div className="card">

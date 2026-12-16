@@ -5,6 +5,7 @@ import { GameError, closeRoute, hireAgent, newGame, sellPlane, simulateDay, worl
 import { stepFuelMarket } from './fuel'
 import { addBaseRival, stepAI } from './ai'
 import { realNameClash } from './realAirlines'
+import { lastMonthResult } from './history'
 import { CLASSES, type AIAirline, type AIRoute, type GameState, type NewsItem, type Settings, type SharedWorks } from './types'
 
 // ---------- multiplayer worlds ----------
@@ -123,6 +124,7 @@ function humansFor(w: World, uid: string): AIAirline[] {
       }
     }
     const fleet = g.planes.length
+    const month = lastMonthResult(g)
     for (const b of g.bases) {
       const routes: AIRoute[] = []
       for (const r of g.routes) {
@@ -136,6 +138,7 @@ function humansFor(w: World, uid: string): AIAirline[] {
         id: 'h:' + o.uid + ':' + b.iata, name: g.settings.airlineName, color: playerColor(o.uid), player: o.user, hub: b.iata, country: airport(b.iata).country,
         tier: fleet >= 60 ? 'major' : fleet >= 15 ? 'mid' : 'small', lowCost: false, strength: Math.max(0.3, Math.min(0.95, 0.35 + (0.55 * g.reputation) / 100)),
         alliance: g.playerAlliance?.id ?? null, routes, cash: 0, founded: 0, human: o.uid, stars: g.stars,
+        monthRevenue: month.revenue, monthProfit: month.profit,
       })
     }
   }

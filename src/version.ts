@@ -19,6 +19,10 @@ export const CHANGELOG: ChangelogEntry[] = [
           'De marktonderzoeker kost nu meer, want hij maakt de vraag op al je routes nauwkeurig. Per maand: niveau 1 €36.000 + €450 per toestel, niveau 2 €135.000 + €1.400 per toestel, niveau 3 €360.000 + €3.000 per toestel.',
         ],
       },
+      {
+        title: 'Ranglijsten: omzet en winst',
+        items: ['Twee nieuwe ranglijsten: omzet per maand en winst per maand (de laatste volle maand), voor jou, de computermaatschappijen en andere spelers.'],
+      },
     ],
     en: [
       {
@@ -26,6 +30,10 @@ export const CHANGELOG: ChangelogEntry[] = [
         items: [
           'The market researcher now costs more, because it makes demand accurate on all your routes. Per month: level 1 €36,000 + €450 per aircraft, level 2 €135,000 + €1,400 per aircraft, level 3 €360,000 + €3,000 per aircraft.',
         ],
+      },
+      {
+        title: 'Rankings: revenue and profit',
+        items: ['Two new rankings: revenue per month and profit per month (the last full month), for you, the computer airlines and other players.'],
       },
     ],
   },

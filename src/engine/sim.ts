@@ -1881,6 +1881,10 @@ function rescaleMoney(s: GameState, f: number) {
   for (const ai of s.ai) {
     ai.cash *= f
     if (ai.monthProfit) ai.monthProfit *= f
-    for (const r of ai.routes) r.profit *= f
+    if (ai.monthRevenue) ai.monthRevenue *= f
+    for (const r of ai.routes) {
+      r.profit *= f
+      if (r.revenue) r.revenue *= f
+    }
   }
 }

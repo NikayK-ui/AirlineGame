@@ -91,3 +91,14 @@ export function backfillHistory(s: GameState) {
     last.rep = s.reputation
   }
 }
+
+/** Income and result of the last full month (or the running month scaled to 30 days early in the game). For rankings. */
+export function lastMonthResult(s: GameState): { revenue: number; profit: number } {
+  const h = s.history ?? []
+  const cur = h[h.length - 1]
+  const full = h.length >= 2 ? h[h.length - 2] : undefined
+  if (full && full.days > 0) return { revenue: full.income, profit: full.income - full.costs }
+  if (!cur || !cur.days) return { revenue: 0, profit: 0 }
+  const f = 30 / cur.days
+  return { revenue: cur.income * f, profit: (cur.income - cur.costs) * f }
+}

@@ -384,6 +384,7 @@ function weeklyEconomics(s: GameState) {
       const cost = 2 * cap * ref * (ai.lowCost ? COST_RATIO.lowCost : COST_RATIO.normal) * (1.15 - 0.15 * ai.strength)
       r.pax = 2 * paxDir
       r.profit += 7 * (rev - cost)
+      r.revenue = (r.revenue ?? 0) + 7 * rev
       ai.cash += 7 * (rev - cost)
     }
   }
@@ -409,6 +410,7 @@ export function stepAI(s: GameState, rnd: Rnd): AINews[] {
   for (const ai of [...s.ai]) {
     const def = TIERS[ai.tier]
     ai.monthProfit = ai.routes.reduce((v, r) => v + r.profit, 0) - 30 * money(s, def.overhead)
+    ai.monthRevenue = ai.routes.reduce((v, r) => v + (r.revenue ?? 0), 0)
     const keep: AIRoute[] = []
     for (const r of ai.routes) {
       r.lossMonths = r.profit < 0 ? r.lossMonths + 1 : 0
@@ -428,6 +430,7 @@ export function stepAI(s: GameState, rnd: Rnd): AINews[] {
         continue
       }
       r.profit = 0
+      r.revenue = 0
       keep.push(r)
     }
     ai.routes = keep

@@ -424,6 +424,7 @@ export interface AIRoute {
   since: number
   fare: number // price as a share of the market fare (1 = normal)
   profit: number // this month, running total
+  revenue?: number // this month, running total
   lossMonths: number // months in a row with a loss
   pax?: number // passengers per day, both directions (last week)
   seats?: Partial<Record<ClassKey, number>> // another player's real seats per direction per day, per class
@@ -446,6 +447,7 @@ export interface AIAirline {
   cash: number
   founded: number // game day
   monthProfit?: number // last full month
+  monthRevenue?: number // last full month
   human?: string // set when this is another player in a multiplayer world (their user id)
   player?: string // that player's login name, shown with a 👤
   stars?: number // a player's own rating; computer airlines get theirs from aiStars()
