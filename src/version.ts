@@ -23,6 +23,10 @@ export const CHANGELOG: ChangelogEntry[] = [
         title: 'Ranglijsten: omzet en winst',
         items: ['Twee nieuwe ranglijsten: omzet per maand en winst per maand (de laatste volle maand), voor jou, de computermaatschappijen en andere spelers.'],
       },
+      {
+        title: 'Betere foto van de 727-200',
+        items: ['De Boeing 727-200 toont nu een foto van het hele toestel in plaats van alleen de neus.'],
+      },
     ],
     en: [
       {
@@ -34,6 +38,10 @@ export const CHANGELOG: ChangelogEntry[] = [
       {
         title: 'Rankings: revenue and profit',
         items: ['Two new rankings: revenue per month and profit per month (the last full month), for you, the computer airlines and other players.'],
+      },
+      {
+        title: 'Better photo of the 727-200',
+        items: ['The Boeing 727-200 now shows a photo of the whole aircraft instead of just the nose.'],
       },
     ],
   },

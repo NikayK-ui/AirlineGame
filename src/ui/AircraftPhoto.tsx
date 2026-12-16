@@ -43,6 +43,21 @@ const SEARCH: [RegExp, string][] = [
   [/BAE Systems ATP/i, 'British Aerospace ATP'],
 ]
 
+/** Hand-picked Commons photos for types where the search finds a poor one (e.g. only the nose). */
+const PINNED: Record<string, string> = {
+  'Boeing 727-200': 'Boeing 727-200 Advanced Champion LAX.jpg',
+}
+
+async function lookupPinned(file: string): Promise<Photo | null> {
+  const info = await fetchJson(
+    `https://commons.wikimedia.org/w/api.php?action=query&format=json&origin=*&titles=${encodeURIComponent('File:' + file)}&prop=imageinfo&iiprop=url|extmetadata&iiurlwidth=640`,
+  )
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  const page: any = Object.values(info?.query?.pages ?? {})[0]
+  const ii = page?.imageinfo?.[0]
+  return ii && page.missing === undefined ? toPhoto(ii) : null
+}
+
 /** Search terms per type; most names work as they are. */
 function searchTerm(t: AircraftType): string {
   for (const [re, term] of SEARCH) if (re.test(t.name)) return term
@@ -116,6 +131,14 @@ async function lookupVariant(t: AircraftType): Promise<Photo | null> {
 }
 
 async function lookup(t: AircraftType): Promise<Photo | null> {
+  const pin = PINNED[t.name]
+  if (pin) {
+    const photo = await lookupPinned(pin).catch(() => null)
+    if (photo) {
+      claimed.add(photo.url)
+      return photo
+    }
+  }
   const exact = await lookupVariant(t).catch(() => null)
   if (exact) {
     claimed.add(exact.url)
@@ -147,7 +170,11 @@ async function lookup(t: AircraftType): Promise<Photo | null> {
 }
 
 function getPhoto(t: AircraftType): Promise<Photo | null> {
-  if (t.id in cache) return Promise.resolve(cache[t.id])
+  const pin = PINNED[t.name]
+  const cached = cache[t.id]
+  // A photo saved before the type got a pinned one is looked up again.
+  const stale = pin && !(cached && cached.url.includes(encodeURIComponent(pin.replace(/ /g, '_')).replace(/%2F/g, '/')))
+  if (t.id in cache && !stale) return Promise.resolve(cached)
   let p = pending.get(t.id)
   if (!p) {
     p = limited(() => lookup(t))

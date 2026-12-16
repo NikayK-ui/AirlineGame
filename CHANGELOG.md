@@ -6,11 +6,27 @@
 
 - De marktonderzoeker kost nu meer, want hij maakt de vraag op al je routes nauwkeurig. Per maand: niveau 1 €36.000 + €450 per toestel, niveau 2 €135.000 + €1.400 per toestel, niveau 3 €360.000 + €3.000 per toestel.
 
+### Ranglijsten: omzet en winst
+
+- Twee nieuwe ranglijsten: omzet per maand en winst per maand (de laatste volle maand), voor jou, de computermaatschappijen en andere spelers.
+
+### Betere foto van de 727-200
+
+- De Boeing 727-200 toont nu een foto van het hele toestel in plaats van alleen de neus.
+
 <details><summary>English</summary>
 
 ### Market researcher costs more
 
 - The market researcher now costs more, because it makes demand accurate on all your routes. Per month: level 1 €36,000 + €450 per aircraft, level 2 €135,000 + €1,400 per aircraft, level 3 €360,000 + €3,000 per aircraft.
+
+### Rankings: revenue and profit
+
+- Two new rankings: revenue per month and profit per month (the last full month), for you, the computer airlines and other players.
+
+### Better photo of the 727-200
+
+- The Boeing 727-200 now shows a photo of the whole aircraft instead of just the nose.
 
 </details>
 
