@@ -1,5 +1,5 @@
 /** The game version players see. Bump the minor number (1.5, 1.6, ...) for big gameplay updates and the patch number (1.4.1, 1.4.2, ...) for small fixes and add a CHANGELOG entry at the top. */
-export const VERSION = '1.4.5'
+export const VERSION = '1.4.6'
 
 export interface ChangelogEntry {
   version: string
@@ -9,6 +9,26 @@ export interface ChangelogEntry {
 }
 
 export const CHANGELOG: ChangelogEntry[] = [
+  {
+    version: '1.4.6',
+    date: '2026-12-16',
+    nl: [
+      {
+        title: 'Marktonderzoeker duurder',
+        items: [
+          'De marktonderzoeker kost nu meer, want hij maakt de vraag op al je routes nauwkeurig. Per maand: niveau 1 €36.000 + €450 per toestel, niveau 2 €135.000 + €1.800 per toestel, niveau 3 €360.000 + €5.400 per toestel.',
+        ],
+      },
+    ],
+    en: [
+      {
+        title: 'Market researcher costs more',
+        items: [
+          'The market researcher now costs more, because it makes demand accurate on all your routes. Per month: level 1 €36,000 + €450 per aircraft, level 2 €135,000 + €1,800 per aircraft, level 3 €360,000 + €5,400 per aircraft.',
+        ],
+      },
+    ],
+  },
   {
     version: '1.4.5',
     date: '2026-12-16',

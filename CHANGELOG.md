@@ -1,5 +1,19 @@
 # Airline Game: patchnotes
 
+## Versie 1.4.6 (2026-12-16)
+
+### Marktonderzoeker duurder
+
+- De marktonderzoeker kost nu meer, want hij maakt de vraag op al je routes nauwkeurig. Per maand: niveau 1 €36.000 + €450 per toestel, niveau 2 €135.000 + €1.800 per toestel, niveau 3 €360.000 + €5.400 per toestel.
+
+<details><summary>English</summary>
+
+### Market researcher costs more
+
+- The market researcher now costs more, because it makes demand accurate on all your routes. Per month: level 1 €36,000 + €450 per aircraft, level 2 €135,000 + €1,800 per aircraft, level 3 €360,000 + €5,400 per aircraft.
+
+</details>
+
 ## Versie 1.4.5 (2026-12-16)
 
 ### Concurrent op je basis: uit is echt uit
