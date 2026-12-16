@@ -64,8 +64,8 @@ function AllianceCard() {
               )}
             </div>
             <p className="small">
-              {leader && <>{t('comp.leader')}: <b>{leader.name}</b> · </>}
-              {members.filter((m) => m.id !== al.leader).map((m) => `${m.name} (${m.hub})`).join(' · ') || (leader ? '' : t('comp.noMembers'))}
+              {leader && <>{t('comp.leader')}: <b>{rivalName(leader)}</b> · </>}
+              {members.filter((m) => m.id !== al.leader).map((m) => `${rivalName(m)} (${m.hub})`).join(' · ') || (leader ? '' : t('comp.noMembers'))}
             </p>
           </div>
         )
@@ -128,7 +128,7 @@ function LeaderCard() {
       {members.length === 0 && <p className="muted small">{t('comp.noMembers')}</p>}
       {members.map((m) => (
         <div key={m.id} className="row">
-          <span className="grow"><span className="dot" style={{ background: m.color }} /> <b>{m.name}</b> <span className="muted small">{m.hub} · {t('comp.tier.' + m.tier)}</span></span>
+          <span className="grow"><span className="dot" style={{ background: m.color }} /> <b>{rivalName(m)}</b> <span className="muted small">{m.hub} · {t('comp.tier.' + m.tier)}</span></span>
           <button className="danger" onClick={() => act((g) => expelFromAlliance(g, m.id))}>{t('comp.expel')}</button>
         </div>
       ))}
@@ -138,7 +138,7 @@ function LeaderCard() {
         const problem = inviteProblem(s, c.id, have)
         return (
           <div key={c.id} className="row">
-            <span className="grow"><b>{c.name}</b> <span className="muted small">{c.hub} · {t('comp.tier.' + c.tier)}{c.lowCost ? ' · ' + t('comp.lowCost') : ''}</span></span>
+            <span className="grow"><b>{rivalName(c)}</b> <span className="muted small">{c.hub} · {t('comp.tier.' + c.tier)}{c.lowCost ? ' · ' + t('comp.lowCost') : ''}</span></span>
             {problem ? <span className="muted small">{t(problem)}</span> : <button onClick={() => act((g) => inviteToAlliance(g, c.id))}>{t('comp.inviteButton')}</button>}
           </div>
         )
@@ -166,7 +166,7 @@ function CodeshareCard() {
           if (!ai) return null
           return (
             <div key={c.aiId} className="row">
-              <span className="grow"><b>{ai.name}</b> <span className="muted small">{ai.hub} · {t('comp.since', { date: date(c.since) })}</span></span>
+              <span className="grow"><b>{rivalName(ai)}</b> <span className="muted small">{ai.hub} · {t('comp.since', { date: date(c.since) })}</span></span>
               <button className="danger" onClick={() => act((g) => endCodeshare(g, ai.id))}>{t('comp.endCodeshare')}</button>
             </div>
           )

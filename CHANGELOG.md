@@ -5,12 +5,14 @@
 ### Online wereldlijst
 
 - In het startmenu en bij Online met vrienden zie je per wereld nu je airlinenaam, welke datum en welk jaar het daar is, en hoeveel geld je hebt.
+- Echte spelers staan nu ook in de ranglijsten met 👤 en hun gebruikersnaam, en elke speler staat er één keer in (ook met meerdere bases). Ook bij allianties en codeshares zie je 👤.
 
 <details><summary>English</summary>
 
 ### Online world list
 
 - The start menu and the online screen now show, for each world, your airline name, the date and year in that world, and how much money you have.
+- Real players now also show in the rankings with 👤 and their user name, once per player (also with several bases). Alliances and codeshares show the 👤 too.
 
 </details>
 
