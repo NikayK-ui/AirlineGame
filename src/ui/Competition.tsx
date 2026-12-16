@@ -269,7 +269,7 @@ function Airlines() {
 
 function AICard({ ai, open, onToggle, partner, isRival }: { ai: AIAirline; open: boolean; onToggle: () => void; partner: boolean; isRival: boolean }) {
   const { s, t, money, date, act } = useRunningGame()
-  const { focusAirline, setFocusAirline } = useUi()
+  const { focusAirline, setFocusAirline, openProfile } = useUi()
   const problem = codeshareProblem(s, ai.id, deliveredCount(s))
   const weekly = ai.routes.reduce((v, r) => v + r.weekly, 0)
   const alliance = s.alliances.find((a) => a.id === ai.alliance)
@@ -298,7 +298,10 @@ function AICard({ ai, open, onToggle, partner, isRival }: { ai: AIAirline; open:
             {ai.monthProfit !== undefined && <span className={ai.monthProfit < 0 ? 'bad' : 'good'}>{t('comp.monthProfit')}: {money(ai.monthProfit)}</span>}
             {ai.founded > 0 && <span>{t('comp.founded', { date: date(ai.founded) })}</span>}
           </div>
-          <button className="link" onClick={() => setFocusAirline(focusAirline === ai.id ? null : ai.id)}>{t(focusAirline === ai.id ? 'comp.hideOnMap' : 'comp.showOnMap')}</button>
+          <div className="buttons">
+            <button className="primary" onClick={() => openProfile(ai.human ? 'u:' + ai.human : ai.id)}>{t('prof.view')}</button>
+            <button className="link" onClick={() => setFocusAirline(focusAirline === ai.id ? null : ai.id)}>{t(focusAirline === ai.id ? 'comp.hideOnMap' : 'comp.showOnMap')}</button>
+          </div>
           <p className="small">{[...ai.routes].sort((a, b) => a.to.localeCompare(b.to)).map((r) => `${r.to}${r.lossMonths > 0 ? '↓' : ''}`).join(' · ')}</p>
           {!partner && (problem ? (
             <p className="muted small">{t('comp.noCodeshare')}: {t(problem, { n: CODESHARE_MIN_PLANES, have: deliveredCount(s) })}</p>

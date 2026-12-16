@@ -1,3 +1,4 @@
+import type { PublicAirline } from './engine/profile'
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { DEFAULT_LANG, formatDate, formatMoney, translate, type Lang } from './i18n'
 import { GameError, catchUp, migrate, newGame, simulateDay } from './engine/sim'
@@ -59,6 +60,9 @@ interface Ctx {
   setTheme: (t: Theme) => void
   /** True when the dark look is showing now. */
   dark: boolean
+  /** Online: other players' airlines as anyone may see them, by user id (asked for with requestProfile). */
+  profiles: Record<string, PublicAirline | null>
+  requestProfile: (uid: string) => void
 }
 
 export type Theme = 'auto' | 'light' | 'dark'
@@ -76,6 +80,7 @@ export function GameProvider({ children }: { children: ReactNode }) {
   const nextMsg = useRef(1)
   const [screen, setScreen] = useState<'home' | 'newSolo' | 'lobby'>('home')
   const [chat, setChat] = useState<ChatMessage[]>([])
+  const [profiles, setProfiles] = useState<Record<string, PublicAirline | null>>({})
   const [unread, setUnread] = useState(0)
   const [theme, setThemeState] = useState<Theme>(() => (localStorage.getItem(THEME_KEY) as Theme) || 'auto')
   const [systemDark, setSystemDark] = useState(() => window.matchMedia?.('(prefers-color-scheme: dark)').matches ?? false)
@@ -145,6 +150,8 @@ export function GameProvider({ children }: { children: ReactNode }) {
           ref.current = migrate(m.s)
           setOnline(m.world)
           bump()
+        } else if (m.t === 'profile') {
+          setProfiles((p) => ({ ...p, [m.uid]: m.p }))
         } else if (m.t === 'chatlog') {
           setChat(m.msgs)
         } else if (m.t === 'chat') {
@@ -310,9 +317,14 @@ export function GameProvider({ children }: { children: ReactNode }) {
       sendPause: (on) => void send({ t: 'pause', on }),
       sendSpeed: (minutes) => void send({ t: 'speed', minutes }),
       showToast,
+      profiles,
+      requestProfile: (uid) => {
+        const ws = wsRef.current
+        if (ws && ws.readyState === WebSocket.OPEN) ws.send(JSON.stringify({ t: 'profile', uid }))
+      },
     }),
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [lang, t, act, toast, tick, online, conn, worldId, send, screen, theme, dark, chat, unread],
+    [lang, t, act, toast, tick, online, conn, worldId, send, screen, theme, dark, chat, unread, profiles],
   )
 
   return <GameContext.Provider value={value}>{children}</GameContext.Provider>

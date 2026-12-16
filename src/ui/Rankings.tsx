@@ -1,3 +1,5 @@
+import { useUi } from './uiState'
+import { MilestonesCard } from './Profile'
 import { useState } from 'react'
 import { useRunningGame } from '../game'
 import { airport } from '../engine/data'
@@ -15,6 +17,7 @@ interface Row {
   color: string
   hub: string
   me: boolean
+  human?: boolean
   pax: number
   fleet: number
   destinations: number
@@ -52,7 +55,7 @@ function rows(s: GameState): Row[] {
   // Another player shows up once per base in s.ai: one row per player here.
   const humans = new Map<string, Row>()
   for (const a of s.ai.filter((x) => x.human)) {
-    const r = humans.get(a.human!) ?? { id: a.human!, name: rivalName(a), color: a.color, hub: a.hub, me: false, pax: 0, fleet: 0, destinations: 0, flights: 0, value: 0, stars: aiStars(a), revenue: 0, profit: 0 }
+    const r = humans.get(a.human!) ?? { id: a.human!, human: true, name: rivalName(a), color: a.color, hub: a.hub, me: false, pax: 0, fleet: 0, destinations: 0, flights: 0, value: 0, stars: aiStars(a), revenue: 0, profit: 0 }
     r.pax += a.routes.reduce((v, x) => v + (x.pax ?? 0), 0)
     r.fleet = a.fleet ?? r.fleet + aiFleet(a)
     r.destinations += a.routes.length + 1
@@ -73,6 +76,7 @@ type Key = (typeof KEYS)[number]
 
 export function Rankings() {
   const { s, t, money } = useRunningGame()
+  const { openProfile } = useUi()
   const [by, setBy] = useState<Key>('pax')
   const list = rows(s).sort((a, b) => b[by] - a[by])
   const myPos = list.findIndex((r) => r.me) + 1
@@ -89,6 +93,7 @@ export function Rankings() {
         </div>
         <p className="muted small">{t('rank.help')}</p>
       </div>
+      <MilestonesCard />
       <div className="seg wrap">
         {KEYS.map((k) => <button key={k} className={by === k ? 'on' : ''} onClick={() => setBy(k)}>{t('rank.by.' + k)}</button>)}
       </div>
@@ -98,7 +103,7 @@ export function Rankings() {
           {list.map((r, i) => (
             <tr key={r.id} className={r.me ? 'me' : ''}>
               <td>{i + 1}</td>
-              <td><span className="dot" style={{ background: r.color }} /> <b>{r.name}</b> <span className="muted small">{r.hub}</span></td>
+              <td><span className="dot" style={{ background: r.color }} /> <button className="link" onClick={() => openProfile(r.me ? 'me' : r.human ? 'u:' + r.id : r.id)}><b>{r.name}</b></button> <span className="muted small">{r.hub}</span></td>
               <td className="num">{fmt(r)}</td>
             </tr>
           ))}

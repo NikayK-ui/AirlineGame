@@ -40,7 +40,7 @@ export interface OnlineWorld {
   name: string
   admin: boolean
   invite?: string
-  players: { user: string; airline: string; home: string; online: boolean; autopilot?: boolean; bankrupt?: boolean }[]
+  players: { uid?: string; user: string; airline: string; home: string; online: boolean; autopilot?: boolean; bankrupt?: boolean }[]
 }
 
 export const getToken = () => localStorage.getItem(TOKEN_KEY) ?? ''

@@ -401,3 +401,20 @@ html.dark .lease-box.soon { background: rgba(240, 140, 0, 0.18); }
 .meter-fill.good { background: var(--good); }
 .meter-fill.bad { background: var(--bad); }
 .meter-label { position: absolute; inset: 0; text-align: center; font-size: 11px; line-height: 16px; color: #fff; text-shadow: 0 0 2px #000; }
+
+/* 1.5: profiles, watching along, badges */
+.spectate-bar { position: absolute; top: 10px; left: 50%; transform: translateX(-50%); z-index: 3; display: flex; gap: 8px; align-items: center; background: var(--legend-bg); color: var(--ink); border: 2px solid #f08c00; border-radius: 8px; padding: 6px 10px; font-size: 13px; box-shadow: 0 2px 8px rgba(0,0,0,.25); max-width: calc(100% - 20px); flex-wrap: wrap; }
+.profile .card h3 { font-size: 17px; }
+.profile tr.clickable { cursor: pointer; }
+.badges { display: flex; flex-wrap: wrap; gap: 8px; margin: 6px 0; }
+.badge-card { display: flex; flex-direction: column; align-items: center; min-width: 78px; padding: 6px 8px; border-radius: 10px; border: 2px solid var(--line); background: var(--card); font-size: 11px; text-align: center; }
+.badge-card .badge-icon { font-size: 22px; line-height: 26px; }
+.badge-card .badge-name { font-weight: 600; }
+.badge-card .badge-value { color: var(--muted); }
+.badge-card .badge-level { letter-spacing: 1px; color: var(--muted); }
+.badge-card.tier-brons { border-color: #b87333; }
+.badge-card.tier-zilver { border-color: #a8b2bd; }
+.badge-card.tier-goud { border-color: #e0b100; }
+.badge-card.tier-platina { border-color: #6fc3d6; }
+.badge-card.tier-diamant { border-color: #9775fa; box-shadow: 0 0 6px #9775fa66; }
+ul.plain { list-style: none; padding-left: 0; margin: 4px 0; }

@@ -1,5 +1,5 @@
 import { EventNote, eventsAt } from './EventNote'
-import { useEffect, useRef, useState } from 'react'
+import { type ReactNode, useEffect, useRef, useState } from 'react'
 import * as maplibregl from 'maplibre-gl'
 import type { GeoJSONSource } from 'maplibre-gl'
 import 'maplibre-gl/dist/maplibre-gl.css'
@@ -352,9 +352,13 @@ interface Props {
   onEmpty?: () => void
   focusAirline: string | null
   onFocusAirline: (id: string | null) => void
+  /** Whose airline the map shows ('me', or the profile key of the airline you watch along with). */
+  viewKey?: string
+  /** Shown on top of the map (the bar while watching another airline). */
+  banner?: ReactNode
 }
 
-export function MapView({ s, tick, range, selectedRoute, onAirport, onRoute, onEmpty, focusAirline, onFocusAirline }: Props) {
+export function MapView({ s, tick, range, selectedRoute, onAirport, onRoute, onEmpty, focusAirline, onFocusAirline, viewKey = 'me', banner }: Props) {
   const el = useRef<HTMLDivElement>(null)
   const map = useRef<maplibregl.Map | null>(null)
   const { t, date, dark } = useGame()
@@ -599,7 +603,20 @@ export function MapView({ s, tick, range, selectedRoute, onAirport, onRoute, onE
     ;(m.getSource('tracks') as GeoJSONSource).setData(tracksGeo(s, selectedRoute, showRain))
     ;(m.getSource('airports') as GeoJSONSource).setData(airportsGeo(s))
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [s.routes.length, s.bases.length, selectedRoute, s.planes.length, tick % 10 === 0])
+  }, [s.routes.length, s.bases.length, selectedRoute, s.planes.length, tick % 10 === 0, viewKey])
+
+  // Watching another airline (or back to your own): fly to its home base.
+  const firstView = useRef(true)
+  useEffect(() => {
+    if (firstView.current) {
+      firstView.current = false
+      return
+    }
+    const m = map.current
+    const home = airport(s.settings.homeIata)
+    if (m && home) m.flyTo({ center: [home.lon, home.lat], zoom: Math.max(2.5, Math.min(m.getZoom(), 4)), duration: 1200 })
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [viewKey])
 
   useEffect(() => {
     const m = map.current
@@ -659,7 +676,7 @@ export function MapView({ s, tick, range, selectedRoute, onAirport, onRoute, onE
       stop = true
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [liveryKey, s.bases.length])
+  }, [liveryKey, s.bases.length, viewKey])
 
   // Your bases breathe softly at night. This is a CSS animation on a small marker per base, so the map itself does
   // not have to redraw for it (redrawing all the night layers many times a second made the whole page slow).
@@ -696,7 +713,7 @@ export function MapView({ s, tick, range, selectedRoute, onAirport, onRoute, onE
       if (mk) mk.getElement().style.opacity = String(dark)
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [showNight, Math.floor(tick / 4), s.bases.length])
+  }, [showNight, Math.floor(tick / 4), s.bases.length, viewKey])
   useEffect(() => () => {
     for (const mk of pulses.current.values()) mk.remove()
     pulses.current.clear()
@@ -764,6 +781,7 @@ export function MapView({ s, tick, range, selectedRoute, onAirport, onRoute, onE
   return (
     <div className="map">
       <div ref={el} className="map-canvas" />
+      {banner}
       {noteAt && eventsAt(s, noteAt).length > 0 && (
         <div className="map-note">
           <div className="row spread">

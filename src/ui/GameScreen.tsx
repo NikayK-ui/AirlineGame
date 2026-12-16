@@ -17,8 +17,10 @@ import { Rankings } from './Rankings'
 import { UiContext, type RangeCircle } from './uiState'
 import { Stars } from './Stars'
 import { Chat } from './Chat'
+import { Profile, airlineLabel, useProfile } from './Profile'
+import { spectateState } from '../engine/profile'
 
-type Tab = 'chat' | 'overview' | 'dashboard' | 'fleet' | 'templates' | 'routes' | 'market' | 'marketing' | 'cargo' | 'subsidiary' | 'maintenance' | 'airports' | 'competition' | 'rankings' | 'agents' | 'news' | 'finance'
+type Tab = 'profile' | 'chat' | 'overview' | 'dashboard' | 'fleet' | 'templates' | 'routes' | 'market' | 'marketing' | 'cargo' | 'subsidiary' | 'maintenance' | 'airports' | 'competition' | 'rankings' | 'agents' | 'news' | 'finance'
 const TABS: Tab[] = ['overview', 'dashboard', 'fleet', 'templates', 'routes', 'market', 'marketing', 'cargo', 'subsidiary', 'maintenance', 'airports', 'competition', 'rankings', 'agents', 'news', 'finance']
 type Layout = 'map' | 'split' | 'panel'
 
@@ -35,18 +37,28 @@ export function GameScreen() {
   const [prefix, setPrefix] = useState(s.regPrefix)
   const [focusAirline, setFocusAirline] = useState<string | null>(null)
   const [tplFocus, setTplFocus] = useState<{ typeId?: string; templateId?: string }>({})
+  const [profileKey, setProfileKey] = useState<string | null>(null)
+  const [spectate, setSpectate] = useState<string | null>(null)
+  const watched = useProfile(spectate)
+  const mapState = useMemo(() => (spectate && watched ? spectateState(s, watched) : s), [s, spectate, watched, tick])
   const ui = useMemo(
     () => ({
       range,
       setRange,
       focusAirline,
       setFocusAirline,
+      spectate,
+      setSpectate,
+      openProfile: (key: string) => {
+        setProfileKey(key)
+        setTab('profile')
+      },
       openTemplate: (typeId: string, templateId?: string) => {
         setTplFocus({ typeId, templateId })
         setTab('templates')
       },
     }),
-    [range, focusAirline],
+    [range, focusAirline, spectate],
   )
   const changeLayout = (l: Layout) => {
     localStorage.setItem('airline-game-layout', l)
@@ -123,6 +135,7 @@ export function GameScreen() {
                     {online.players.map((p) => (
                       <li key={p.user}>
                         <span className={p.online ? 'dot on' : 'dot'} /> {p.airline} <span className="muted small">({p.user}, {p.home}){p.autopilot ? ' · ' + t('mp.autopilot') : ''}{p.bankrupt ? ' · ' + t('mp.bankrupt') : ''}</span>
+                        {p.uid && p.uid !== s.playerId && <button className="link small" onClick={() => { setMenu(false); setProfileKey('u:' + p.uid); setTab('profile') }}>{t('mp.viewProfile')}</button>}
                       </li>
                     ))}
                   </ul>
@@ -142,23 +155,32 @@ export function GameScreen() {
       </header>
       <main className="body">
         <MapView
-          s={s}
+          s={mapState}
+          viewKey={spectate ?? 'me'}
+          banner={spectate && watched ? (
+            <div className="spectate-bar">
+              <span>👁 {t('prof.watching', { name: airlineLabel(watched) })}</span>
+              <button onClick={() => { setProfileKey(spectate); setTab('profile') }}>{t('prof.open')}</button>
+              <button className="primary" onClick={() => setSpectate(null)}>{t('prof.backToMine')}</button>
+            </div>
+          ) : null}
           tick={tick}
-          selectedRoute={routeSel}
+          selectedRoute={spectate ? null : routeSel}
           range={range}
           focusAirline={focusAirline}
           onFocusAirline={setFocusAirline}
-          onAirport={(iata) => { setAirportSel(iata); setTab('airports') }}
-          onRoute={(id) => { setRouteSel(id); setTab('routes') }}
+          onAirport={(iata) => { if (spectate) return; setAirportSel(iata); setTab('airports') }}
+          onRoute={(id) => { if (spectate) return; setRouteSel(id); setTab('routes') }}
           onEmpty={() => setRouteSel(null)}
         />
         <aside className="panel">
           <nav className="tabs">
-            {(online ? (['chat', ...TABS] as Tab[]) : TABS).map((k) => (
+            {[...(profileKey ? (['profile'] as Tab[]) : []), ...(online ? (['chat', ...TABS] as Tab[]) : TABS)].map((k) => (
               <button key={k} className={tab === k ? 'on' : ''} onClick={() => { setTab(k); if (k === 'templates') setTplFocus({}); if (k !== 'fleet' && k !== 'routes' && k !== 'market') setRange(null) }}>{t('tab.' + k)}{k === 'chat' && unread > 0 && tab !== 'chat' ? <span className="badge">{unread}</span> : null}</button>
             ))}
           </nav>
           <div className="panel-body">
+            {tab === 'profile' && profileKey && <Profile id={profileKey} onClose={() => { setProfileKey(null); setTab('competition') }} />}
             {tab === 'chat' && online && <Chat />}
             {tab === 'overview' && <Overview />}
             {tab === 'dashboard' && <Dashboard />}

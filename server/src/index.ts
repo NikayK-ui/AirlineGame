@@ -391,6 +391,7 @@ export class WorldRoom extends DurableObject<Env> {
 
   private playerList(w: M.World, leaving?: WebSocket) {
     return Object.values(w.players).map((p) => ({
+      uid: p.uid,
       user: p.user,
       airline: p.state.settings.airlineName,
       home: p.state.settings.homeIata,
@@ -477,6 +478,13 @@ export class WorldRoom extends DurableObject<Env> {
     w.players[uid].lastSeen = Date.now()
     if (msg.t === 'chat') {
       await this.chat(ws, uid, w, String((msg as { text?: unknown }).text ?? ''))
+      return
+    }
+    if (msg.t === 'profile') {
+      // Another player's airline for their profile page: only what anyone may see (no cash, no load per route).
+      const who = String((msg as { uid?: unknown }).uid ?? '')
+      const p = M.playerProfile(w, who)
+      ws.send(JSON.stringify({ t: 'profile', uid: who, p }))
       return
     }
     const ticked = M.tickWorld(w)

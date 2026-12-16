@@ -5,6 +5,7 @@ import { GameError, closeRoute, hireAgent, newGame, sellPlane, simulateDay, worl
 import { stepFuelMarket } from './fuel'
 import { addBaseRival, stepAI } from './ai'
 import { realNameClash } from './realAirlines'
+import { publicView, type PublicAirline } from './profile'
 import { lastMonthResult } from './history'
 import { CLASSES, type AIAirline, type AIRoute, type GameState, type NewsItem, type Settings, type SharedWorks } from './types'
 
@@ -234,6 +235,13 @@ export function playerView(w: World, uid: string): GameState {
   const copy = JSON.parse(JSON.stringify(g)) as GameState
   detach(w, uid)
   return copy
+}
+
+/** Another player's airline as anyone may see it (profile and watching along on the map). */
+export function playerProfile(w: World, uid: string): PublicAirline | null {
+  const o = w.players[uid]
+  if (!o) return null
+  return publicView(o.state, 'h:' + uid, { player: o.user, human: uid, color: playerColor(uid) })
 }
 
 /** One game day for the whole world. */
