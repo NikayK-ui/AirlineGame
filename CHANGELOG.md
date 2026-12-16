@@ -1,5 +1,19 @@
 # Airline Game: patchnotes
 
+## Versie 1.5.2.2 (2026-12-16)
+
+### Nieuws
+
+- Weerberichten verdwijnen na 2 weken uit het nieuws, zodat belangrijker nieuws zichtbaar blijft.
+
+<details><summary>English</summary>
+
+### News
+
+- Weather reports leave the news after 2 weeks, so more important news stays visible.
+
+</details>
+
 ## Versie 1.5.2.1 (2026-12-16)
 
 ### Nieuw

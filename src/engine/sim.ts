@@ -972,8 +972,19 @@ export function worldDay(s: GameState) {
 }
 
 /** One game day. With world = false only the airline's own day runs (multiplayer: the server did the world part). */
+/** Weather news (storms, snow, fog, ...) disappears after this many days, so more important news stays in view. */
+export const WEATHER_NEWS_DAYS = 14
+const WEATHER_NEWS = /^(event\.(start|end)\.(storm|hurricane|typhoon|cyclone|sandstorm|snow|fog|ice|monsoon|thunder|wind|heat|smoke)|news\.snow)$/
+
+export function pruneWeatherNews(s: { day: number; news: NewsItem[] }) {
+  if (s.news.some((n) => s.day - n.day > WEATHER_NEWS_DAYS && WEATHER_NEWS.test(n.key))) {
+    s.news = s.news.filter((n) => s.day - n.day <= WEATHER_NEWS_DAYS || !WEATHER_NEWS.test(n.key))
+  }
+}
+
 export function simulateDay(s: GameState, world = true) {
   if (s.financeState === 'bankrupt') return
+  pruneWeatherNews(s)
   if (world) worldDay(s)
 
   // statuses

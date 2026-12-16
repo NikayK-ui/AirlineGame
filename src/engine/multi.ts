@@ -1,7 +1,7 @@
 import { airport } from './data'
 import { refFare, startCash, yearOf } from './economy'
 import { ACTIONS } from './actions'
-import { GameError, closeRoute, hireAgent, newGame, sellPlane, simulateDay, worldDay } from './sim'
+import { GameError, closeRoute, pruneWeatherNews, hireAgent, newGame, sellPlane, simulateDay, worldDay } from './sim'
 import { stepFuelMarket } from './fuel'
 import { addBaseRival, stepAI } from './ai'
 import { realNameClash } from './realAirlines'
@@ -288,6 +288,7 @@ function simulateDayWorldRest(host: GameState) {
   stepFuelMarket(host, rnd)
   for (const n of stepAI(host, rnd)) host.news.unshift({ day: host.day, key: n.key, params: { ...n.params, v: (host.day * 7 + n.key.length) % 4 }, scope: 'world' })
   if (host.news.length > 300) host.news.length = 300
+  pruneWeatherNews(host)
   host.seed = seed
 }
 
