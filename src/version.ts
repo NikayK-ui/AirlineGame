@@ -1,5 +1,5 @@
 /** The game version players see. Bump the minor number (1.5, 1.6, ...) for big gameplay updates and the patch number (1.4.1, 1.4.2, ...) for small fixes and add a CHANGELOG entry at the top. */
-export const VERSION = '1.5.3'
+export const VERSION = '1.5.2.1'
 
 export interface ChangelogEntry {
   version: string
@@ -10,56 +10,22 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
-    version: '1.5.3',
+    version: '1.5.2.1',
     date: '2026-12-16',
-    nl: [{ title: 'Wereldnieuws over spelers', items: ['Online staat in het wereldnieuws als een speler vliegtuigen koopt of least, bijvoorbeeld "American Blue Air 👤 heeft 3 keer een Boeing 737-200 geleased." Ook tweedehands aankopen komen erin.'] }],
-    en: [{ title: 'World news about players', items: ['Online, the world news shows when a player buys or leases aircraft, for example "American Blue Air 👤 leased 3 Boeing 737-200s." Used purchases are included too.'] }],
+    nl: [{ title: 'Nieuw', items: ['Wereldnieuws meldt online wanneer een speler 👤 vliegtuigen koopt of least.'] }],
+    en: [{ title: 'New', items: ['Online, the world news reports when a player 👤 buys or leases aircraft.'] }],
   },
   {
     version: '1.5.2',
     date: '2026-12-16',
-    nl: [
-      {
-        title: 'Kopen en leasen: vlootfamilies',
-        items: [
-          'Online: in werelden die al bestonden voor versie 1.5 zag de server je huidige vlootfamilies als nieuw. Kopen of leasen van een type dat je al vloog werd daardoor geweigerd of kostte onterecht omscholing. Je families tellen nu gewoon als bekend.',
-          'Bij leasen van een type uit een nieuwe vlootfamilie telde de omscholing wel mee in de controle, maar stond die niet in het bedrag onder de knop. Nu zie je daar het totaal dat je contant nodig hebt: de eerste 6 maanden plus de omscholing.',
-        ],
-      },
-    ],
-    en: [
-      {
-        title: 'Buying and leasing: fleet families',
-        items: [
-          'Online: in worlds that existed before version 1.5 the server saw your current fleet families as new. Buying or leasing a type you already flew was refused or wrongly charged conversion. Your families now count as known.',
-          'When leasing a type from a new fleet family, the conversion cost was checked but not shown in the amount under the button. It now shows the total cash you need: the first 6 months plus the conversion.',
-        ],
-      },
-    ],
+    nl: [{ title: 'Opgelost', items: ['Online: leasen of kopen van een type dat je al vloog werd soms geweigerd (werelden van vóór 1.5).', 'Leasebedrag onder de knop telt nu de omscholing voor een nieuwe familie mee.'] }],
+    en: [{ title: 'Fixed', items: ['Online: leasing or buying a type you already flew was sometimes refused (worlds from before 1.5).', 'Lease amount under the button now includes the conversion for a new family.'] }],
   },
   {
     version: '1.5.1',
     date: '2026-12-16',
-    nl: [
-      {
-        title: 'Vraag en bezetting per klasse',
-        items: [
-          'Een route laat nu per klasse (Economy, Premium, Business, First) zien hoeveel stoelen je biedt, hoeveel passagiers je vervoert, de bezetting in % en de markt van vandaag. Zo zie je meteen of bijvoorbeeld Business halfleeg vliegt terwijl Economy vol zit.',
-          'In de routelijst staat achter de totale bezetting ook de bezetting per klasse.',
-          'De schatting van de vraag is nu altijd per klasse, ook zonder marktonderzoeker (±40%). Elke klasse heeft een eigen marge. Een marktonderzoeker maakt dit nauwkeuriger: niveau 1 ±20%, niveau 2 ±10%, niveau 3 ±3%.',
-        ],
-      },
-    ],
-    en: [
-      {
-        title: 'Demand and load per class',
-        items: [
-          'A route now shows per class (Economy, Premium, Business, First) how many seats you offer, how many passengers you carry, the load factor and today\'s market. You see right away if Business flies half empty while Economy is full.',
-          'The route list shows the load per class next to the total load.',
-          'The demand estimate is now always split per class, also without a market researcher (±40%). Each class has its own margin. A market researcher makes it more accurate: level 1 ±20%, level 2 ±10%, level 3 ±3%.',
-        ],
-      },
-    ],
+    nl: [{ title: 'Nieuw', items: ['Per klasse op elke route: stoelen, passagiers, bezetting en markt.', 'Vraagschatting altijd per klasse (±40% zonder onderzoeker, ±20/10/3% met).'] }],
+    en: [{ title: 'New', items: ['Per class on every route: seats, passengers, load and market.', 'Demand estimate always per class (±40% without researcher, ±20/10/3% with).'] }],
   },
   {
     version: '1.5',
