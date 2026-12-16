@@ -3,7 +3,7 @@ import { defaultConfig, refFare } from './economy'
 import { defaultRegPrefix } from './sim'
 import { distanceKm } from './geo'
 import { lastMonthResult } from './history'
-import type { AIAirline, AircraftType, Base, GameState, Livery, Plane, Route, RouteStats } from './types'
+import type { AIAirline, AircraftType, Base, GameState, Livery, LiveryDesign, Plane, Route, RouteStats } from './types'
 
 // ---------- airline profiles ----------
 // What anyone may see of another airline: fleet, routes with frequencies and fares, bases, livery and the airline's
@@ -30,7 +30,9 @@ export interface PublicAirline {
   stars?: number
   alliance: string | null
   livery?: Livery
-  subsidiary?: { name: string; color: string; kind: string }
+  subsidiary?: { name: string; color: string; kind: string; livery?: Livery }
+  /** Only the library designs that fly on special planes. */
+  liveryLibrary?: LiveryDesign[]
   cargoDivision?: string | null
   bases: Base[]
   planes: Plane[]
@@ -54,7 +56,7 @@ export function publicView(g: GameState, key: string, extra: { player?: string; 
     .map((p) => ({
       id: p.id, typeId: p.typeId, reg: p.reg, builtDay: p.builtDay, owned: true, leaseMonthly: 0, value: 0,
       config: p.config, condition: 100, turnaround: p.turnaround, status: p.status, statusUntil: 0, base: p.base,
-      schedule: p.schedule.map((a) => ({ ...a })), ...(p.freighter ? { freighter: true } : {}), ...(p.sub ? { sub: true } : {}),
+      schedule: p.schedule.map((a) => ({ ...a })), ...(p.freighter ? { freighter: true } : {}), ...(p.sub ? { sub: true } : {}), ...(p.special ? { special: p.special } : {}),
       ...(p.retrofits?.length ? { retrofits: [...p.retrofits] } : {}),
     }))
   const routes: Route[] = g.routes.map((r) => ({
@@ -71,7 +73,8 @@ export function publicView(g: GameState, key: string, extra: { player?: string; 
     key, name: g.settings.airlineName, player: extra.player, human: extra.human, color: extra.color ?? g.livery?.tail ?? '#1971c2',
     home: g.settings.homeIata, foundedYear: g.foundedYear ?? g.settings.startYear, stars: g.stars,
     alliance: g.playerAlliance?.id ?? null, livery: g.livery,
-    subsidiary: g.subsidiary ? { name: g.subsidiary.name, color: g.subsidiary.color, kind: g.subsidiary.kind } : undefined,
+    subsidiary: g.subsidiary ? { name: g.subsidiary.name, color: g.subsidiary.color, kind: g.subsidiary.kind, ...(g.subsidiary.livery ? { livery: g.subsidiary.livery } : {}) } : undefined,
+    liveryLibrary: (g.liveryLibrary ?? []).filter((d) => g.planes.some((p) => p.special === d.id && p.status !== 'delivery')),
     cargoDivision: g.cargoDivision?.name ?? null, bases, planes, routes,
     history: (g.history ?? []).slice(-120).map((h) => ({ m: h.m, income: h.income, costs: h.costs, pax: h.pax, planes: h.planes })),
     monthRevenue: month.revenue, monthProfit: month.profit, milestones: g.milestones, day: g.day,

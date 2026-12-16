@@ -6,7 +6,8 @@ import { badgesOf, TIERS } from '../engine/milestones'
 import { aiStars } from '../engine/stars'
 import { familyOfType } from '../engine/families'
 import { BarChart } from './Charts'
-import { LogoBadge } from './Livery'
+import { LogoBadge, liveryOf, planeLivery } from './Livery'
+import { AircraftArt } from './AircraftArt'
 import { Stars } from './Stars'
 import { useUi } from './uiState'
 
@@ -98,6 +99,11 @@ export function Profile({ id, onClose }: { id: string; onClose: () => void }) {
           )}
         </div>
         {a.estimated && <p className="muted small">{t('prof.estimated')}</p>}
+        {typeRows[0] && (
+          <div className="livery-preview">
+            <AircraftArt type={aircraft(typeRows[0][0])} livery={liveryOf(a.livery)} airline={a.name} width={420} />
+          </div>
+        )}
       </div>
 
       <div className="tiles">
@@ -134,12 +140,17 @@ export function Profile({ id, onClose }: { id: string; onClose: () => void }) {
             {typeRows.map(([typeId, list]) => (
               <Fragment key={typeId}>
                 <tr className="clickable" onClick={() => setOpenType(openType === typeId ? null : typeId)}>
-                  <td><b>{aircraft(typeId).name}</b> <span className="muted small">{familyOfType(typeId)}</span></td>
+                  <td><span className="plane-thumb"><AircraftArt type={aircraft(typeId)} livery={liveryOf(a.livery)} airline={a.name} width={64} /></span> <b>{aircraft(typeId).name}</b> <span className="muted small">{familyOfType(typeId)}</span></td>
                   <td className="num">{list.length}×</td>
                   <td className="muted small">{t('prof.avgAge', { n: (list.reduce((v, p) => v + ageOf(p.builtDay), 0) / list.length).toFixed(1) })}</td>
                 </tr>
                 {openType === typeId && (
-                  <tr><td colSpan={3} className="small muted">{list.map((p) => `${p.reg} (${ageOf(p.builtDay).toFixed(0)} ${t('fleet.years')})`).join(' · ')}</td></tr>
+                  <tr><td colSpan={3} className="small muted prof-planes">{list.map((p) => (
+                    <span key={p.id} className="prof-plane">
+                      <span className="plane-thumb"><AircraftArt type={aircraft(p.typeId)} livery={planeLivery(a, p)} airline={p.sub && a.subsidiary ? a.subsidiary.name : a.name} width={56} /></span>
+                      {p.reg} ({ageOf(p.builtDay).toFixed(0)} {t('fleet.years')})
+                    </span>
+                  ))}</td></tr>
                 )}
               </Fragment>
             ))}
