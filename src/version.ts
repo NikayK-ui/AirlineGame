@@ -1,5 +1,5 @@
 /** The game version players see. Bump the minor number (1.5, 1.6, ...) for big gameplay updates and the patch number (1.4.1, 1.4.2, ...) for small fixes and add a CHANGELOG entry at the top. */
-export const VERSION = '1.4.1'
+export const VERSION = '1.4.2'
 
 export interface ChangelogEntry {
   version: string
@@ -9,6 +9,26 @@ export interface ChangelogEntry {
 }
 
 export const CHANGELOG: ChangelogEntry[] = [
+  {
+    version: '1.4.2',
+    date: '2026-12-16',
+    nl: [
+      {
+        title: 'Kopen: filter op fabrikant',
+        items: [
+          'Bij Vliegtuigen kopen kun je nu filteren op fabrikant, bijvoorbeeld alleen Boeing of alleen Airbus. Achter elke fabrikant zie je hoeveel types er op dat moment te koop zijn. Werkt ook bij tweedehands toestellen.',
+        ],
+      },
+    ],
+    en: [
+      {
+        title: 'Buying: filter by manufacturer',
+        items: [
+          'When buying aircraft you can now filter by manufacturer, for example only Boeing or only Airbus. Each manufacturer shows how many types are on sale right now. Also works for used aircraft.',
+        ],
+      },
+    ],
+  },
   {
     version: '1.4.1',
     date: '2026-12-16',

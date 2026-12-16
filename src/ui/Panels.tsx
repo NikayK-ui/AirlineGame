@@ -780,17 +780,32 @@ export function Market() {
   const [minRange, setMinRange] = useState('')
   const [maxRunway, setMaxRunway] = useState('')
   const [fitsBase, setFitsBase] = useState(false)
+  const [maker, setMaker] = useState('')
   const year = yearOf(s)
   const baseRunway = base ? effectiveRunway(s, airport(base)) : 0
   const passes = (a: AircraftType) =>
-    (!minRange || a.range >= Number(minRange)) && (!maxRunway || a.runway <= Number(maxRunway)) && (!fitsBase || a.runway <= baseRunway)
+    (!minRange || a.range >= Number(minRange)) && (!maxRunway || a.runway <= Number(maxRunway)) && (!fitsBase || a.runway <= baseRunway) && (!maker || a.maker === maker)
   const list = useMemo(
     () => AIRCRAFT.filter((a) => availableNew(a, year) && !!a.freighter === (kind === 'cargo') && (!q || a.name.toLowerCase().includes(q.toLowerCase())) && passes(a)).sort((a, b) => a.seats - b.seats || (a.payload ?? 0) - (b.payload ?? 0)),
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [year, q, kind, minRange, maxRunway, fitsBase, baseRunway],
+    [year, q, kind, minRange, maxRunway, fitsBase, baseRunway, maker],
   )
+  // Manufacturers on offer in the current tab (new: this year + pax/cargo; used: what's on the used market), with counts
+  const makerPool: AircraftType[] =
+    tab === 'new' ? AIRCRAFT.filter((a) => availableNew(a, year) && !!a.freighter === (kind === 'cargo')) : s.usedMarket.map((o) => aircraft(o.typeId))
+  const makerCounts = new Map<string, number>()
+  for (const a of makerPool) makerCounts.set(a.maker, (makerCounts.get(a.maker) ?? 0) + 1)
+  const makers = [...makerCounts.keys()].sort((a, b) => a.localeCompare(b))
   const filters = (
     <div className="row wrap market-filters">
+      <label className="inline">
+        {t('market.maker')}
+        <select value={maker} onChange={(e) => setMaker(e.target.value)}>
+          <option value="">{t('fleet.allMakers')}</option>
+          {maker && !makerCounts.has(maker) && <option value={maker}>{maker} (0)</option>}
+          {makers.map((m) => <option key={m} value={m}>{m} ({makerCounts.get(m)})</option>)}
+        </select>
+      </label>
       <label className="inline">
         {t('market.minRange')}
         <input type="number" min={0} step={500} value={minRange} placeholder="km" onChange={(e) => setMinRange(e.target.value)} style={{ width: 90 }} />
