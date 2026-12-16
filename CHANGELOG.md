@@ -15,7 +15,7 @@
 ### Vliegvelden
 
 - Plattegrond op elke vliegveldkaart: echte banen, eigen terminal per vliegveld.
-- Je toestellen landen, taxiën, staan aan de gate en vertrekken op hun tijden; anderen in grijs.
+- Je toestellen landen, taxiën, staan aan de gate en vertrekken, in je livery en met een eigen model per soort toestel; anderen in grijs.
 - Baan in gebruik volgt de wind.
 - 3D-weergave met draaibare camera (2D blijft standaard).
 
@@ -34,7 +34,7 @@
 ### Airports
 
 - Airport plan on every airport card: real runways, own terminal per airport.
-- Your planes land, taxi, park and leave at their times; others in grey.
+- Your planes land, taxi, park and leave, in your livery with a model per kind of aircraft; others in grey.
 - Runway in use follows the wind.
 - 3D view with a camera you can turn (2D stays the default).
 
