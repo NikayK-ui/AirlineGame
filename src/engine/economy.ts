@@ -1,4 +1,4 @@
-import { airport } from './data'
+import { AIRCRAFT, airport, availableNew } from './data'
 import { AIRPORT_PAX } from './airportTraffic'
 import { CLASSES, type AircraftType, type Airport, type Cabin, type Catering, type ClassKey, type ClassProduct, type Config, type GameState, type Ife, type PriceLevel, type SaleItem, type ShopItem } from './types'
 
@@ -478,8 +478,34 @@ export function fuelPricePerKg(s: GameState): number {
   return p
 }
 
-export function startCash(_year: number, difficulty: number): number {
-  return (60 - 3.5 * difficulty) * 1e6 * EUR_PER_USD
+/** The plane a new airline is built around: the newest Boeing 737 on sale in the start year (cheapest of the newest
+ *  generation). Before the 737 existed: the newest airliner of 60-190 seats with some range. */
+export function starterType(year: number): AircraftType {
+  const avail = AIRCRAFT.filter((t) => !t.freighter && t.seats > 0 && availableNew(t, year))
+  let c = avail.filter((t) => t.name.startsWith('Boeing 737'))
+  if (!c.length) c = avail.filter((t) => t.seats >= 60 && t.seats <= 190 && t.range >= 1500)
+  if (!c.length) c = avail
+  const newest = Math.max(...c.map((t) => t.from))
+  c = c.filter((t) => t.from >= newest - 2)
+  return c.sort((a, b) => newPrice(a, year) - newPrice(b, year))[0]
+}
+
+/** Starter discount on the first plane. */
+export const STARTER_DISCOUNT = 0.2
+
+/** Pocket money left after buying the starter plane, for losses in the first days: EUR 0.75M at difficulty 0 down to 0.25M at 10. */
+export function pocketMoney(difficulty: number): number {
+  return (0.75 - 0.05 * difficulty) * 1e6
+}
+
+/** The most the first plane costs: the newest 737 with the starter discount. */
+export function starterPrice(year: number, _difficulty?: number): number {
+  return newPrice(starterType(year), year) * (1 - STARTER_DISCOUNT)
+}
+
+/** Enough to buy the newest 737 with the starter discount, plus a little pocket money. Nothing more: you grow from what that plane earns. */
+export function startCash(year: number, difficulty: number): number {
+  return starterPrice(year, difficulty) + pocketMoney(difficulty)
 }
 
 export function runwayOf(a: Airport): number {

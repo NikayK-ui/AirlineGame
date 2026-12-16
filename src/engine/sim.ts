@@ -2,7 +2,7 @@ import { AIRCRAFT, AIRPORTS, aircraft, airport, availableNew } from './data'
 import {
   CATERING_OPTIONS, DAYS_PER_YEAR, IFE_FROM, IFE_OPTIONS, defaultClassProduct, WIFI_FROM, cabinSpace, commonalityDiscount, defaultConfig, defaultPrices,
   gateFee, ifeInstallCost, EUR_PER_USD, cpi, inRegion, maintPerHour, attractiveness, marketDemand, marketShare, money2020, outsideWeight, newPrice, refFare, revenueMultiplier,
-  runwayOf, classService, dutyFreePerPax, shopShare, isHolidayAirport, standardTurnaround, startCash, typeBaseMaintPerDay, weeklySlots, wifiInstallCost,
+  runwayOf, classService, dutyFreePerPax, shopShare, isHolidayAirport, standardTurnaround, startCash, starterPrice, starterType, typeBaseMaintPerDay, weeklySlots, wifiInstallCost,
   yearFrac, yearOf,
 } from './economy'
 import { distanceKm } from './geo'
@@ -224,20 +224,30 @@ export function newGame(settings: Settings): GameState {
 // ---------- purchases ----------
 
 export function firstPlaneCap(s: GameState): number {
-  return startCash(s.settings.startYear, s.settings.difficulty) * 0.5
+  return starterPrice(s.foundedYear ?? s.settings.startYear, s.settings.difficulty)
 }
 
-/** The starter deal only covers small jets and props: up to the size of a Boeing 737-200. */
-export const FIRST_DEAL_MAX_SEATS = 130
+/** The starter deal covers passenger planes up to the size of the starter 737 of the start year. */
+export function firstDealMaxSeats(s: GameState): number {
+  return starterType(s.foundedYear ?? s.settings.startYear).seats
+}
 
 export function dealApplies(s: GameState, typeId: string): boolean {
   const t = aircraft(typeId)
-  return s.firstPlaneDeal && !t.freighter && t.seats <= FIRST_DEAL_MAX_SEATS
+  return s.firstPlaneDeal && !t.freighter && t.seats <= firstDealMaxSeats(s)
 }
 
 export function buyPrice(s: GameState, typeId: string): number {
   const p = newPrice(aircraft(typeId), yearFrac(s))
   return dealApplies(s, typeId) ? Math.min(p, firstPlaneCap(s)) : p
+}
+
+/** A new lease is paid this many months up front in cash; the lessor then sends no bill for those months. */
+export const LEASE_PREPAY_MONTHS = 6
+
+/** Cash needed to sign a lease for `count` planes of a type. */
+export function leasePrepay(s: GameState, typeId: string, count = 1): number {
+  return leaseMonthly(s, typeId) * (1 - bulkDiscount(count)) * LEASE_PREPAY_MONTHS * count
 }
 
 export function leaseMonthly(s: GameState, typeId: string): number {
@@ -347,10 +357,11 @@ function order(s: GameState, typeId: string, base: string, owned: boolean, templ
     }
   } else {
     const monthly = leaseMonthly(s, typeId) * (1 - discount)
-    assertCanSpend(s, monthly * 2)
-    s.cash -= monthly * 2 // deposit
+    assertCanSpend(s, monthly * LEASE_PREPAY_MONTHS)
+    s.cash -= monthly * LEASE_PREPAY_MONTHS // the first months are paid in cash up front
     p = makePlane(s, typeId, base, s.day + days, false, 0, monthly, days)
     p.leaseEnd = s.day + days + LEASE_YEARS * DAYS_PER_YEAR
+    p.leasePaidUntil = s.day + days + LEASE_PREPAY_MONTHS * 30
   }
   s.planes.push(p)
   const tpl = templateId ? s.templates.find((x) => x.id === templateId && x.typeId === typeId) : undefined
@@ -382,7 +393,7 @@ export function buyNew(s: GameState, typeId: string, base: string, templateId?: 
 
 export function leaseNew(s: GameState, typeId: string, base: string, templateId?: string, count = 1) {
   const d = bulkDiscount(count)
-  if (leaseMonthly(s, typeId) * (1 - d) * 2 * count > s.cash) throw new GameError('err.noCash')
+  if (leasePrepay(s, typeId, count) > s.cash) throw new GameError('err.noLeaseCash', { n: LEASE_PREPAY_MONTHS })
   let prev: number | undefined
   for (let i = 0; i < count; i++) prev = order(s, typeId, base, false, templateId, d, prev).statusUntil
 }
@@ -1065,7 +1076,7 @@ export function simulateDay(s: GameState, world = true) {
     const age = planeAgeYears(s, p)
     if (p.status === 'delivery') continue
     p.value *= 1 - 0.05 / DAYS_PER_YEAR
-    if (!p.owned) L.leases += p.leaseMonthly / 30
+    if (!p.owned && !(p.leasePaidUntil !== undefined && s.day < p.leasePaidUntil)) L.leases += p.leaseMonthly / 30
     const discount = (1 - commonalityDiscount(typeCount.get(p.typeId) ?? 1)) * (baseOf(s, p.base)?.mro ? MRO_MAINT : 1)
     L.maintenance += maintPerHour(t, yearFrac(s)) * 0.5 * discount
     const flying = p.status === 'active' || covered.has(p.id)

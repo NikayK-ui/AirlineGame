@@ -3,14 +3,14 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import { useRunningGame } from '../game'
 import { AIRCRAFT, aircraft, airport, availableNew } from '../engine/data'
 import {
-  commonalityDiscount, gateFee, maintPerHour, newPrice, refFare, standardTurnaround, typeBaseMaintPerDay, yearFrac, yearOf,
+  commonalityDiscount, gateFee, starterType, maintPerHour, newPrice, refFare, standardTurnaround, typeBaseMaintPerDay, yearFrac, yearOf,
 } from '../engine/economy'
 import { distanceKm } from '../engine/geo'
 import { CONNECT_TIMES, connectTimeOf } from '../engine/connections'
 import { baseProblem, routeRightsProblem } from '../engine/rules'
 import {
   HUB_MIN_PLANES, USED_MARKET_FROM_DAY, assign, bulkDiscount, deliveredCount, baseCost, baseOf, buyNew, buyPrice, buyUsed, checkCost, closeRoute,
-  companyValue, countByType, delayChance, deliveryPace, isWidebody, lineBusyUntil, orderSchedule, productionLine, effectiveRunway, firstPlaneCap, gateFactor,
+  companyValue, countByType, delayChance, deliveryPace, isWidebody, lineBusyUntil, orderSchedule, productionLine, effectiveRunway, firstPlaneCap, gateFactor, firstDealMaxSeats, LEASE_PREPAY_MONTHS, leasePrepay,
   isOver, leaseMonthly, leaseNew, subOrder, subReady, ledgerCosts, ledgerIncome, orderTotal, maxExtraWeekly, minTurnaround, openBase, openRoute, planeAgeYears,
   convertPlane, staffCount, planeHoursPerWeek, repayLoan, setCargoPrice, routeProblem, sellPlane, setPrices, setManualPrice, setReg, setReserve,
   pickReserve, setConnectTime, setTurnaround, slotsAt, slotsUsed, startCheck, startUpgrade, upgradeCost,
@@ -834,7 +834,7 @@ export function Market() {
           </select>
         </label>
       </div>
-      {s.firstPlaneDeal && <div className="alert info">{t('market.deal', { p: money(firstPlaneCap(s)) })}</div>}
+      {s.firstPlaneDeal && <div className="alert info">{t('market.deal', { p: money(firstPlaneCap(s)), type: starterType(s.foundedYear ?? s.settings.startYear).name, seats: firstDealMaxSeats(s) })}</div>}
       {tab === 'new' && (
         <>
           <div className="seg">
@@ -946,6 +946,7 @@ function TypeCard({ a, base, onRange }: { a: AircraftType; base: string; onRange
         </button>
         <button className="link" onClick={onRange}>{t('market.showRange')}</button>
       </div>
+      <p className={'small ' + (leasePrepay(s, a.id, count) > s.cash ? 'bad' : 'muted')}>{t('market.leasePrepay', { n: LEASE_PREPAY_MONTHS, p: money(leasePrepay(s, a.id, count)) })}</p>
     </div>
   )
 }

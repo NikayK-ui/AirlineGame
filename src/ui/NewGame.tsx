@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { useGame } from '../game'
 import { airport } from '../engine/data'
-import { startCash } from '../engine/economy'
+import { pocketMoney, startCash, starterType } from '../engine/economy'
 import { realNameClash } from '../engine/realAirlines'
 import { AirportSearch } from './AirportSearch'
 import type { Settings, TrafficRights } from '../engine/types'
@@ -107,6 +107,8 @@ export function NewGame({ onBack, world }: Props) {
         <p className="muted small">{t('new.realAIHelp')}</p>
         <p>
           {t('new.cash')}: <b>{money(startCash(startYear, difficulty))}</b>
+          <br />
+          <span className="muted small">{t('new.cashHelp', { type: starterType(startYear).name, pocket: money(pocketMoney(difficulty)) })}</span>
         </p>
         {(() => {
           const settings: Settings = { airlineName: name.trim(), homeIata: home, startYear, endYear, difficulty, minutesPerDay: minutes, trafficRights: rights, openSkies, historicEvents: historic, realAirlines: realAI }

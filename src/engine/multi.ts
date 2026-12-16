@@ -1,5 +1,5 @@
 import { airport } from './data'
-import { refFare } from './economy'
+import { refFare, startCash, yearOf } from './economy'
 import { ACTIONS } from './actions'
 import { GameError, closeRoute, hireAgent, newGame, sellPlane, simulateDay, worldDay } from './sim'
 import { stepFuelMarket } from './fuel'
@@ -65,8 +65,10 @@ export function joinWorld(w: World, uid: string, user: string, airlineName: stri
   state.playerId = uid
   state.codeshares = []
   state.playerAlliance = null
-  // Late joiners start on the world's current day, with the start money of the world.
+  // Late joiners start on the world's current day, with enough money for the newest 737 of that day.
   state.day = w.host.day
+  state.foundedYear = yearOf(state)
+  state.cash = startCash(state.foundedYear, state.settings.difficulty)
   for (const b of state.bases) b.openedDay = w.host.day
   state.news = []
   const slot: PlayerSlot = { uid, user, state, lastSeen: now, joined: now }

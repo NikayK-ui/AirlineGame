@@ -106,6 +106,8 @@ export interface Plane {
   retrofits?: ('winglets' | 'engine' | 'seats')[]
   /** Leased planes: the game day the lease ends and the plane goes back to the lessor. */
   leaseEnd?: number
+  /** Leased planes: the first months were paid up front; no lease bill before this game day. */
+  leasePaidUntil?: number
   /** Fleet renewal: the old plane this new one will replace on delivery, and the other way round. */
   replaces?: string
   replacedBy?: string
@@ -346,6 +348,8 @@ export interface GameState {
   events: ActiveEvent[]
   news: NewsItem[]
   ledger: LedgerDay[]
+  /** Year the airline was founded (late joiners online): the starter deal follows the 737 of that year. */
+  foundedYear?: number
   firstPlaneDeal: boolean
   regPrefix: string
   regCounter: number
