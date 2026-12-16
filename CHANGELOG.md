@@ -15,6 +15,13 @@
 - Leasen kan alleen als je de eerste 6 maanden direct contant betaalt (voor een 737-200 in 1970 ongeveer €1,4 mln). Die 6 maanden krijg je daarna geen leaserekening.
 - Wie later in een online wereld instapt, krijgt geld voor de nieuwste 737 van dat moment.
 
+### Realistischer onweer
+
+- Buien op koufronten en daarachter zijn niet meer allemaal onweersbuien. Of een bui onweer wordt, hangt nu af van plek en seizoen, zoals op echte bliksemkaarten.
+- Boven open oceaan geeft een winterfront vooral regen en maar af en toe onweer. Het staartje van een front in de subtropen (zoals bij de Canarische Eilanden en de Bahama's) wordt zwakker en geeft bijna geen onweer meer.
+- Warme zeeën houden hun winteronweer: de Golfstroom, de Golf van Mexico, de Kuroshio bij Japan, de zeeën bij Zuid-Afrika en Oost-Australië, en de Middellandse Zee (die in herfst en winter juist het meeste onweer heeft).
+- Zomeronweer boven land (VS, Europa, China, Argentinië) blijft zoals het was. Gewone regen blijft op de kaart en daar vliegen toestellen gewoon doorheen.
+
 <details><summary>English</summary>
 
 ### New delivery times
@@ -29,6 +36,13 @@
 - Your starting capital is now just enough for one new Boeing 737 of your start year (the newest one on sale) with the starter discount, plus a little pocket money for the first days. After that you earn it with that one plane. In 1970 that is a 737-200 and you start with €20.7M.
 - Leasing needs the first 6 months paid in cash up front (about €1.4M for a 737-200 in 1970). You get no lease bill for those 6 months.
 - Players who join an online world later get money for the newest 737 of that moment.
+
+### More realistic thunderstorms
+
+- Showers on and behind cold fronts are no longer all thunderstorms. Whether a shower becomes a storm now depends on place and season, as on real lightning maps.
+- Over the open ocean a winter front mostly brings rain and only now and then a storm. The trailing end of a front in the subtropics (such as near the Canary Islands and the Bahamas) weakens and rarely gives thunder.
+- Warm seas keep their winter thunder: the Gulf Stream, the Gulf of Mexico, the Kuroshio near Japan, the seas off South Africa and eastern Australia, and the Mediterranean (whose stormiest season is autumn and winter).
+- Summer thunder over land (US, Europe, China, Argentina) stays as it was. Ordinary rain stays on the map and planes simply fly through it.
 
 </details>
 
