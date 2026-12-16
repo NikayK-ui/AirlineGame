@@ -93,7 +93,7 @@ export function agentMonthly(s: GameState, d: AgentDef, level: number): number {
 
 export const AGENTS: AgentDef[] = [
   { kind: 'maintenance', minPlanes: 3, salary: [6_000, 20_000, 50_000], perPlane: [800, 3_000, 9_000], available: true },
-  { kind: 'research', minPlanes: 0, salary: [40_000, 150_000, 400_000], perPlane: [500, 2_000, 6_000], available: true },
+  { kind: 'research', minPlanes: 0, salary: [40_000, 150_000, 400_000], perPlane: [500, 2_000, 3_334], available: true },
   { kind: 'fuel', minPlanes: 10, salary: [8_000, 15_000, 25_000], available: true },
   { kind: 'marketing', minPlanes: 20, salary: [10_000, 18_000, 30_000], perPlane: [150, 500, 1_200], available: true },
   { kind: 'price', minPlanes: 50, salary: [15_000, 30_000, 50_000], perPlane: [300, 1_200, 3_500], available: true },
