@@ -269,7 +269,20 @@ export function makePlane(s: GameState, typeId: string, base: string, builtDay: 
   }
 }
 
-export const DAYS_PER_DELIVERY = 14
+/** Wide-body (twin-aisle) families, plus the An-124. Everything else is built as a narrow-body. */
+const WIDEBODY = /\b(A300|A310|A330|A340|A350|A380|747|767|777|787|DC-10|MD-11|L-1011|Il-86|Il-96|An-124)/
+
+export function isWidebody(t: AircraftType): boolean {
+  return WIDEBODY.test(t.name)
+}
+
+/**
+ * Delivery pace: the first plane of an order needs a lead time, the next planes of the same order follow at a fixed gap.
+ * Narrow-body: first after 3 weeks, then one every 2 weeks. Wide-body: first after 4 weeks, then one every 3 weeks.
+ */
+export function deliveryPace(t: AircraftType): { lead: number; gap: number } {
+  return isWidebody(t) ? { lead: 28, gap: 21 } : { lead: 21, gap: 14 }
+}
 
 /** Production line of a type: variants of one family share a line ("Boeing 737-800" -> "Boeing 737"). */
 export function productionLine(t: AircraftType): string {
@@ -277,15 +290,35 @@ export function productionLine(t: AircraftType): string {
   return /\d/.test(cut) ? cut : t.name
 }
 
-/** Days until a newly ordered plane of this type would arrive. The very first plane comes at once. */
-export function deliveryDays(s: GameState, typeId: string): number {
-  if (s.planes.length === 0) return 0
+/** Game day the last plane already on order on this type's production line arrives, or undefined if the line is free. */
+export function lineBusyUntil(s: GameState, typeId: string): number | undefined {
   const line = productionLine(aircraft(typeId))
-  let last = s.day
+  let last: number | undefined
   for (const p of s.planes) {
-    if (p.status === 'delivery' && productionLine(aircraft(p.typeId)) === line) last = Math.max(last, p.statusUntil)
+    if (p.status === 'delivery' && productionLine(aircraft(p.typeId)) === line) last = Math.max(last ?? 0, p.statusUntil)
   }
-  return last - s.day + DAYS_PER_DELIVERY
+  return last
+}
+
+/**
+ * Days until a newly ordered plane of this type would arrive. The very first plane of the airline comes at once.
+ * `prevInOrder` is the arrival day of the previous plane in the same order: then only the gap applies.
+ * A separate order queues behind everything already on order on the same production line and needs the full lead
+ * time again after that, so one big order is faster than several small ones.
+ */
+export function deliveryDays(s: GameState, typeId: string, prevInOrder?: number): number {
+  const { lead, gap } = deliveryPace(aircraft(typeId))
+  if (prevInOrder !== undefined) return Math.max(prevInOrder, s.day) - s.day + gap
+  if (s.planes.length === 0) return 0
+  const busy = lineBusyUntil(s, typeId)
+  return (busy !== undefined ? Math.max(busy, s.day) - s.day : 0) + lead
+}
+
+/** Arrival in days for each plane of an order of `count` planes of this type, if ordered now. */
+export function orderSchedule(s: GameState, typeId: string, count: number): number[] {
+  const out: number[] = []
+  for (let i = 0; i < count; i++) out.push(i === 0 ? deliveryDays(s, typeId) : deliveryDays(s, typeId, s.day + out[i - 1]))
+  return out
 }
 
 /** Small discount for ordering several aircraft of one type at once. */
@@ -296,11 +329,11 @@ export function bulkDiscount(count: number): number {
   return 0
 }
 
-function order(s: GameState, typeId: string, base: string, owned: boolean, templateId?: string, discount = 0): Plane {
+function order(s: GameState, typeId: string, base: string, owned: boolean, templateId?: string, discount = 0, prevInOrder?: number): Plane {
   const t = aircraft(typeId)
   if (!availableNew(t, yearOf(s))) throw new GameError('err.notAvailable')
   if (t.freighter && !s.cargoDivision) throw new GameError('err.needCargoDivision')
-  const days = deliveryDays(s, typeId)
+  const days = deliveryDays(s, typeId, prevInOrder)
   let p: Plane
   if (owned) {
     const deal = dealApplies(s, typeId)
@@ -343,13 +376,15 @@ export function orderTotal(s: GameState, typeId: string, count: number): number 
 export function buyNew(s: GameState, typeId: string, base: string, templateId?: string, count = 1) {
   if (orderTotal(s, typeId, count) > s.cash) throw new GameError('err.noCash')
   const d = bulkDiscount(count)
-  for (let i = 0; i < count; i++) order(s, typeId, base, true, templateId, d)
+  let prev: number | undefined
+  for (let i = 0; i < count; i++) prev = order(s, typeId, base, true, templateId, d, prev).statusUntil
 }
 
 export function leaseNew(s: GameState, typeId: string, base: string, templateId?: string, count = 1) {
   const d = bulkDiscount(count)
   if (leaseMonthly(s, typeId) * (1 - d) * 2 * count > s.cash) throw new GameError('err.noCash')
-  for (let i = 0; i < count; i++) order(s, typeId, base, false, templateId, d)
+  let prev: number | undefined
+  for (let i = 0; i < count; i++) prev = order(s, typeId, base, false, templateId, d, prev).statusUntil
 }
 
 export function buyUsed(s: GameState, offerId: string, base: string) {

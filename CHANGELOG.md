@@ -1,5 +1,25 @@
 # Airline Game: patchnotes
 
+## Versie 1.4.3 (2026-12-16)
+
+### Nieuwe levertijden
+
+- Narrow-body toestellen: het eerste toestel van een bestelling komt na 3 weken, daarna elke 2 weken één.
+- Widebody toestellen (zoals 747, 767, 777, A330, DC-10): het eerste toestel komt na 4 weken, daarna elke 3 weken één.
+- Een tweede, losse bestelling van dezelfde typefamilie sluit achter in de rij: de fabriek begint pas als je eerdere bestelling klaar is, en dan geldt weer de volle aanlooptijd. Eén grote bestelling is dus sneller dan een paar losse.
+- Bij het kopen zie je nu of een type narrow-body of widebody is, wanneer het eerste en laatste toestel komt, en tot wanneer de productielijn nog bezet is.
+
+<details><summary>English</summary>
+
+### New delivery times
+
+- Narrow-body aircraft: the first plane of an order arrives after 3 weeks, then one every 2 weeks.
+- Wide-body aircraft (such as 747, 767, 777, A330, DC-10): the first plane arrives after 4 weeks, then one every 3 weeks.
+- A second, separate order of the same type family joins the back of the queue: the factory starts only once your earlier order is done, and the full lead time applies again. One big order is faster than several small ones.
+- When buying you now see whether a type is narrow-body or wide-body, when the first and last plane arrive, and until when the production line is busy.
+
+</details>
+
 ## Versie 1.4.2 (2026-12-16)
 
 ### Geen namen van echte maatschappijen

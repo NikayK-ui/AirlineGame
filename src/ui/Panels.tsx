@@ -10,7 +10,7 @@ import { CONNECT_TIMES, connectTimeOf } from '../engine/connections'
 import { baseProblem, routeRightsProblem } from '../engine/rules'
 import {
   HUB_MIN_PLANES, USED_MARKET_FROM_DAY, assign, bulkDiscount, deliveredCount, baseCost, baseOf, buyNew, buyPrice, buyUsed, checkCost, closeRoute,
-  companyValue, countByType, delayChance, deliveryDays, effectiveRunway, firstPlaneCap, gateFactor,
+  companyValue, countByType, delayChance, deliveryPace, isWidebody, lineBusyUntil, orderSchedule, productionLine, effectiveRunway, firstPlaneCap, gateFactor,
   isOver, leaseMonthly, leaseNew, subOrder, subReady, ledgerCosts, ledgerIncome, orderTotal, maxExtraWeekly, minTurnaround, openBase, openRoute, planeAgeYears,
   convertPlane, staffCount, planeHoursPerWeek, repayLoan, setCargoPrice, routeProblem, sellPlane, setPrices, setManualPrice, setReg, setReserve,
   pickReserve, setConnectTime, setTurnaround, slotsAt, slotsUsed, startCheck, startUpgrade, upgradeCost,
@@ -884,11 +884,13 @@ export function Market() {
 }
 
 function TypeCard({ a, base, onRange }: { a: AircraftType; base: string; onRange: () => void }) {
-  const { s, t, money, act } = useRunningGame()
+  const { s, t, money, act, date } = useRunningGame()
   const templates = s.templates.filter((x) => x.typeId === a.id)
   const [tpl, setTpl] = useState('')
   const [count, setCount] = useState(1)
-  const days = deliveryDays(s, a.id)
+  const sched = orderSchedule(s, a.id, count)
+  const days = sched[0]
+  const busy = lineBusyUntil(s, a.id)
   const disc = bulkDiscount(count)
   const [forSub, setForSub] = useState(false)
   const toSub = forSub && !!s.subsidiary && subReady(s)
@@ -909,7 +911,13 @@ function TypeCard({ a, base, onRange }: { a: AircraftType; base: string; onRange
         <span>{t('market.fuel')} {a.fuel.toLocaleString()} kg/h</span>
       </div>
       {a.note && <p className="muted small">{a.note}</p>}
-      <p className="small">{days === 0 ? t('market.now') : t('market.deliveryIn', { n: days })}</p>
+      <p className="small">
+        <span className="chip">{t(isWidebody(a) ? 'market.wide' : 'market.narrow')}</span>{' '}
+        {count > 1
+          ? t('market.deliverySeries', { first: days, gap: deliveryPace(a).gap, last: sched[sched.length - 1] })
+          : days === 0 ? t('market.now') : t('market.deliveryIn', { n: days })}
+      </p>
+      {busy !== undefined && busy > s.day && <p className="muted small">⏳ {t('market.lineBusy', { line: productionLine(a), date: date(busy) })}</p>}
       {templates.length > 0 && (
         <select value={tpl} onChange={(e) => setTpl(e.target.value)}>
           <option value="">{t('cfg.noTemplate')}</option>
