@@ -175,6 +175,7 @@ function startupHub(s: GameState, rnd: Rnd, tier: AITier): string | null {
     if (a.size !== 'L' && rnd() < 0.6) continue
     if (a.continent === 'AN' || countIn(s, a.country) >= COUNTRY_CAP) continue
     if (s.ai.some((x) => x.hub === a.iata)) continue
+    if (s.settings.baseRival === false && a.iata === s.settings.homeIata) continue
     return a.iata
   }
   return null
@@ -303,11 +304,23 @@ function placeOwnBase(s: GameState, rnd: Rnd, homeCountry: string) {
   const own = s.settings.homeIata
   if (s.settings.baseRival === false) {
     for (const ai of aiAtBase(s, own)) {
-      const to = otherHomeAirport(s, rnd, homeCountry) ?? startupHub(s, rnd, 'small')
-      if (to) {
-        ai.hub = to
-        ai.country = airport(to).country
-      } else s.ai = s.ai.filter((x) => x !== ai)
+      if (s.settings.realAirlines) {
+        // A real airline stays at its real hub or not at all: leave it out and take another real one from the
+        // same country (or continent) at its own hub instead.
+        s.ai = s.ai.filter((x) => x !== ai)
+        const year = Math.floor(yearFrac(s))
+        const ok = (r: RealAirline) => r.hub !== own && !s.ai.some((x) => x.hub === r.hub)
+        const free = realFree(s, year).filter(ok)
+        const cont = airport(own).continent
+        const pick = free.find((r) => airport(r.hub).country === homeCountry && r.tier === ai.tier) ?? free.find((r) => airport(r.hub).country === homeCountry) ?? free.find((r) => airport(r.hub).continent === cont && r.tier === ai.tier) ?? free.find((r) => airport(r.hub).continent === cont)
+        if (pick) newAirline(s, rnd, pick.hub, year - pick.from < 8 ? (pick.tier === 'major' ? 'mid' : 'small') : pick.tier, !!pick.lowCost, pick)
+      } else {
+        const to = otherHomeAirport(s, rnd, homeCountry) ?? startupHub(s, rnd, 'small')
+        if (to) {
+          ai.hub = to
+          ai.country = airport(to).country
+        } else s.ai = s.ai.filter((x) => x !== ai)
+      }
     }
   } else addBaseRival(s, own, rnd, false)
 }
@@ -483,6 +496,7 @@ export function stepAI(s: GameState, rnd: Rnd): AINews[] {
     }
     for (const r of realFree(s, year)) {
       if (r.from < year - 1 || rnd() > 0.25) continue // founded this year (or last): starts within a few months
+      if (s.settings.baseRival === false && r.hub === s.settings.homeIata) continue
       if (Object.values(SUCCESSOR).includes(r.name) && !s.ai.length) continue
       const c = airport(r.hub).country
       if (countIn(s, c) >= COUNTRY_CAP + 1 || s.ai.length >= AI_TARGET + 8) continue
@@ -644,9 +658,14 @@ export function codeshareCost(s: GameState): number {
   return money(s, 500_000)
 }
 
+/** Your home rival: the computer airline on your base (or else the biggest one from your country). None when the
+ *  world has "rival on your base" switched off. */
 export function homeRival(s: GameState): AIAirline | undefined {
+  if (s.settings.baseRival === false) return undefined
+  const atBase = s.ai.filter((a) => a.hub === s.settings.homeIata && !a.human)
+  if (atBase.length) return atBase.find((a) => a.tier === 'major') ?? atBase[0]
   const home = airport(s.settings.homeIata).country
-  return s.ai.find((a) => a.country === home && a.tier === 'major') ?? s.ai.find((a) => a.country === home)
+  return s.ai.find((a) => a.country === home && a.tier === 'major' && !a.human) ?? s.ai.find((a) => a.country === home && !a.human)
 }
 
 export function allianceProblem(s: GameState, id: string, delivered: number): string | null {

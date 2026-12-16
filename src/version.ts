@@ -1,5 +1,5 @@
 /** The game version players see. Bump the minor number (1.5, 1.6, ...) for big gameplay updates and the patch number (1.4.1, 1.4.2, ...) for small fixes and add a CHANGELOG entry at the top. */
-export const VERSION = '1.4.4'
+export const VERSION = '1.4.5'
 
 export interface ChangelogEntry {
   version: string
@@ -9,6 +9,32 @@ export interface ChangelogEntry {
 }
 
 export const CHANGELOG: ChangelogEntry[] = [
+  {
+    version: '1.4.5',
+    date: '2026-12-16',
+    nl: [
+      {
+        title: 'Concurrent op je basis: uit is echt uit',
+        items: [
+          'Met "Concurrent op je basis" uit heb je geen thuisconcurrent meer, en staat dat label ook nergens.',
+          'Een echte maatschappij wordt niet meer naar een ander vliegveld verplaatst (zoals Delta naar Chicago als je in Atlanta begint). Hij doet dan niet mee, en er komt een andere echte maatschappij uit je land of werelddeel voor in de plaats, op zijn eigen thuisbasis.',
+          'Nieuwe maatschappijen die later in het spel opgericht worden, beginnen met deze instelling uit ook niet op je basis.',
+          'Staat de instelling aan, dan is je thuisconcurrent de maatschappij op je eigen basis.',
+        ],
+      },
+    ],
+    en: [
+      {
+        title: 'Rival on your base: off really means off',
+        items: [
+          'With "Rival on your base" off you no longer have a home rival, and that label is gone too.',
+          'A real airline is no longer moved to another airport (like Delta to Chicago when you start in Atlanta). It sits this game out, and another real airline from your country or continent takes its place, at its own home base.',
+          'New airlines founded later in the game do not start on your base either with this setting off.',
+          'With the setting on, your home rival is the airline on your own base.',
+        ],
+      },
+    ],
+  },
   {
     version: '1.4.4',
     date: '2026-12-16',
