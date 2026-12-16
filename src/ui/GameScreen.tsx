@@ -3,7 +3,7 @@ import { LogoBadge } from './Livery'
 import { Dashboard } from './Dashboard'
 import { PatchNotes } from './PatchNotes'
 import { VERSION } from '../version'
-import { useMemo, useState } from 'react'
+import { useCallback, useMemo, useState } from 'react'
 import { useRunningGame, type Theme } from '../game'
 import { setRegPrefix } from '../engine/actions'
 import { MapView } from './MapView'
@@ -17,6 +17,7 @@ import { Rankings } from './Rankings'
 import { UiContext, type RangeCircle } from './uiState'
 import { Stars } from './Stars'
 import { Chat } from './Chat'
+import { HelpBar, HelpLayer, HelpList, Tour, restartTour } from './Guide'
 import { Profile, airlineLabel, useProfile } from './Profile'
 import { spectateState } from '../engine/profile'
 
@@ -38,6 +39,9 @@ export function GameScreen() {
   const [focusAirline, setFocusAirline] = useState<string | null>(null)
   const [tplFocus, setTplFocus] = useState<{ typeId?: string; templateId?: string }>({})
   const [profileKey, setProfileKey] = useState<string | null>(null)
+  const [helpOn, setHelpOn] = useState(false)
+  const [helpList, setHelpList] = useState(false)
+  const offHelp = useCallback(() => setHelpOn(false), [])
   const [spectate, setSpectate] = useState<string | null>(null)
   const watched = useProfile(spectate)
   const mapState = useMemo(() => (spectate && watched ? spectateState(s, watched) : s), [s, spectate, watched, tick])
@@ -70,10 +74,10 @@ export function GameScreen() {
     <div className={'game layout-' + layout}>
       <header className="top">
         <div className="brand"><LogoBadge livery={s.livery} name={s.settings.airlineName} /> {s.settings.airlineName}</div>
-        <div className="stat">{date(s.day)}</div>
-        <div className={'stat' + (s.cash < 0 ? ' bad' : '')}>{t('top.cash')}: {money(s.cash)}</div>
-        <div className="stat">{t('top.rep')}: {Math.round(s.reputation)}</div>
-        <div className="stat"><Stars value={s.stars} title={t('top.stars')} /></div>
+        <div className="stat" data-help="top.time">{date(s.day)}</div>
+        <div className={'stat' + (s.cash < 0 ? ' bad' : '')} data-help="top.cash">{t('top.cash')}: {money(s.cash)}</div>
+        <div className="stat" data-help="top.rep">{t('top.rep')}: {Math.round(s.reputation)}</div>
+        <div className="stat" data-help="top.stars"><Stars value={s.stars} title={t('top.stars')} /></div>
         <div className="spacer" />
         {online && conn !== 'open' && <div className="stat bad">⚠ {t('mp.reconnecting')}</div>}
         {online && <div className="stat" title={online.players.map((p) => p.airline + (p.online ? ' ●' : '')).join('\n')}>🌐 {online.name} · {online.players.filter((p) => p.online).length}/{online.players.length}</div>}
@@ -88,6 +92,7 @@ export function GameScreen() {
             </button>
           ))}
         </div>
+        <button data-help="top.help" className={helpOn ? 'on' : ''} title={t('help.button')} onClick={() => setHelpOn(!helpOn)}>?</button>
         <button onClick={() => setMenu(!menu)}>☰ {t('top.menu')}</button>
         {menu && (
           <div className="menu card">
@@ -98,6 +103,8 @@ export function GameScreen() {
                 <option value="en">English</option>
               </select>
             </label>
+            <button className="link-btn" onClick={() => { restartTour(); setMenu(false) }}>🧭 {t('tour.restart')}</button>
+            <button className="link-btn" onClick={() => { setHelpList(true); setMenu(false) }}>❓ {t('help.openList')}</button>
             <button className="link-btn version-line" onClick={() => { setNotes(true); setMenu(false) }}>
               {t('patch.version', { v: VERSION })} · {t('patch.whatsNew')}
             </button>
@@ -176,7 +183,7 @@ export function GameScreen() {
         <aside className="panel">
           <nav className="tabs">
             {[...(profileKey ? (['profile'] as Tab[]) : []), ...(online ? (['chat', ...TABS] as Tab[]) : TABS)].map((k) => (
-              <button key={k} className={tab === k ? 'on' : ''} onClick={() => { setTab(k); if (k === 'templates') setTplFocus({}); if (k !== 'fleet' && k !== 'routes' && k !== 'market') setRange(null) }}>{t('tab.' + k)}{k === 'chat' && unread > 0 && tab !== 'chat' ? <span className="badge">{unread}</span> : null}</button>
+              <button key={k} data-tab={k} data-help={'tab.' + k} className={tab === k ? 'on' : ''} onClick={() => { setTab(k); if (k === 'templates') setTplFocus({}); if (k !== 'fleet' && k !== 'routes' && k !== 'market') setRange(null) }}>{t('tab.' + k)}{k === 'chat' && unread > 0 && tab !== 'chat' ? <span className="badge">{unread}</span> : null}</button>
             ))}
           </nav>
           <div className="panel-body">
@@ -202,6 +209,10 @@ export function GameScreen() {
         </aside>
       </main>
       {notes && <PatchNotes lang={lang} t={t} onClose={() => setNotes(false)} />}
+      <Tour setTab={(k) => setTab(k as Tab)} />
+      <HelpLayer on={helpOn} onOff={offHelp} />
+      {helpOn && <HelpBar onList={() => setHelpList(true)} onOff={offHelp} />}
+      {helpList && <HelpList onClose={() => setHelpList(false)} />}
     </div>
     </UiContext.Provider>
   )

@@ -792,7 +792,7 @@ export function MapView({ s, tick, range, selectedRoute, onAirport, onRoute, onE
         </div>
       )}
       <button className={`map-legend-fold${legendOpen ? ' open' : ''}`} onClick={() => setLegendOpen((o) => !o)}>{legendOpen ? '✕' : `☰ ${t('map.legend')}`}</button>
-      <div className={`map-legend${legendOpen ? '' : ' folded'}`}>
+      <div className={`map-legend${legendOpen ? '' : ' folded'}`} data-help="map.legend">
         <span>{t('map.freq')}</span>
         <div className="map-legend-bar" style={{ background: `linear-gradient(90deg, ${FREQ_STOPS.map(([, c]) => c).join(', ')})` }} />
         <div className="map-legend-scale"><span>1</span><span>14</span><span>70+</span></div>

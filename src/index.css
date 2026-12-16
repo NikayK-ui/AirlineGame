@@ -418,3 +418,20 @@ html.dark .lease-box.soon { background: rgba(240, 140, 0, 0.18); }
 .badge-card.tier-platina { border-color: #6fc3d6; }
 .badge-card.tier-diamant { border-color: #9775fa; box-shadow: 0 0 6px #9775fa66; }
 ul.plain { list-style: none; padding-left: 0; margin: 4px 0; }
+
+/* 1.5: guided tour and help mode */
+.tour { position: fixed; left: 50%; bottom: 16px; transform: translateX(-50%); z-index: 900; width: min(440px, calc(100vw - 24px)); background: var(--card); color: var(--ink); border: 2px solid #1c7ed6; border-radius: 12px; padding: 10px 14px; box-shadow: 0 6px 24px rgba(0,0,0,.3); }
+.tour p { margin: 6px 0; line-height: 1.4; }
+.tour-head { display: flex; justify-content: space-between; align-items: baseline; }
+.tour-glow { outline: 3px solid #1c7ed6 !important; outline-offset: 2px; border-radius: 6px; animation: tour-pulse 1.4s ease-in-out infinite; position: relative; z-index: 5; }
+@keyframes tour-pulse { 0%, 100% { box-shadow: 0 0 0 0 #1c7ed688; } 50% { box-shadow: 0 0 0 8px #1c7ed600; } }
+body.help-mode [data-help] { outline: 1px dashed #1c7ed6; outline-offset: 1px; cursor: help !important; position: relative; }
+body.help-mode [data-help]::after { content: '?'; position: absolute; top: -6px; right: -6px; width: 15px; height: 15px; border-radius: 50%; background: #1c7ed6; color: #fff; font-size: 10px; font-weight: 700; line-height: 15px; text-align: center; z-index: 6; pointer-events: none; }
+body.help-mode [data-help="top.help"] { outline: none; }
+body.help-mode [data-help="top.help"]::after { display: none; }
+.help-pop { position: fixed; z-index: 1100; width: 320px; background: var(--card); color: var(--ink); border: 2px solid #1c7ed6; border-radius: 10px; padding: 8px 12px; box-shadow: 0 6px 24px rgba(0,0,0,.3); }
+.help-pop p { margin: 6px 0 2px; line-height: 1.45; }
+.help-bar { position: fixed; top: 56px; left: 50%; transform: translateX(-50%); z-index: 950; display: flex; gap: 8px; align-items: center; background: #1c7ed6; color: #fff; padding: 6px 12px; border-radius: 8px; font-size: 13px; box-shadow: 0 2px 10px rgba(0,0,0,.25); }
+.help-list input { width: 100%; margin: 8px 0; }
+.help-item p { margin: 2px 0 8px 18px; line-height: 1.45; }
+button.on { outline: 2px solid #1c7ed6; }

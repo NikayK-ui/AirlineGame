@@ -73,7 +73,7 @@ export function Profile({ id, onClose }: { id: string; onClose: () => void }) {
   const humanFocus = a.human ? s.ai.find((x) => x.human === a.human)?.id : undefined
   const focusId = ai ? ai.id : humanFocus
   return (
-    <div className="profile">
+    <div className="profile" data-help="profile">
       <button className="link" onClick={onClose}>← {t('prof.back')}</button>
       <div className="card">
         <div className="row">
@@ -217,7 +217,7 @@ export function MilestonesCard() {
   }).filter((x): x is { id: string; step: number; now: number } => !!x)
   const fmt = (id: string, v: number) => (id === 'pax' ? `${(v / 1e6).toFixed(v < 1e6 ? 2 : 1)}M` : String(Math.floor(v)))
   return (
-    <div className="card">
+    <div className="card" data-help="milestones">
       <h4>{t('badge.list')}</h4>
       {badges.length > 0 && <div className="badges">{badges.map((b) => <Badge key={b.id} id={b.id} level={b.level} max={b.max} step={b.step} />)}</div>}
       <ul className="plain small">

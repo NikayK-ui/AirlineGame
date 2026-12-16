@@ -73,7 +73,7 @@ export function FuelPanel() {
   const hedged = hedgedShare(s)
   const contracts = [...s.fuelContracts].sort((a, b) => b.startDay - a.startDay)
   return (
-    <div className="card">
+    <div className="card" data-help="fuel">
       <h4>{t('fuel.title')}</h4>
       <p>
         <b>{t('fuel.market', { p: money(market * 1000) })}</b> <span className="muted small">· {t('fuel.avg', { p: money(avg * 1000) })}</span>

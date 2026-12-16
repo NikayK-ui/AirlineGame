@@ -30,7 +30,7 @@ export function StaffCard() {
   const problem = bonusProblem(s)
   const striking = st.strikeUntil !== undefined && s.day < st.strikeUntil
   return (
-    <div className="card">
+    <div className="card" data-help="staff">
       <h4>{t('staff.title')}</h4>
       <p className="muted small">{t('staff.help')}</p>
       {striking && <div className="alert bad small">{t('staff.striking', { date: date(st.strikeUntil!) })}</div>}

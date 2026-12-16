@@ -79,7 +79,7 @@ function StarsCard() {
   if (!parts) return null
   const pctTxt = (v: number) => Math.round(v * 100) + '%'
   return (
-    <div className="card">
+    <div className="card" data-help="reviews">
       <div className="row spread">
         <h4>{t('stars.title')}</h4>
         <span style={{ fontSize: 20 }}><Stars value={s.stars} /></span>
@@ -125,7 +125,7 @@ export function Overview() {
       <div className="tiles">
         <Tile label={t('ov.value')} value={money(companyValue(s))} />
         <Tile label={t('ov.planes')} value={String(s.planes.length - deliveries.length)} sub={deliveries.length ? t('ov.onOrder', { n: deliveries.length }) : undefined} />
-        <Tile label={t('ov.reserves')} value={String(reserves)} />
+        <div data-help="reserves"><Tile label={t('ov.reserves')} value={String(reserves)} /></div>
         <Tile label={t('ov.routes')} value={String(s.routes.length)} />
         {s.planes.length > 0 && <Tile label={t('ov.staff')} value={Math.round(staffView(s).satisfaction) + '%'} bad={staffView(s).satisfaction < 40} />}
         {s.loan > 0 && <Tile label={t('ov.loan')} value={money(s.loan)} bad />}
@@ -428,7 +428,7 @@ export function Maintenance() {
       {fams.length === 0 ? (
         <p className="muted">{t('fleet.empty')}</p>
       ) : (
-        <table className="fin">
+        <table className="fin" data-help="families">
           <thead>
             <tr><th>{t('fam.family')}</th><th>#</th><th>{t('mnt.base')}</th><th>{t('mnt.perHour')}</th><th>{t('fam.maintDisc')}</th><th>{t('fam.crewDisc')}</th></tr>
           </thead>
@@ -974,7 +974,7 @@ function FamiliesCard() {
   const fams = [...countByFamily(s).entries()].sort((a, b) => b[1] - a[1])
   if (!fams.length) return null
   return (
-    <div className="card">
+    <div className="card" data-help="families">
       <h4>{t('fam.title')}</h4>
       <p className="muted small">{t('fam.summary', { n: fams.length })}</p>
       <div className="facts small">

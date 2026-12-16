@@ -50,7 +50,7 @@ export function ConfigFields({ type, c, onChange }: { type: AircraftType; c: Con
       <p className={'small ' + (used > type.seats ? 'bad' : 'muted')}>{t('fleet.cabinSpace', { used: used.toFixed(0), max: type.seats })} · {t('cfg.spaceHelp')}</p>
       {used <= type.seats && type.seats > 0 && (() => {
         const lvl = legroomLevel(Math.max(0, 1 - used / type.seats))
-        return <p className={'small ' + (lvl < 0 ? 'bad' : lvl > 0 ? 'good' : 'muted')}>💺 {t('cfg.legroom' + (lvl < 0 ? 'Tight' : lvl > 0 ? 'Roomy' : 'Normal'))}</p>
+        return <p data-help="legroom" className={'small ' + (lvl < 0 ? 'bad' : lvl > 0 ? 'good' : 'muted')}>💺 {t('cfg.legroom' + (lvl < 0 ? 'Tight' : lvl > 0 ? 'Roomy' : 'Normal'))}</p>
       })()}
 
       <h4>{t('cfg.equipment')}</h4>

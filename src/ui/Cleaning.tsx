@@ -11,7 +11,7 @@ export function CleaningCard({ iata }: { iata: string }) {
   const c = cleaningAt(s, iata)
   const trouble = c?.trouble && s.day < c.trouble.until ? c.trouble : null
   return (
-    <div className="card inset">
+    <div className="card inset" data-help="cleaning">
       <h4>{t('clean.title')}</h4>
       {c ? (
         <>
