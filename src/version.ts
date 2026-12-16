@@ -1,5 +1,5 @@
 /** The game version players see. Bump the minor number (1.5, 1.6, ...) for big gameplay updates and the patch number (1.4.1, 1.4.2, ...) for small fixes and add a CHANGELOG entry at the top. */
-export const VERSION = '1.5.1'
+export const VERSION = '1.5.2'
 
 export interface ChangelogEntry {
   version: string
@@ -9,6 +9,26 @@ export interface ChangelogEntry {
 }
 
 export const CHANGELOG: ChangelogEntry[] = [
+  {
+    version: '1.5.2',
+    date: '2026-12-16',
+    nl: [
+      {
+        title: 'Leasen: juist bedrag',
+        items: [
+          'Bij leasen van een type uit een nieuwe vlootfamilie telde de omscholing wel mee in de controle, maar stond die niet in het bedrag onder de knop. Nu zie je daar het totaal dat je contant nodig hebt: de eerste 6 maanden plus de omscholing.',
+        ],
+      },
+    ],
+    en: [
+      {
+        title: 'Leasing: correct amount',
+        items: [
+          'When leasing a type from a new fleet family, the conversion cost was checked but not shown in the amount under the button. It now shows the total cash you need: the first 6 months plus the conversion.',
+        ],
+      },
+    ],
+  },
   {
     version: '1.5.1',
     date: '2026-12-16',

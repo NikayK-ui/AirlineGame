@@ -997,7 +997,16 @@ function TypeCard({ a, base, onRange }: { a: AircraftType; base: string; onRange
         </button>
         <button className="link" onClick={onRange}>{t('market.showRange')}</button>
       </div>
-      <p className={'small ' + (leasePrepay(s, a.id, count) > s.cash ? 'bad' : 'muted')}>{t('market.leasePrepay', { n: LEASE_PREPAY_MONTHS, p: money(leasePrepay(s, a.id, count)) })}</p>
+      {(() => {
+        const prepay = leasePrepay(s, a.id, count)
+        const entry = familyEntryFor(s, a.id)
+        return (
+          <p className={'small ' + (prepay + entry > s.cash ? 'bad' : 'muted')}>
+            {t('market.leasePrepay', { n: LEASE_PREPAY_MONTHS, p: money(prepay) })}
+            {entry > 0 && <> {t('market.leaseWithEntry', { entry: money(entry), total: money(prepay + entry) })}</>}
+          </p>
+        )
+      })()}
     </div>
   )
 }

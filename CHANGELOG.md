@@ -1,5 +1,19 @@
 # Airline Game: patchnotes
 
+## Versie 1.5.2 (2026-12-16)
+
+### Leasen: juist bedrag
+
+- Bij leasen van een type uit een nieuwe vlootfamilie telde de omscholing wel mee in de controle, maar stond die niet in het bedrag onder de knop. Nu zie je daar het totaal dat je contant nodig hebt: de eerste 6 maanden plus de omscholing.
+
+<details><summary>English</summary>
+
+### Leasing: correct amount
+
+- When leasing a type from a new fleet family, the conversion cost was checked but not shown in the amount under the button. It now shows the total cash you need: the first 6 months plus the conversion.
+
+</details>
+
 ## Versie 1.5.1 (2026-12-16)
 
 ### Vraag en bezetting per klasse
