@@ -1,10 +1,12 @@
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useRunningGame } from '../game'
 import { airport } from '../engine/data'
 import { dayFraction } from '../engine/actions'
 import { activeRunway, buildLayout, type Layout, type P, type RunwayData } from './airportLayout'
 import { SCALE, movingAt, surfaceWindFrom, visitsAt } from './airportTraffic'
 import { planeLivery } from './Livery'
+
+const Map3D = lazy(() => import('./AirportMap3D'))
 
 // ---------- runway data, loaded once when the first airport map opens ----------
 let runwayData: Promise<Record<string, RunwayData>> | null = null
@@ -44,12 +46,14 @@ export function AirportMap({ iata }: { iata: string }) {
   const { s, t } = useRunningGame()
   const layout = useLayout(iata)
   const [others, setOthers] = useState(true)
+  const [three, setThree] = useState(false)
   const [, setFrame] = useState(0)
   const [view, setView] = useState<[number, number, number, number] | null>(null)
   const drag = useRef<{ x: number; y: number; v: [number, number, number, number] } | null>(null)
   const svg = useRef<SVGSVGElement>(null)
 
   useEffect(() => {
+    if (three) return
     let id = 0
     let last = 0
     const loop = (ts: number) => {
@@ -61,12 +65,20 @@ export function AirportMap({ iata }: { iata: string }) {
     }
     id = requestAnimationFrame(loop)
     return () => cancelAnimationFrame(id)
-  }, [])
+  }, [three])
 
   useEffect(() => setView(null), [iata])
   const visits = useMemo(() => visitsAt(s, iata, others, (p) => planeLivery(s, p)), [s, s.day, iata, others, s.planes.length])
   const windFrom = surfaceWindFrom(s, iata)
+  // The 3D view asks for the planes itself, every frame.
+  const live = useRef({ layout: null as Layout | null, visits, windFrom, s })
+  live.current = { layout: live.current.layout, visits, windFrom, s }
+  const planesNow = useCallback(() => {
+    const c = live.current
+    return c.layout ? movingAt(c.layout, c.visits, c.s.day + dayFraction(c.s, Date.now()), c.windFrom) : []
+  }, [])
 
+  live.current.layout = layout
   if (!layout) return <div className="ap-map muted small">{t('apmap.loading')}</div>
   const [x0, y0, x1, y1] = layout.bounds
   const full: [number, number, number, number] = [x0, -y1, x1 - x0, y1 - y0]
@@ -101,11 +113,22 @@ export function AirportMap({ iata }: { iata: string }) {
         <span className="muted small">{t('apmap.runwayInUse', { rw: inUse, wind: Math.round(windFrom / 10) * 10 || 360 })}</span>
         <span className="grow" />
         <label className="inline small"><input type="checkbox" checked={others} onChange={(e) => setOthers(e.target.checked)} />{t('apmap.others')}</label>
+        <div className="seg">
+          <button className={three ? '' : 'on'} onClick={() => setThree(false)}>2D</button>
+          <button className={three ? 'on' : ''} onClick={() => setThree(true)}>3D</button>
+        </div>
+        {!three && <>
         <button className="small" onClick={() => zoom(0.7)}>+</button>
         <button className="small" onClick={() => zoom(1 / 0.7)}>−</button>
         <button className="small" onClick={() => setView(null)}>{t('apmap.terminal')}</button>
         <button className="small" onClick={() => setView(full)}>{t('apmap.all')}</button>
+        </>}
       </div>
+      {three ? (
+        <Suspense fallback={<div className="ap-map-3d muted small">{t('apmap.loading')}</div>}>
+          <Map3D layout={layout} planes={planesNow} dark={document.documentElement.dataset.theme === 'dark'} activeRunway={use.r} />
+        </Suspense>
+      ) : (
       <svg
         ref={svg}
         className="ap-map-svg"
@@ -154,7 +177,8 @@ export function AirportMap({ iata }: { iata: string }) {
           )
         })}
       </svg>
-      <p className="muted small">{t('apmap.help')}</p>
+      )}
+      <p className="muted small">{t(three ? 'apmap.help3d' : 'apmap.help')}</p>
     </div>
   )
 }

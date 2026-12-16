@@ -489,3 +489,4 @@ table.class-table caption { text-align: left; padding: 2px 4px; }
 :root[data-theme='dark'] .ap-twy { stroke: #5c6166; }
 :root[data-theme='dark'] .ap-building { fill: #868e96; stroke: #ced4da; }
 @media (max-width: 800px) { .ap-map-svg { height: 300px; } }
+.ap-map-3d { width: 100%; height: 440px; border-radius: 8px; overflow: hidden; } @media (max-width: 800px) { .ap-map-3d { height: 300px; } }

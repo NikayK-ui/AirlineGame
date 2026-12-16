@@ -87,6 +87,7 @@ export interface Moving {
   p: P
   h: number
   alpha: number
+  alt: number
   state: 'arr' | 'gate' | 'dep'
 }
 
@@ -122,7 +123,7 @@ export function movingAt(l: Layout, visits: Visit[], now: number, windFrom: numb
       const m = alongLegs(arr, (now - (inAt - ta)) * DAY)
       out.push({ v, ...m, state: 'arr' })
     } else if (now <= outAt) {
-      out.push({ v, p: g.stand, h: g.nose, alpha: 1, state: 'gate' })
+      out.push({ v, p: g.stand, h: g.nose, alpha: 1, alt: 0, state: 'gate' })
     } else {
       const m = alongLegs(dep, (now - outAt) * DAY)
       out.push({ v, ...m, state: 'dep' })

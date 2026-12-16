@@ -344,7 +344,7 @@ export function legsTime(legs: Leg[]): number {
 }
 
 /** Where a plane is `t` seconds into its legs: position, nose heading, and how visible (fading in the air). */
-export function alongLegs(legs: Leg[], t: number): { p: P; h: number; alpha: number } {
+export function alongLegs(legs: Leg[], t: number): { p: P; h: number; alpha: number; alt: number } {
   let left = Math.max(0, t)
   for (const leg of legs) {
     const total = legsTime([leg])
@@ -358,7 +358,9 @@ export function alongLegs(legs: Leg[], t: number): { p: P; h: number; alpha: num
           const h = headingOf(leg.back ? mul(dir, -1) : dir)
           const f = total > 0 ? Math.min(left, total) / total : 1
           const alpha = leg.fade === 'in' ? Math.min(1, f * 3) : leg.fade === 'out' ? Math.max(0, 1 - Math.max(0, f - 0.4) / 0.6) : 1
-          return { p: lerp(leg.pts[i - 1], leg.pts[i], k), h, alpha }
+          // Height in metres: gliding down on the approach, climbing after lift-off.
+          const alt = leg.fade === 'in' ? (1 - f) * 190 : leg.fade === 'out' ? f * 420 : 0
+          return { p: lerp(leg.pts[i - 1], leg.pts[i], k), h, alpha, alt }
         }
         d -= seg
       }
@@ -366,5 +368,5 @@ export function alongLegs(legs: Leg[], t: number): { p: P; h: number; alpha: num
     left -= total
   }
   const last = legs[legs.length - 1].pts
-  return { p: last[last.length - 1], h: 0, alpha: 1 }
+  return { p: last[last.length - 1], h: 0, alpha: 1, alt: 0 }
 }
