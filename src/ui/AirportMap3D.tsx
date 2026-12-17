@@ -3,7 +3,7 @@ import { useEffect, useRef } from 'react'
 import * as THREE from 'three'
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js'
 import type { Layout, P, Poly } from './airportLayout'
-import { SCALE, type Moving, type Visit } from './airportTraffic'
+import { SCALE, type Moving, type Vehicle, type Visit } from './airportTraffic'
 
 const toV = (p: P, y = 0) => new THREE.Vector3(p[0], y, -p[1])
 
@@ -149,7 +149,7 @@ function planeMesh(v: Visit): THREE.Group {
   return g
 }
 
-export default function AirportMap3D({ layout, planes, dark, activeRunway }: { layout: Layout; planes: () => Moving[]; dark: boolean; activeRunway: number }) {
+export default function AirportMap3D({ layout, planes, vehicles, dark, activeRunway }: { layout: Layout; planes: () => Moving[]; vehicles: () => Vehicle[]; dark: boolean; activeRunway: number }) {
   const host = useRef<HTMLDivElement>(null)
   useEffect(() => {
     const el = host.current!
@@ -235,6 +235,22 @@ export default function AirportMap3D({ layout, planes, dark, activeRunway }: { l
       scene.add(slab(b, last ? 32 : 16, dark ? '#868e96' : '#ced4da', 0, facade))
     })
     for (const [a, b] of layout.extras.links) scene.add(strip(a, b, 10, 6, '#adb5bd'))
+    // Upgrades: own terminal roof, lounge, hangar, winter depot, de-icing pad, kitchen; orange see-through when under way.
+    if (layout.extension) scene.add(strip(layout.extension[0], layout.extension[1], 60, 0.7, '#25292d'))
+    const worksMat = new THREE.MeshLambertMaterial({ color: '#fd7e14', transparent: true, opacity: 0.45 })
+    for (const x of layout.sites) {
+      const h = Math.max(0.3, x.height)
+      if (!x.ready) {
+        const m = slab(x.poly, Math.max(1, h * 0.4), '#fd7e14', 0.4)
+        m.material = worksMat
+        scene.add(m)
+        continue
+      }
+      const color = x.kind === 'deicing' ? '#b197fc' : x.kind === 'mroApron' ? (dark ? '#5a5f65' : '#c5c8cc') : x.color ?? '#ced4da'
+      if (x.kind === 'mro' || x.kind === 'winterDepot' || x.kind === 'kitchen') scene.add(slab(x.poly, h, color, 0, new THREE.MeshLambertMaterial({ color: '#dee2e6' })))
+      else scene.add(slab(x.poly, x.kind === 'ownTerminal' || x.kind === 'lounge' ? 1.5 : h, color, x.kind === 'ownTerminal' ? 16 : x.kind === 'lounge' ? 32 : 0.4))
+    }
+    const vehMeshes: THREE.Mesh[] = []
     const tw = layout.extras.tower
     const tower = new THREE.Mesh(new THREE.CylinderGeometry(9, 12, 70, 12), new THREE.MeshLambertMaterial({ color: '#dee2e6' }))
     tower.position.copy(toV(tw, 35))
@@ -270,6 +286,17 @@ export default function AirportMap3D({ layout, planes, dark, activeRunway }: { l
         scene.remove(g)
         meshes.delete(k)
       }
+      const vs = vehicles()
+      while (vehMeshes.length < vs.length) {
+        const m = new THREE.Mesh(new THREE.BoxGeometry(14, 4, 6), new THREE.MeshLambertMaterial({ color: vs[vehMeshes.length].color }))
+        m.castShadow = true
+        vehMeshes.push(m)
+        scene.add(m)
+      }
+      vs.forEach((v, i) => {
+        vehMeshes[i].position.set(v.p[0], 2.5, -v.p[1])
+        vehMeshes[i].rotation.y = ((90 - v.h) * Math.PI) / 180
+      })
       controls.update()
       renderer.render(scene, camera)
     }
@@ -293,6 +320,6 @@ export default function AirportMap3D({ layout, planes, dark, activeRunway }: { l
       renderer.dispose()
       el.removeChild(renderer.domElement)
     }
-  }, [layout, dark, activeRunway, planes])
+  }, [layout, dark, activeRunway, planes, vehicles])
   return <div ref={host} className="ap-map-3d" />
 }

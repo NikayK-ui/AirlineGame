@@ -116,6 +116,7 @@ export function movingAt(l: Layout, visits: Visit[], now: number, windFrom: numb
   const free = l.gates.map(() => -Infinity)
   const out: Moving[] = []
   const nowS = now * secPerDay
+  const hasOwn = l.gates.some((g) => g.own)
   // The game day is much shorter than a real one, so at real speed not every flight fits on the picture: keep the
   // busiest moments readable (your own planes first), at most MAX_BUSY planes on the move or parked at once.
   const span = (v: Visit) => {
@@ -150,7 +151,10 @@ export function movingAt(l: Layout, visits: Visit[], now: number, windFrom: numb
       for (let j = 0; j < l.gates.length; j++) {
         const i = (first + j) % l.gates.length
         if (free[i] > inAt) continue
-        if (pass === 0 && v.big && !l.gates[i].big) continue
+        // Your own terminal is only for you, and you use it first.
+        if (l.gates[i].own && !v.mine) continue
+        if (pass === 0 && hasOwn && v.mine && !l.gates[i].own) continue
+        if (pass === 0 && v.big && !l.gates[i].big && !l.gates[i].own) continue
         gi = i
         break
       }
@@ -174,3 +178,21 @@ export function movingAt(l: Layout, visits: Visit[], now: number, windFrom: numb
   return out
 }
 
+
+export type Vehicle = { p: P; h: number; color: string }
+
+/** Ground vehicles: parked, or on snow days the ploughs drive up and down the runway in use. */
+export function vehiclesAt(l: Layout, runway: number, snowing: boolean): Vehicle[] {
+  const out = l.vehicles.map((v) => ({ ...v }))
+  if (!snowing) return out
+  const rw = l.runways[runway]
+  const h = (Math.atan2(rw.dir[0], rw.dir[1]) * 180) / Math.PI
+  out.filter((v) => v.color === '#fd7e14').forEach((v, i) => {
+    const f = (Date.now() / 1000 / 90 + i * 0.03) % 2
+    const k = f < 1 ? f : 2 - f
+    const off = (i - 1.5) * 12
+    v.p = [rw.a[0] + (rw.b[0] - rw.a[0]) * k - rw.dir[1] * off, rw.a[1] + (rw.b[1] - rw.a[1]) * k + rw.dir[0] * off]
+    v.h = f < 1 ? h : h + 180
+  })
+  return out
+}

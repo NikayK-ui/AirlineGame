@@ -2,9 +2,11 @@ import { Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState } fro
 import { useRunningGame } from '../game'
 import { airport } from '../engine/data'
 import { dayFraction } from '../engine/actions'
-import { activeRunway, buildLayout, type Layout, type P, type RunwayData } from './airportLayout'
-import { SCALE, movingAt, surfaceWindFrom, visitsAt, type Visit } from './airportTraffic'
-import { planeLivery } from './Livery'
+import { activeRunway, buildLayout, type AirportWorks, type Layout, type P, type RunwayData } from './airportLayout'
+import type { GameState } from '../engine/types'
+import { snowAtAirport } from '../engine/winds'
+import { SCALE, movingAt, surfaceWindFrom, vehiclesAt, visitsAt, type Vehicle, type Visit } from './airportTraffic'
+import { liveryOf, planeLivery } from './Livery'
 
 const Map3D = lazy(() => import('./AirportMap3D'))
 
@@ -15,14 +17,36 @@ function loadRunways() {
   return runwayData
 }
 
-export function useLayout(iata: string): Layout | null {
+export function useLayout(iata: string, works?: AirportWorks): Layout | null {
   const [data, setData] = useState<Record<string, RunwayData> | null>(null)
   useEffect(() => {
     let live = true
     loadRunways().then((d) => live && setData(d))
     return () => { live = false }
   }, [])
-  return useMemo(() => (data ? buildLayout(iata, data[iata], airport(iata).size === 'L') : null), [data, iata])
+  const key = JSON.stringify(works ?? null)
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  return useMemo(() => (data ? buildLayout(iata, data[iata], airport(iata).size === 'L', works) : null), [data, iata, key])
+}
+
+/** What is built at the airport: your base upgrades and facilities, plus runways and winter service of others. */
+export function worksAt(s: GameState, iata: string): AirportWorks {
+  const b = s.bases.find((x) => x.iata === iata)
+  const sh = s.sharedWorks?.[iata]
+  const building: string[] = [...(sh?.building ?? [])]
+  if (b?.upgrade) building.push(b.upgrade.kind)
+  for (const p of s.projects ?? []) if (p.iata === iata) building.push(p.kind)
+  return {
+    runwayBonus: (b?.runwayBonus ?? 0) + (sh?.runwayBonus ?? 0),
+    extraRunways: (b?.extraRunways ?? 0) + (sh?.extraRunways ?? 0),
+    terminal: !!b?.terminal,
+    lounge: b?.lounge ?? 0,
+    winter: !!b?.winter || !!sh?.winter,
+    mro: !!b?.mro,
+    kitchen: !!b?.kitchen,
+    building,
+    color: liveryOf(s.livery).tail,
+  }
 }
 
 /** A plane seen from above, nose along +x, 1 unit long, shaped after its kind and in its livery. */
@@ -69,7 +93,8 @@ function poly(pts: P[]) {
 /** The airport plan: real runways, a made-up terminal, and the planes coming and going at the right time. */
 export function AirportMap({ iata }: { iata: string }) {
   const { s, t } = useRunningGame()
-  const layout = useLayout(iata)
+  const works = worksAt(s, iata)
+  const layout = useLayout(iata, works)
   const [others, setOthers] = useState(true)
   const [three, setThree] = useState(false)
   const [, setFrame] = useState(0)
@@ -96,8 +121,9 @@ export function AirportMap({ iata }: { iata: string }) {
   const visits = useMemo(() => visitsAt(s, iata, others, (p) => planeLivery(s, p)), [s, s.day, iata, others, s.planes.length])
   const windFrom = surfaceWindFrom(s, iata)
   // The 3D view asks for the planes itself, every frame.
-  const live = useRef({ layout: null as Layout | null, visits, windFrom, s })
-  live.current = { layout: live.current.layout, visits, windFrom, s }
+  const live = useRef({ layout: null as Layout | null, visits, windFrom, s, veh: (() => []) as () => Vehicle[] })
+  live.current = { ...live.current, visits, windFrom, s }
+  const vehiclesNow = useCallback(() => live.current.veh(), [])
   const planesNow = useCallback(() => {
     const c = live.current
     return c.layout ? movingAt(c.layout, c.visits, c.s.day + dayFraction(c.s, Date.now()), c.windFrom, c.s.settings.minutesPerDay * 60) : []
@@ -114,6 +140,9 @@ export function AirportMap({ iata }: { iata: string }) {
   const planes = movingAt(layout, visits, now, windFrom, s.settings.minutesPerDay * 60)
   const use = activeRunway(layout, windFrom)
   const rw = layout.runways[use.r]
+  const snowing = works.winter && snowAtAirport(s, iata) > 0
+  const vehicles = vehiclesAt(layout, use.r, snowing)
+  live.current.veh = () => vehiclesAt(layout, use.r, snowing)
   const inUse = use.rev ? rw.ids[1] : rw.ids[0]
 
   const zoom = (k: number, cx?: number, cy?: number) => {
@@ -151,7 +180,7 @@ export function AirportMap({ iata }: { iata: string }) {
       </div>
       {three ? (
         <Suspense fallback={<div className="ap-map-3d muted small">{t('apmap.loading')}</div>}>
-          <Map3D layout={layout} planes={planesNow} dark={document.documentElement.dataset.theme === 'dark'} activeRunway={use.r} />
+          <Map3D vehicles={vehiclesNow} layout={layout} planes={planesNow} dark={document.documentElement.dataset.theme === 'dark'} activeRunway={use.r} />
         </Suspense>
       ) : (
       <svg
@@ -172,6 +201,7 @@ export function AirportMap({ iata }: { iata: string }) {
         <rect x={vb[0] - vb[2]} y={vb[1] - vb[3]} width={vb[2] * 3} height={vb[3] * 3} className="ap-grass" />
         {layout.aprons.map((a, i) => <polygon key={i} points={poly(a)} className="ap-apron" />)}
         <polygon points={poly(layout.extras.parking)} className="ap-parking" />
+        {layout.sites.filter((x) => x.height < 1).map((x, i) => <polygon key={'f' + i} points={poly(x.poly)} className={'ap-site ap-' + x.kind + (x.ready ? '' : ' ap-works')} />)}
         {layout.taxiways.map(([a, b], i) => <line key={i} x1={a[0]} y1={-a[1]} x2={b[0]} y2={-b[1]} className="ap-twy-edge" />)}
         {layout.taxiways.map(([a, b], i) => <line key={'t' + i} x1={a[0]} y1={-a[1]} x2={b[0]} y2={-b[1]} className="ap-twy" />)}
         {layout.taxiways.map(([a, b], i) => <line key={'c' + i} x1={a[0]} y1={-a[1]} x2={b[0]} y2={-b[1]} className="ap-twy-line" />)}
@@ -202,6 +232,15 @@ export function AirportMap({ iata }: { iata: string }) {
           </g>
         ))}
         {layout.gates.map((g, i) => g.bridge && <polygon key={'b' + i} points={poly(g.bridge)} className="ap-bridge" />)}
+        {layout.extension && <line x1={layout.extension[0][0]} y1={-layout.extension[0][1]} x2={layout.extension[1][0]} y2={-layout.extension[1][1]} className="ap-ext" strokeWidth={60} />}
+        {layout.sites.filter((x) => x.height >= 1).map((x, i) => (
+          <polygon key={'h' + i} points={poly(x.poly)} className={'ap-site ap-' + x.kind + (x.ready ? '' : ' ap-works')} style={x.ready && x.color ? { fill: x.color } : undefined}>
+            <title>{t('apmap.site.' + x.kind) + (x.ready ? '' : ' · ' + t('apmap.underWay'))}</title>
+          </polygon>
+        ))}
+        {vehicles.map((v, i) => (
+          <rect key={'v' + i} x={-7} y={-3.5} width={14} height={7} rx={1.5} fill={v.color} stroke="#343a40" strokeWidth={1} transform={`translate(${v.p[0]} ${-v.p[1]}) rotate(${v.h - 90})`} />
+        ))}
         <circle cx={layout.extras.tower[0]} cy={-layout.extras.tower[1]} r={22} className="ap-tower" />
         {planes.map((m) => {
           const L = m.v.length * SCALE

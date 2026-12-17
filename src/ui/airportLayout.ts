@@ -23,6 +23,8 @@ export interface Gate {
   /** From the stand back to the apron lane: pushback point, then on to the lane. */
   out: P[]
   big: boolean
+  /** A gate at your own terminal. */
+  own?: boolean
   /** Painted on the apron: the stand box (red/white safety line) and the yellow lead-in line. */
   box?: Poly
   lead?: [P, P]
@@ -30,6 +32,30 @@ export interface Gate {
   bridge?: Poly
   /** Stop bar where the nose wheel stops. */
   stop?: [P, P]
+}
+
+/** What has been built at the airport (by you or, for runways and winter service, by anyone). */
+export interface AirportWorks {
+  runwayBonus: number // metres added to the main runway
+  extraRunways: number
+  terminal: boolean // your own terminal
+  lounge: number // 0..3
+  winter: boolean
+  mro: boolean
+  kitchen: boolean
+  /** Works under way: drawn as a building site. */
+  building: string[]
+  /** Your colour, on your own buildings. */
+  color: string
+}
+
+export interface Site {
+  kind: string
+  poly: Poly
+  /** Being built (a building site) or ready. */
+  ready: boolean
+  color?: string
+  height: number
 }
 
 export interface Layout {
@@ -40,6 +66,12 @@ export interface Layout {
   lane: [P, P]
   gates: Gate[]
   extras: { tower: P; parking: Poly; links: [P, P][] }
+  /** Upgrades: own terminal roof, lounge, hangar, winter depot and de-icing pad, kitchen, building sites. */
+  sites: Site[]
+  /** Where the snow ploughs and catering trucks park. */
+  vehicles: { p: P; h: number; color: string }[]
+  /** Runway extension (metres at the far end) on the main runway. */
+  extension?: [P, P]
   bounds: [number, number, number, number] // minX, minY, maxX, maxY
   /** The terminal area, where the default view starts. */
   focus: [number, number, number, number]
@@ -88,7 +120,7 @@ export function rng(seed: string) {
 }
 
 /** Builds the layout. `big` = a large airport (more gates, piers, satellites). */
-export function buildLayout(iata: string, data: RunwayData | undefined, big: boolean): Layout {
+export function buildLayout(iata: string, data: RunwayData | undefined, big: boolean, works?: AirportWorks): Layout {
   const rand = rng('ap:' + iata)
   const [lat0, lon0] = data ?? [0, 0]
   const kx = 111320 * Math.cos((lat0 * Math.PI) / 180)
@@ -106,6 +138,22 @@ export function buildLayout(iata: string, data: RunwayData | undefined, big: boo
   // The terminal lies along the longest runway, as close to the middle of all runways as it fits without
   // touching one.
   const main = raw.reduce((m, r) => (dist(r.a, r.b) > dist(m.a, m.b) ? r : m), raw[0])
+  const sites: Site[] = []
+  let extension: [P, P] | undefined
+  {
+    const d0 = mul(sub(main.b, main.a), 1 / dist(main.a, main.b))
+    if (works?.runwayBonus) {
+      const old = main.b
+      main.b = add(main.b, mul(d0, works.runwayBonus))
+      extension = [old, main.b]
+    }
+    if (works?.building.includes('runway')) {
+      const n0: P = [-d0[1], d0[0]]
+      const a = main.b
+      const b = add(main.b, mul(d0, 500))
+      sites.push({ kind: 'runway', ready: false, height: 0, poly: [add(a, mul(n0, 35)), add(b, mul(n0, 35)), add(b, mul(n0, -35)), add(a, mul(n0, -35))] })
+    }
+  }
   const U: P = mul(sub(main.b, main.a), 1 / dist(main.a, main.b))
   const N0: P = [-U[1], U[0]]
   const hU = headingOf(U)
@@ -193,11 +241,41 @@ export function buildLayout(iata: string, data: RunwayData | undefined, big: boo
       vTop = mainBack + bDepth + 30
       apronTop = mainBack
     }
+    const roofs: Site[] = []
+    if (works?.terminal || works?.building.includes('terminal')) {
+      // Your own terminal beside the others: a straight building with a few gates of its own.
+      const n = big ? 6 : 4
+      const vFace = vLane + standLen + 50
+      const u0 = uMax + 90
+      const w = n * sp
+      const poly = rect(u0, u0 + w, vFace, vFace + 70)
+      if (works.terminal) {
+        for (let i = 0; i < n; i++) {
+          const u = u0 + (i + 0.5) * sp
+          gates.push({ stand: at(u, vFace - 8), nose: hN, out: [at(u, vLane + 25), at(u, vLane)], big, own: true })
+        }
+        buildings.push(poly)
+        roofs.push({ kind: 'ownTerminal', ready: true, height: 18.5, color: works.color, poly: rect(u0 + 15, u0 + w - 15, vFace + 25, vFace + 45) })
+      } else roofs.push({ kind: 'terminal', ready: false, height: 14, poly })
+      uMax = u0 + w + 30
+      vTop = Math.max(vTop, vFace + 70)
+    }
+    if (works?.lounge || works?.building.includes('lounge')) {
+      // Lounge: a coloured roof part on the main building, bigger per level.
+      const lv = Math.max(1, works.lounge)
+      const back = buildings.length ? buildings[style === 'linear' || style === 'u' ? 0 : buildings.length - 1] : null
+      if (back) {
+        const cx = (back[0][0] + back[2][0]) / 2
+        const cy = (back[0][1] + back[2][1]) / 2
+        const r = 18 + lv * 10
+        roofs.push({ kind: 'lounge', ready: !!works.lounge, height: 34, color: works.color, poly: [[cx - r, cy - r * 0.6], [cx + r, cy - r * 0.6], [cx + r, cy + r * 0.6], [cx - r, cy + r * 0.6]] })
+      }
+    }
     const aprons = [rect(uMin - 60, uMax + 60, vLane - 45, apronTop)]
     const lane: [P, P] = [at(uMin - 40, vLane), at(uMax + 40, vLane)]
     const parking = rect(-park[0], park[1], vTop + 30, vTop + 30 + park[2])
     const tower = at(uMax + 70, vTop - 30)
-    return { gates, buildings, aprons, lane, parking, tower, links, box: [uMin - 150, uMax + 150, 180, vTop + 60 + park[2]] as const, at }
+    return { gates, buildings, aprons, lane, parking, tower, links, roofs, uMin, uMax, vTop, box: [uMin - 150, uMax + 150, 180, vTop + 60 + park[2]] as const, at }
   }
 
   // Search outwards from the middle of the runways for a spot where the terminal touches no runway.
@@ -265,6 +343,43 @@ export function buildLayout(iata: string, data: RunwayData | undefined, big: boo
   const at = term.at
 
   // ---------- taxiways ----------
+  sites.push(...term.roofs)
+  const vehicles: Layout['vehicles'] = []
+  {
+    // Extra runways: parallel to the main one, on the far side from the terminal.
+    const N = place.N
+    const L = dist(main.a, main.b)
+    const digits = (id: string) => id.replace(/[^0-9]/g, '') || id
+    const count = (works?.extraRunways ?? 0) + (works?.building.includes('extraRunway') ? 1 : 0)
+    for (let k = 1; k <= count; k++) {
+      const shift = mul(N, -420 * k)
+      const a = add(main.a, shift)
+      const b = add(main.b, shift)
+      if (k <= (works?.extraRunways ?? 0)) raw.push({ a, b, w: 45, ids: [digits(main.ids[0]), digits(main.ids[1])] })
+      else {
+        const n0: P = [-U[1], U[0]]
+        sites.push({ kind: 'extraRunway', ready: false, height: 0, poly: [add(a, mul(n0, 35)), add(b, mul(n0, 35)), add(b, mul(n0, -35)), add(a, mul(n0, -35))] })
+      }
+      void L
+    }
+    const t = term
+    const hU2 = headingOf(U)
+    if (works?.winter || works?.building.includes('winter')) {
+      // Winter service: depot with snow ploughs, and a de-icing pad beside the apron.
+      const ready = !!works.winter || false
+      sites.push({ kind: 'winterDepot', ready, height: 12, color: '#fd7e14', poly: [at(t.uMin - 330, vLane + 40), at(t.uMin - 220, vLane + 40), at(t.uMin - 220, vLane + 110), at(t.uMin - 330, vLane + 110)] })
+      sites.push({ kind: 'deicing', ready, height: 0.2, poly: [at(t.uMin - 360, vLane - 40), at(t.uMin - 180, vLane - 40), at(t.uMin - 180, vLane + 25), at(t.uMin - 360, vLane + 25)] })
+      if (ready) for (let i = 0; i < 4; i++) vehicles.push({ p: at(t.uMin - 315 + i * 25, vLane + 130), h: (hU2 + 270) % 360, color: '#fd7e14' })
+    }
+    if (works?.mro || works?.building.includes('mro')) {
+      sites.push({ kind: 'mro', ready: !!works.mro, height: 32, color: works.color, poly: [at(t.uMax + 160, vLane + 60), at(t.uMax + 400, vLane + 60), at(t.uMax + 400, vLane + 240), at(t.uMax + 160, vLane + 240)] })
+      sites.push({ kind: 'mroApron', ready: true, height: 0.2, poly: [at(t.uMax + 140, vLane - 40), at(t.uMax + 420, vLane - 40), at(t.uMax + 420, vLane + 60), at(t.uMax + 140, vLane + 60)] })
+    }
+    if (works?.kitchen || works?.building.includes('kitchen')) {
+      sites.push({ kind: 'kitchen', ready: !!works.kitchen, height: 10, color: works.color, poly: [at(t.uMin - 150, t.vTop + 40), at(t.uMin - 50, t.vTop + 40), at(t.uMin - 50, t.vTop + 100), at(t.uMin - 150, t.vTop + 100)] })
+      if (works.kitchen) for (let i = 0; i < 3; i++) vehicles.push({ p: at(t.uMin - 140 + i * 30, t.vTop + 120), h: (hU2 + 270) % 360, color: '#ffffff' })
+    }
+  }
   const T = at(uMid, vLane)
   const taxiways: [P, P][] = [lane]
   const runways: Runway[] = raw.map((r) => {
@@ -293,14 +408,15 @@ export function buildLayout(iata: string, data: RunwayData | undefined, big: boo
     return { a: r.a, b: r.b, w: r.w, ids: r.ids, len: L, dir: d, tw, link }
   })
 
-  const pts: P[] = [...runways.flatMap((r) => [r.a, r.b, ...r.tw]), ...buildings.flat(), ...parking]
+  const pts: P[] = [...runways.flatMap((r) => [r.a, r.b, ...r.tw]), ...buildings.flat(), ...parking, ...sites.flatMap((x) => x.poly)]
   const xs = pts.map((p) => p[0])
   const ys = pts.map((p) => p[1])
   return {
     runways, buildings, aprons, taxiways, lane, gates, style,
     extras: { tower, parking, links },
+    sites, vehicles, extension,
     bounds: [Math.min(...xs) - 300, Math.min(...ys) - 300, Math.max(...xs) + 300, Math.max(...ys) + 300],
-    focus: box([...buildings.flat(), ...parking, ...aprons.flat()], 500),
+    focus: box([...buildings.flat(), ...parking, ...aprons.flat(), ...sites.filter((x) => x.height > 0).flatMap((x) => x.poly)], 500),
   }
 }
 
