@@ -349,9 +349,9 @@ export const ELASTICITY: Record<ClassKey, number> = { Y: 1.6, W: 1.2, J: 0.9, F:
 /** Highest fare travellers accept, as a share above the normal fare: 20%, plus up to 50% more with full service. */
 export const PRICE_CAP_BASE = 0.2
 export const PRICE_CAP_SERVICE = 0.5
-/** Share of would-be travellers still booking at that fare (the slope goes on, gently, above it). */
-export const PRICE_CAP_KEEP = 0.8
-export const PRICE_CAP_EXP = 1.6
+/** Share of would-be travellers still booking at that fare, and how sharply it falls past it. */
+export const PRICE_CAP_KEEP = 0.97
+export const PRICE_CAP_EXP = 7
 /** Extra price sensitivity for fares above the reference fare. */
 export const ABOVE_REF = 1.6
 
@@ -457,9 +457,9 @@ export function inRegion(a: Airport, r: { lat: number; lon: number; radius: numb
   return Math.sqrt(dLat * dLat + dLon * dLon) <= r.radius
 }
 
-/** Share of the travellers who chose you that still book at your fare. Above the normal fare it falls step by step:
- *  about 93% halfway to the most travellers will pay (20% over normal, more with good service on board), 80% at it,
- *  then about 65% at 1.5x that mark-up, 50% at 2x and nearly nobody far above. A slope, not a wall. */
+/** Share of the travellers who chose you that still book at your fare. Up to the most travellers will pay (20% over
+ *  normal, more with good service on board) almost all of them do (97% at that mark), so profit rises slowly up to it;
+ *  past it they drop out fast: about 85% at 1.25x that mark-up, 60% at 1.5x, nearly nobody at 2x. */
 export function bookingWillingness(price: number, ref: number, cls: ClassKey, service = 0): number {
   const room = PRICE_CAP_BASE + PRICE_CAP_SERVICE * Math.max(0, service) * (cls === 'Y' ? 1 : 1.5)
   const x = Math.max(0, price / ref - 1) / room
