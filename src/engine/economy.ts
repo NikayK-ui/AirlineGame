@@ -346,6 +346,11 @@ export function totalSeats(c: Cabin): number {
 const CLASS_FARE: Record<ClassKey, number> = { Y: 1, W: 1.6, J: 3.5, F: 6 }
 export const CLASS_SHARE: Record<ClassKey, number> = { Y: 0.8, W: 0.08, J: 0.09, F: 0.03 }
 export const ELASTICITY: Record<ClassKey, number> = { Y: 1.6, W: 1.2, J: 0.9, F: 0.7 }
+/** Highest fare travellers accept, as a share above the normal fare: 10%, plus up to 50% more with full service. */
+export const PRICE_CAP_BASE = 0.1
+export const PRICE_CAP_SERVICE = 0.5
+/** How fast bookings collapse above that fare. */
+export const PRICE_CAP_EXP = 12
 /** Extra price sensitivity for fares above the reference fare. */
 export const ABOVE_REF = 1.6
 
@@ -454,12 +459,16 @@ export function inRegion(a: Airport, r: { lat: number; lon: number; radius: numb
 /** How attractive an airline's offer on a route is to travellers (about 1 for a normal offer): price, frequency,
  *  quality, service and reputation. Used to split a route's travellers between all airlines that fly it. */
 export function attractiveness(price: number, ref: number, cls: ClassKey, quality: number, weeklyFlights: number, service = 0, reputation = 50): number {
+  // What travellers will pay at most: a little over the normal fare, more with good service on board (free meals,
+  // entertainment, legroom...), which costs money. Above it almost nobody books.
+  const cap = ref * (1 + PRICE_CAP_BASE + PRICE_CAP_SERVICE * Math.max(0, service) * (cls === 'Y' ? 1 : 1.5))
   // Good service lets you charge more: it raises the price passengers accept.
   ref *= 1 + 0.2 * service * (cls === 'Y' ? 1 : 1.5)
   quality *= 0.9 + 0.2 * service
   // Above the normal fare people drop out faster: they take another airline, the train or stay at home.
   const r = ref / Math.max(1, price)
-  const priceFactor = Math.pow(r, r < 1 ? ELASTICITY[cls] * ABOVE_REF : ELASTICITY[cls])
+  let priceFactor = Math.pow(r, r < 1 ? ELASTICITY[cls] * ABOVE_REF : ELASTICITY[cls])
+  if (price > cap) priceFactor *= Math.pow(cap / price, PRICE_CAP_EXP)
   const freqFactor = Math.min(1.2, 0.55 + 0.45 * Math.log10(1 + weeklyFlights))
   const rep = 0.7 + 0.6 * (reputation / 100)
   return priceFactor * freqFactor * quality * rep
@@ -540,8 +549,9 @@ export function startCash(year: number, difficulty: number, homeIata?: string): 
   return starterPrice(year, difficulty) + pocketMoney(difficulty, year, homeIata)
 }
 
+/** Longest real runway; a typical length by size where it is unknown. */
 export function runwayOf(a: Airport): number {
-  return a.size === 'L' ? 3500 : 2400
+  return a.runway ?? (a.size === 'L' ? 3500 : 2400)
 }
 
 export function weeklySlots(a: Airport): number {

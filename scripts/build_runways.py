@@ -1,4 +1,4 @@
-"""Builds public/runways.json from OurAirports (airports.csv + runways.csv, public domain).
+"""Builds public/runways.json (and src/data/runwayLengths.json, the longest runway per airport in metres) from OurAirports (airports.csv + runways.csv, public domain).
 
 Usage: python3 scripts/build_runways.py /path/to/ourairports
 Per game airport (IATA): [lat, lon, [[lat1, lon1, lat2, lon2, width_m, ident1, ident2], ...]].
@@ -40,6 +40,7 @@ def heading(r):
     return int(digits) * 10 if digits else None
 
 out = {}
+longest = {}
 missing = 0
 for i, a in want.items():
     ap = best.get(i)
@@ -50,6 +51,7 @@ for i, a in want.items():
         length = float(r['length_ft']) * 0.3048
         if length < 400:
             continue
+        longest[i] = max(longest.get(i, 0), int(round(length / 10)) * 10)
         width = max(18, min(80, float(r['width_ft'] or 0) * 0.3048 or 45))
         la1, lo1, la2, lo2 = (f(r[k]) for k in ('le_latitude_deg', 'le_longitude_deg', 'he_latitude_deg', 'he_longitude_deg'))
         if None in (la1, lo1, la2, lo2):
@@ -71,4 +73,5 @@ for i, a in want.items():
         missing += 1
     out[i] = [round(lat, 5), round(lon, 5), rws]
 json.dump(out, open('public/runways.json', 'w'), separators=(',', ':'))
+json.dump(dict(sorted(longest.items())), open('src/data/runwayLengths.json', 'w'), separators=(',', ':'))
 print(len(out), 'airports,', missing, 'without runways')

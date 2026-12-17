@@ -37,6 +37,8 @@ export interface Airport {
   lat: number
   lon: number
   size: AirportSize
+  /** Longest runway in metres (OurAirports), if known. */
+  runway?: number
 }
 
 export interface Assignment {

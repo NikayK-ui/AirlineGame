@@ -26,6 +26,8 @@
 ### Balans
 
 - Verkoopkosten: 9% van de tickets naar reisbureaus en boekingssysteem, na 1995 dalend tot 3% in 2005.
+- Reizigers betalen hooguit 10% boven de normale prijs; goede service aan boord (gratis eten, entertainment, beenruimte) laat je tot 50% meer vragen.
+- Echte baanlengtes: elk vliegveld heeft de lengte van zijn langste echte baan.
 - Meer kantoor- en grondpersoneel per toestel (hoofdkantoor, verzekering, IT, management), groeit mee met je vloot; hogere afhandeling per passagier.
 
 <details><summary>English</summary>
@@ -54,6 +56,8 @@
 ### Balance
 
 - Sales costs: 9% of tickets to travel agents and booking systems, falling after 1995 to 3% in 2005.
+- Travellers pay at most 10% above the normal fare; good service on board (free meals, entertainment, legroom) lets you ask up to 50% more.
+- Real runway lengths: every airport has the length of its longest real runway.
 - More office and ground staff per aircraft (head office, insurance, IT, management), growing with your fleet; higher handling per passenger.
 
 </details>
