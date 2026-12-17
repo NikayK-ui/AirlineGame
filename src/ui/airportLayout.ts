@@ -242,6 +242,7 @@ export function buildLayout(iata: string, data: RunwayData | undefined, big: boo
       apronTop = mainBack
     }
     const roofs: Site[] = []
+    const mainIdx = style === 'linear' || style === 'u' ? 0 : buildings.length - 1
     if (works?.terminal || works?.building.includes('terminal')) {
       // Your own terminal beside the others: a straight building with a few gates of its own.
       const n = big ? 6 : 4
@@ -263,7 +264,7 @@ export function buildLayout(iata: string, data: RunwayData | undefined, big: boo
     if (works?.lounge || works?.building.includes('lounge')) {
       // Lounge: a coloured roof part on the main building, bigger per level.
       const lv = Math.max(1, works.lounge)
-      const back = buildings.length ? buildings[style === 'linear' || style === 'u' ? 0 : buildings.length - 1] : null
+      const back = buildings[mainIdx] ?? null
       if (back) {
         const cx = (back[0][0] + back[2][0]) / 2
         const cy = (back[0][1] + back[2][1]) / 2
