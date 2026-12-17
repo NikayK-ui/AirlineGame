@@ -4,7 +4,7 @@ import * as THREE from 'three'
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js'
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js'
 import type { Layout, P, Poly } from './airportLayout'
-import { airportPaint, type RunwayNumber } from './airportPaint'
+import { airportLights, airportPaint, apronMasts, type RunwayNumber } from './airportPaint'
 import { SCALE, type Moving, type Vehicle, type Visit } from './airportTraffic'
 
 
@@ -50,6 +50,20 @@ function slab(poly: Poly, height: number, color: string, y = 0, walls?: THREE.Ma
   m.castShadow = height > 2
   m.receiveShadow = true
   return m
+}
+
+/** A soft round glow for lights. */
+function glowTexture(): THREE.Texture {
+  const c = document.createElement('canvas')
+  c.width = c.height = 64
+  const g = c.getContext('2d')!
+  const grad = g.createRadialGradient(32, 32, 0, 32, 32, 32)
+  grad.addColorStop(0, 'rgba(255,255,255,1)')
+  grad.addColorStop(0.25, 'rgba(255,255,255,0.8)')
+  grad.addColorStop(1, 'rgba(255,255,255,0)')
+  g.fillStyle = grad
+  g.fillRect(0, 0, 64, 64)
+  return new THREE.CanvasTexture(c)
 }
 
 /** Flat paint (convex polygons) as one mesh at height y. */
@@ -473,7 +487,9 @@ function planeMesh(v: Visit): THREE.Group {
   return g
 }
 
-export default function AirportMap3D({ layout, planes, vehicles, dark, activeRunway }: { layout: Layout; planes: () => Moving[]; vehicles: () => Vehicle[]; dark: boolean; activeRunway: number }) {
+export default function AirportMap3D({ layout, planes, vehicles, dark: darkTheme, activeRunway, rev, night }: { layout: Layout; planes: () => Moving[]; vehicles: () => Vehicle[]; dark: boolean; activeRunway: number; rev: boolean; night: boolean }) {
+  // At night the scene is dark whatever the theme, and the airport lights are on.
+  const dark = darkTheme || night
   const host = useRef<HTMLDivElement>(null)
   useEffect(() => {
     const el = host.current!
@@ -483,7 +499,7 @@ export default function AirportMap3D({ layout, planes, vehicles, dark, activeRun
     renderer.shadowMap.enabled = true
     el.appendChild(renderer.domElement)
     const scene = new THREE.Scene()
-    scene.background = new THREE.Color(dark ? '#16222e' : '#bfe3ff')
+    scene.background = new THREE.Color(night ? '#070d18' : dark ? '#16222e' : '#bfe3ff')
     scene.fog = new THREE.Fog(scene.background, 6000, 16000)
     const [f0, g0, f1, g1] = layout.focus
     const centre = new THREE.Vector3((f0 + f1) / 2, 0, -(g0 + g1) / 2)
@@ -497,8 +513,8 @@ export default function AirportMap3D({ layout, planes, vehicles, dark, activeRun
     controls.maxDistance = 14000
     controls.update()
 
-    scene.add(new THREE.HemisphereLight(dark ? '#8aa' : '#ffffff', dark ? '#223' : '#7a8f5a', dark ? 1.2 : 1.6))
-    const sun = new THREE.DirectionalLight('#ffffff', dark ? 0.6 : 1.6)
+    scene.add(new THREE.HemisphereLight(dark ? '#8aa' : '#ffffff', dark ? '#223' : '#7a8f5a', night ? 0.55 : dark ? 1.2 : 1.6))
+    const sun = new THREE.DirectionalLight(night ? '#9fb4d8' : '#ffffff', night ? 0.25 : dark ? 0.6 : 1.6)
     sun.position.set(centre.x + 2000, 3000, centre.z + 1500)
     sun.target.position.copy(centre)
     sun.castShadow = true
@@ -597,6 +613,34 @@ export default function AirportMap3D({ layout, planes, vehicles, dark, activeRun
     const vehMeshes: THREE.Group[] = []
     for (const [a, b] of layout.roads) scene.add(strip(a, b, 12, 0.3, dark ? '#3a3e43' : '#6c7177'))
     scene.add(treesMesh(layout.trees, dark))
+    // Floodlight masts round the aprons; at night the lamps glow and the airport lights are on.
+    const mastMat = new THREE.MeshLambertMaterial({ color: '#adb5bd' })
+    const lampMat = new THREE.MeshLambertMaterial({ color: night ? '#fff3bf' : '#dee2e6', ...(night ? { emissive: new THREE.Color('#ffe8a3') } : {}) })
+    const masts = apronMasts(layout)
+    for (const p of masts) {
+      const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.4, 0.6, 30, 6), mastMat)
+      pole.position.set(p[0], 15, -p[1])
+      const head = new THREE.Mesh(new THREE.BoxGeometry(4, 1.2, 4), lampMat)
+      head.position.set(p[0], 30.5, -p[1])
+      pole.castShadow = true
+      scene.add(pole, head)
+    }
+    if (night) {
+      const glow = glowTexture()
+      for (const set of airportLights(layout, { r: activeRunway, rev })) {
+        const geo = new THREE.BufferGeometry()
+        geo.setAttribute('position', new THREE.Float32BufferAttribute(set.pts.flatMap((p) => [p[0], 1.6, -p[1]]), 3))
+        scene.add(new THREE.Points(geo, new THREE.PointsMaterial({ color: set.color, size: set.size * 4, map: glow, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending })))
+      }
+      // Light pools on the apron under each mast.
+      const pool = new THREE.MeshBasicMaterial({ color: '#ffe8a3', map: glow, transparent: true, opacity: 0.35, depthWrite: false, blending: THREE.AdditiveBlending })
+      for (const p of masts) {
+        const m = new THREE.Mesh(new THREE.PlaneGeometry(110, 110), pool)
+        m.rotation.x = -Math.PI / 2
+        m.position.set(p[0], 1.2, -p[1])
+        scene.add(m)
+      }
+    }
     scene.add(towerMesh(layout.extras.tower, layout.extras.towerStyle, dark))
 
     // Planes: one mesh per visible visit, reused between frames.
@@ -667,6 +711,6 @@ export default function AirportMap3D({ layout, planes, vehicles, dark, activeRun
       renderer.dispose()
       el.removeChild(renderer.domElement)
     }
-  }, [layout, dark, activeRunway, planes, vehicles])
+  }, [layout, dark, night, rev, activeRunway, planes, vehicles])
   return <div ref={host} className="ap-map-3d" />
 }

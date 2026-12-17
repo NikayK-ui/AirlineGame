@@ -7,7 +7,8 @@ import type { GameState } from '../engine/types'
 import { snowAtAirport } from '../engine/winds'
 import { SCALE, gateTrucks, movingAt, surfaceWindFrom, vehiclesAt, visitsAt, type Vehicle, type Visit } from './airportTraffic'
 import { liveryOf, planeLivery } from './Livery'
-import { airportPaint, svgPath } from './airportPaint'
+import { airportLights, airportPaint, apronMasts, dotsPath, svgPath } from './airportPaint'
+import { sunAltitude, sunPos } from './mapArt'
 
 const Map3D = lazy(() => import('./AirportMap3D'))
 
@@ -170,7 +171,20 @@ export function AirportMap({ iata }: { iata: string }) {
     const p = airportPaint(layout)
     return { ...p, pads: svgPath(p.pads), white: svgPath(p.white), yellow: svgPath(p.yellow), sky: svgPath(p.skylights.map((x) => x.poly)), units: svgPath(p.units.map((x) => x.poly)) }
   }, [layout])
-  if (!layout || !paint) return <div className="ap-map muted small">{t('apmap.loading')}</div>
+  // Night: the sun's height at the airport decides when the lights come on.
+  const sun = sunPos(dayFraction(s, Date.now()), s.day % 365)
+  const ap0 = airport(iata)
+  const sunAlt = sunAltitude(ap0.lon, ap0.lat, sun.sunLon, sun.decl)
+  const night = sunAlt < -1
+  const lightsKey = layout ? activeRunway(layout, windFrom) : null
+  const lights = useMemo(() => {
+    if (!layout || !lightsKey) return null
+    return {
+      sets: airportLights(layout, lightsKey).map((x) => ({ color: x.color, core: dotsPath(x.pts, x.size), halo: dotsPath(x.pts, x.size * 3.2) })),
+      masts: apronMasts(layout),
+    }
+  }, [layout, lightsKey?.r, lightsKey?.rev])
+  if (!layout || !paint || !lights) return <div className="ap-map muted small">{t('apmap.loading')}</div>
   const [x0, y0, x1, y1] = layout.bounds
   const full: [number, number, number, number] = [x0, -y1, x1 - x0, y1 - y0]
   const [f0, g0, f1, g1] = layout.focus
@@ -220,7 +234,7 @@ export function AirportMap({ iata }: { iata: string }) {
       </div>
       {three ? (
         <Suspense fallback={<div className="ap-map-3d muted small">{t('apmap.loading')}</div>}>
-          <Map3D vehicles={vehiclesNow} layout={layout} planes={planesNow} dark={document.documentElement.dataset.theme === 'dark'} activeRunway={use.r} />
+          <Map3D vehicles={vehiclesNow} layout={layout} planes={planesNow} dark={document.documentElement.dataset.theme === 'dark'} activeRunway={use.r} rev={use.rev} night={night} />
         </Suspense>
       ) : (
       <svg
@@ -243,8 +257,12 @@ export function AirportMap({ iata }: { iata: string }) {
             <rect width="18" height="18" fill="#d8bd8a" />
             <rect width="8" height="18" fill="#343a40" opacity="0.55" />
           </pattern>
+          <radialGradient id="ap-pool">
+            <stop offset="0" stopColor="#ffe8a3" stopOpacity="0.55" />
+            <stop offset="1" stopColor="#ffe8a3" stopOpacity="0" />
+          </radialGradient>
         </defs>
-        <rect x={vb[0] - vb[2]} y={vb[1] - vb[3]} width={vb[2] * 3} height={vb[3] * 3} className="ap-grass" />
+        <rect x={vb[0] - 50000} y={vb[1] - 50000} width={100000} height={100000} className="ap-grass" />
         {layout.aprons.map((a, i) => <polygon key={i} points={poly(a)} className="ap-apron" />)}
         <polygon points={poly(layout.extras.parking)} className="ap-parking" />
         {layout.roads.map(([a, b], i) => <line key={'r' + i} x1={a[0]} y1={-a[1]} x2={b[0]} y2={-b[1]} className="ap-road" />)}
@@ -285,6 +303,15 @@ export function AirportMap({ iata }: { iata: string }) {
             <title>{t('apmap.site.' + x.kind) + (x.ready ? '' : ' · ' + t('apmap.underWay'))}</title>
           </polygon>
         ))}
+        {lights.masts.map((p, i) => <circle key={'m' + i} cx={p[0]} cy={-p[1]} r={2.5} className="ap-mast" />)}
+        {night && (
+          <g className="ap-night">
+            <rect x={vb[0] - 50000} y={vb[1] - 50000} width={100000} height={100000} fill="#06101f" opacity={Math.min(0.62, (2 - sunAlt) / 14)} />
+            {lights.masts.map((p, i) => <circle key={'pool' + i} cx={p[0]} cy={-p[1]} r={55} fill="url(#ap-pool)" />)}
+            {lights.sets.map((x) => <path key={'h' + x.color} d={x.halo} fill={x.color} opacity={0.28} />)}
+            {lights.sets.map((x) => <path key={'c' + x.color} d={x.core} fill={x.color} />)}
+          </g>
+        )}
         {vehicles.map((v, i) => (
           <g key={'v' + i} transform={`translate(${v.p[0]} ${-v.p[1]}) rotate(${v.h - 90})`}>
             <VehicleShape kind={v.kind} />

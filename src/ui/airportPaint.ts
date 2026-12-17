@@ -165,3 +165,100 @@ export function svgPath(polys: Poly[]): string {
   }
   return d
 }
+
+// ---------- lights ----------
+
+export interface LightSet {
+  color: string
+  pts: P[]
+  /** Size of a light in metres (drawn as a glowing dot). */
+  size: number
+}
+
+/** Airport lighting by the ICAO/FAA colours, for the runway in use (others are switched off):
+ *  runway edge white, yellow on the last 600 m; threshold green, runway end red; centre line white, alternating
+ *  red/white from 900 m before the end and red on the last 300 m; approach lights white with red side rows near the
+ *  threshold; taxiway edges blue and centre lines green; red stop bars at the holding points. */
+export function airportLights(l: Layout, use: { r: number; rev: boolean }): LightSet[] {
+  const white: P[] = []
+  const yellow: P[] = []
+  const green: P[] = []
+  const red: P[] = []
+  const blue: P[] = []
+  const tgreen: P[] = []
+  const r = l.runways[use.r]
+  if (r) {
+    const start = use.rev ? r.b : r.a // landing threshold
+    const u: P = use.rev ? mul(r.dir, -1) : r.dir
+    const v: P = [-u[1], u[0]]
+    const at = (d: number, x: number): P => add(add(start, mul(u, d)), mul(v, x))
+    const L = r.len
+    const precision = L >= 1800 && r.w >= 40
+    for (let d = 0; d <= L; d += 60) for (const s of [-1, 1]) (L - d <= 600 ? yellow : white).push(at(d, s * (r.w / 2 + 1)))
+    for (let x = -r.w / 2; x <= r.w / 2; x += 3) {
+      green.push(at(-1, x))
+      red.push(at(L + 1, x))
+    }
+    if (precision) {
+      for (let d = 15; d < L; d += 15) {
+        const left = L - d
+        const k = Math.round(d / 15)
+        ;(left <= 300 ? red : left <= 900 ? (k % 2 ? red : white) : white).push(at(d, 0))
+      }
+      // Approach lights: a row of white bars out to 900 m, a crossbar at 300 m, red side rows on the last 270 m.
+      for (let d = 30; d <= 900; d += 30) for (const x of [-3, -1.5, 0, 1.5, 3]) white.push(at(-d, x))
+      for (let x = -15; x <= 15; x += 1.5) white.push(at(-300, x))
+      for (let d = 30; d <= 270; d += 30) for (const s of [-1, 1]) for (const x of [9, 10.5, 12]) red.push(at(-d, s * x))
+    }
+  }
+  // Taxiways: blue edges every 30 m, green centre lights every 15 m.
+  for (const [a, b] of l.taxiways) {
+    const L = dist(a, b)
+    if (L < 1) continue
+    const u: P = [(b[0] - a[0]) / L, (b[1] - a[1]) / L]
+    const v: P = [-u[1], u[0]]
+    for (let d = 0; d <= L; d += 30) for (const s of [-1, 1]) blue.push(add(add(a, mul(u, d)), mul(v, s * 16)))
+    for (let d = 7; d <= L; d += 15) tgreen.push(add(a, mul(u, d)))
+  }
+  // Stop bars at the holding points of every runway.
+  for (const w of l.runways) {
+    const joins: [P, P][] = [[w.a, w.tw[0]], [add(w.a, mul(w.dir, w.len * 0.4)), w.tw[1]], [add(w.a, mul(w.dir, w.len * 0.6)), w.tw[2]], [w.b, w.tw[3]]]
+    for (const [on, off] of joins) {
+      const L = dist(on, off)
+      const t: P = [(off[0] - on[0]) / L, (off[1] - on[1]) / L]
+      const n: P = [-t[1], t[0]]
+      const p = add(on, mul(t, w.w / 2 + 58))
+      for (let x = -13; x <= 13; x += 3.25) red.push(add(p, mul(n, x)))
+    }
+  }
+  return [
+    { color: '#4dabf7', pts: blue, size: 2.2 },
+    { color: '#51cf66', pts: tgreen, size: 1.8 },
+    { color: '#fff9db', pts: white, size: 2.4 },
+    { color: '#ffd43b', pts: yellow, size: 2.4 },
+    { color: '#40c057', pts: green, size: 2.6 },
+    { color: '#ff4d4f', pts: red, size: 2.4 },
+  ]
+}
+
+/** Floodlight masts around the aprons, about every 150 m along their edges. */
+export function apronMasts(l: Layout): P[] {
+  const out: P[] = []
+  for (const a of l.aprons) {
+    for (let i = 0; i < a.length; i++) {
+      const p = a[i]
+      const q = a[(i + 1) % a.length]
+      const L = dist(p, q)
+      const n = Math.max(1, Math.round(L / 150))
+      for (let k = 0; k < n; k++) out.push([p[0] + ((q[0] - p[0]) * (k + 0.5)) / n, p[1] + ((q[1] - p[1]) * (k + 0.5)) / n])
+    }
+  }
+  return out
+}
+
+/** Small dots as one SVG path (map y is flipped). */
+export function dotsPath(pts: P[], r: number): string {
+  let d = ''
+  for (const p of pts) d += `M${(p[0] - r).toFixed(1)} ${(-p[1]).toFixed(1)}a${r} ${r} 0 1 0 ${2 * r} 0a${r} ${r} 0 1 0 ${-2 * r} 0`
+  return d
+}
