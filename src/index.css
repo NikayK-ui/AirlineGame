@@ -531,3 +531,25 @@ table.class-table caption { text-align: left; padding: 2px 4px; }
 :root[data-theme='dark'] .ap-snow, :root[data-theme='dark'] .ap-snow .ap-grass { background: #8f99a5 !important; fill: #8f99a5 !important; }
 .ap-service { stroke: #c5c8cc; stroke-width: 14; stroke-linecap: round; }
 :root[data-theme='dark'] .ap-service { stroke: #50555b; }
+.ap-field { stroke: none; }
+.ap-f-grass { fill: #a9cf86; }
+.ap-f-crop { fill: #7fb35a; }
+.ap-f-wheat { fill: #dcc684; }
+.ap-f-soil { fill: #a88a66; }
+.ap-f-rape { fill: #e6d64e; }
+.ap-f-wood { fill: #3f7a34; }
+.ap-fence { fill: none; stroke: #6c757d; stroke-width: 2; stroke-dasharray: 6 3; }
+.ap-house { stroke: #343a40; stroke-width: 0.5; }
+.ap-ridge { stroke: rgba(0, 0, 0, 0.35); stroke-width: 0.8; }
+:root[data-theme='dark'] .ap-f-grass { fill: #34502c; }
+:root[data-theme='dark'] .ap-f-crop { fill: #2d4a24; }
+:root[data-theme='dark'] .ap-f-wheat { fill: #6b5f3a; }
+:root[data-theme='dark'] .ap-f-soil { fill: #4f4030; }
+:root[data-theme='dark'] .ap-f-rape { fill: #6f6626; }
+:root[data-theme='dark'] .ap-f-wood { fill: #1f3d1a; }
+.ap-snow .ap-field:not(.ap-f-wood) { fill: #f1f4f7 !important; }
+.ap-snow .ap-f-wood { fill: #6f8a6a !important; }
+.ap-snow .ap-house { fill: #eef2f5 !important; }
+.ap-strip { fill: #aed58a; opacity: 0.55; }
+:root[data-theme='dark'] .ap-strip { fill: #3a5832; }
+.ap-snow .ap-strip { display: none; }

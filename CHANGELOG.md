@@ -28,6 +28,8 @@
 - Parkeerterrein vol auto's, parkeergarage, hotel en toegangsweg.
 - Sloten en vijvers rond het veld; sneeuw op daken en gras als het sneeuwt.
 - Meer ruimte op de taxibaan achter geparkeerde toestellen.
+- Wegen naar alle gebouwen; dienstbanen naar taxibaan en platform.
+- Omgeving: hek om het veld, akkers, weilanden, bosjes en een dorp aan de toegangsweg.
 
 ### Balans
 
@@ -64,6 +66,8 @@
 - Car park full of cars, parking garage, hotel and access road.
 - Ditches and ponds round the field; snow on roofs and grass when it snows.
 - More room on the taxi lane behind parked planes.
+- Roads to every building; service lanes to the taxiways and apron.
+- Surroundings: fence round the field, farmland, meadows, woods and a village on the access road.
 
 ### Balance
 

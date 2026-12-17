@@ -37,6 +37,8 @@ export const CHANGELOG: ChangelogEntry[] = [
         'Parkeerterrein vol auto\'s, parkeergarage, hotel en toegangsweg.',
         'Sloten en vijvers rond het veld; sneeuw op daken en gras als het sneeuwt.',
         'Meer ruimte op de taxibaan achter geparkeerde toestellen.',
+        'Wegen naar alle gebouwen; dienstbanen naar taxibaan en platform.',
+        'Omgeving: hek om het veld, akkers, weilanden, bosjes en een dorp aan de toegangsweg.',
       ] },
       { title: 'Balans', items: [
         'Verkoopkosten: 9% van de tickets naar reisbureaus en boekingssysteem, na 1995 dalend tot 3% in 2005.',
@@ -70,6 +72,8 @@ export const CHANGELOG: ChangelogEntry[] = [
         'Car park full of cars, parking garage, hotel and access road.',
         'Ditches and ponds round the field; snow on roofs and grass when it snows.',
         'More room on the taxi lane behind parked planes.',
+        'Roads to every building; service lanes to the taxiways and apron.',
+        'Surroundings: fence round the field, farmland, meadows, woods and a village on the access road.',
       ] },
       { title: 'Balance', items: [
         'Sales costs: 9% of tickets to travel agents and booking systems, falling after 1995 to 3% in 2005.',

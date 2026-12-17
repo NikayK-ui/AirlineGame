@@ -291,6 +291,9 @@ export function AirportMap({ iata }: { iata: string }) {
         </defs>
         <rect x={vb[0] - 50000} y={vb[1] - 50000} width={100000} height={100000} className="ap-grass" />
         {layout.aprons.map((a, i) => <polygon key={i} points={poly(a)} className="ap-apron" />)}
+        {layout.fields.map((x, i) => <polygon key={'fl' + i} points={poly(x.poly)} className={'ap-field ap-f-' + x.kind} />)}
+        <polygon points={poly(layout.fence)} className="ap-fence" />
+        {layout.strips.map((x, i) => <polygon key={'st' + i} points={poly(x)} className="ap-strip" />)}
         {layout.water.map((w, i) => <polygon key={'w' + i} points={poly(w)} className="ap-water" />)}
         <path d={ditchPath} className="ap-ditch" />
         <polygon points={poly(layout.extras.parking)} className="ap-parking" />
@@ -357,6 +360,12 @@ export function AirportMap({ iata }: { iata: string }) {
           <g key={'fuel' + i}>
             <title>{t('apmap.site.' + x.kind)}</title>
             {x.tanks!.map((k, j) => <circle key={j} cx={k.c[0]} cy={-k.c[1]} r={k.r} className="ap-tank" />)}
+          </g>
+        ))}
+        {layout.houses.map((x, i) => (
+          <g key={'hs' + i} transform={`translate(${x.p[0]} ${-x.p[1]}) rotate(${x.h})`}>
+            <rect x={-x.w / 2} y={-x.d / 2} width={x.w} height={x.d} fill={x.roof} className="ap-house" />
+            <line x1={0} y1={-x.d / 2} x2={0} y2={x.d / 2} className="ap-ridge" />
           </g>
         ))}
         {layout.trees.map((x, i) => <circle key={'tr' + i} cx={x.p[0]} cy={-x.p[1]} r={x.r} className="ap-tree" />)}

@@ -304,6 +304,34 @@ function hotelMesh(poly: Poly, roof: string, night: boolean) {
   return g
 }
 
+/** Village houses: instanced walls and pitched roofs (white with snow; windows lit at night). */
+function housesMesh(houses: Layout['houses'], snow: boolean, night: boolean) {
+  const g = new THREE.Group()
+  if (!houses.length) return g
+  const walls = new THREE.InstancedMesh(new THREE.BoxGeometry(1, 1, 1), new THREE.MeshLambertMaterial({ color: night ? '#d9c79a' : '#efe6d8', ...(night ? { emissive: new THREE.Color('#3d2a00') } : {}) }), houses.length)
+  // A gable roof: a triangle along x, 1 wide, 1 deep, 1 high.
+  const tri = new THREE.Shape([new THREE.Vector2(-0.5, 0), new THREE.Vector2(0.5, 0), new THREE.Vector2(0, 1)])
+  const rg = new THREE.ExtrudeGeometry(tri, { depth: 1, bevelEnabled: false })
+  rg.translate(0, 0, -0.5)
+  const roofs = new THREE.InstancedMesh(rg, new THREE.MeshLambertMaterial({ color: '#ffffff' }), houses.length)
+  const m = new THREE.Matrix4()
+  const q = new THREE.Quaternion()
+  const up = new THREE.Vector3(0, 1, 0)
+  const col = new THREE.Color()
+  houses.forEach((h, i) => {
+    // Same turn as the 2D plan (rotate(h) there): width across local x, depth and ridge along local z.
+    q.setFromAxisAngle(up, (-h.h * Math.PI) / 180)
+    m.compose(new THREE.Vector3(h.p[0], h.tall / 2, -h.p[1]), q, new THREE.Vector3(h.w, h.tall, h.d))
+    walls.setMatrixAt(i, m)
+    m.compose(new THREE.Vector3(h.p[0], h.tall, -h.p[1]), q, new THREE.Vector3(h.w + 0.8, 4, h.d + 0.6))
+    roofs.setMatrixAt(i, m)
+    roofs.setColorAt(i, col.set(snow ? '#f1f4f7' : h.roof))
+  })
+  walls.castShadow = roofs.castShadow = true
+  g.add(walls, roofs)
+  return g
+}
+
 /** All parked cars as two instanced meshes: the body in its colour and a dark glass cabin on top. */
 function carsMesh(cars: Layout['cars']) {
   const g = new THREE.Group()
@@ -675,6 +703,26 @@ export default function AirportMap3D({ layout, planes, vehicles, dark: darkTheme
     ground.position.set((x0 + x1) / 2, -0.5, -(y0 + y1) / 2)
     ground.receiveShadow = true
     scene.add(ground)
+    // Farmland and woods round the field, the fence, and the village along the access road.
+    const FIELD: Record<string, [string, string]> = { grass: ['#a9cf86', '#34502c'], crop: ['#7fb35a', '#2d4a24'], wheat: ['#dcc684', '#6b5f3a'], soil: ['#a88a66', '#4f4030'], rape: ['#e6d64e', '#6f6626'], wood: ['#3f7a34', '#1f3d1a'] }
+    for (const [kind, [day, dk]] of Object.entries(FIELD)) {
+      const polys = layout.fields.filter((x) => x.kind === kind).map((x) => x.poly)
+      if (polys.length) scene.add(flat(polys, -0.35, snow && kind !== 'wood' ? (dark ? '#9aa4b0' : '#f1f4f7') : dark ? dk : day))
+    }
+    {
+      const fm = new THREE.MeshLambertMaterial({ color: '#868e96', transparent: true, opacity: 0.7 })
+      for (let i = 0; i < layout.fence.length; i++) {
+        const a = layout.fence[i]
+        const b = layout.fence[(i + 1) % layout.fence.length]
+        const len = Math.hypot(b[0] - a[0], b[1] - a[1])
+        const m = new THREE.Mesh(new THREE.BoxGeometry(len, 2.5, 0.3), fm)
+        m.position.set((a[0] + b[0]) / 2, 1.25, -(a[1] + b[1]) / 2)
+        m.rotation.y = Math.atan2(b[1] - a[1], b[0] - a[0])
+        scene.add(m)
+      }
+    }
+    scene.add(housesMesh(layout.houses, snow, night))
+    if (!snow) scene.add(flat(layout.strips, -0.4, dark ? '#33502b' : '#96c56f'))
     // Ponds and ditches, a little above the grass; frozen over when it snows.
     const waterColor = snow ? '#cfe0ee' : dark ? '#24476b' : '#4f93c9'
     if (layout.water.length) {
