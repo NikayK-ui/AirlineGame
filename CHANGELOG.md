@@ -1,5 +1,23 @@
 # Airline Game: patchnotes
 
+## Versie 1.6.0.2 (2026-12-17)
+
+### Online
+
+- Account maken kan nu zonder code.
+- Lijst met alle werelden (🔒): vraag de oprichter om toestemming, met een berichtje erbij.
+- De oprichter krijgt een melding en kan toelaten of weigeren.
+
+<details><summary>English</summary>
+
+### Online
+
+- You can now make an account without a code.
+- List of all worlds (🔒): ask the founder for permission, with a short message.
+- The founder gets a notice and can let you in or refuse.
+
+</details>
+
 ## Versie 1.6.0.1 (2026-12-17)
 
 ### Vloot

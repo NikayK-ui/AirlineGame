@@ -32,6 +32,31 @@ export interface Me {
   uid: string
   worlds: WorldInfo[]
   siteAdmin?: boolean
+  /** Open join requests for the worlds you founded. */
+  requests?: JoinRequest[]
+}
+
+/** Someone asking to join a world without its code, waiting for the founder's yes or no. */
+export interface JoinRequest {
+  uid: string
+  user: string
+  world: string
+  worldName: string
+  airline: string
+  home: string
+  message: string
+  created: number
+}
+
+/** A world in the open list: every world on the server, with a lock unless you are in it. */
+export interface OpenWorld {
+  id: string
+  name: string
+  founder: string | null
+  players: number
+  maxPlayers: number
+  member: boolean
+  request: 'pending' | 'accepted' | 'refused' | null
 }
 
 /** What the server tells each player about the world, next to their own game state. */
@@ -94,6 +119,19 @@ export const joinWorld = (invite: string, airlineName: string, homeIata: string)
 
 export const baseInfo = (invite: string, homeIata: string) =>
   call<{ baseRival: boolean; here: { name: string; human: boolean }[] }>('/api/base-info', { invite: invite.trim().toUpperCase(), homeIata })
+
+export const baseInfoOf = (world: string, homeIata: string) =>
+  call<{ baseRival: boolean; here: { name: string; human: boolean }[] }>('/api/base-info', { world, homeIata })
+
+export const allWorlds = () => call<{ worlds: OpenWorld[] }>('/api/worlds/all')
+
+export const requestJoin = (world: string, airlineName: string, homeIata: string, message: string) =>
+  call<{ ok: true }>('/api/request', { world, airlineName, homeIata, message })
+
+export const cancelRequest = (world: string) => call<{ ok: true }>('/api/request/cancel', { world })
+
+export const decideRequest = (world: string, uid: string, accept: boolean) =>
+  call<{ ok: true; requests: JoinRequest[] }>('/api/requests/decide', { world, uid, accept })
 
 export function wsUrl(worldId: string): string {
   return SERVER_URL.replace(/^http/, 'ws') + `/api/worlds/${worldId}/ws?token=${encodeURIComponent(getToken())}`

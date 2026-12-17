@@ -78,6 +78,18 @@ interface ChatMessage {
   at: number
 }
 const CHAT_MAX = 500
+const REQUEST_MSG_MAX = 300
+
+interface JoinRequest {
+  uid: string
+  user: string
+  world: string
+  worldName: string
+  airline: string
+  home: string
+  message: string
+  created: number
+}
 
 export class Accounts extends DurableObject<Env> {
   sql: SqlStorage
@@ -89,6 +101,7 @@ export class Accounts extends DurableObject<Env> {
     this.sql.exec(`CREATE TABLE IF NOT EXISTS worlds (id TEXT PRIMARY KEY, name TEXT, admin TEXT, invite TEXT UNIQUE, max_players INTEGER, created INTEGER)`)
     this.sql.exec(`CREATE TABLE IF NOT EXISTS members (uid TEXT, world TEXT, PRIMARY KEY (uid, world))`)
     this.sql.exec(`CREATE TABLE IF NOT EXISTS bans (uid TEXT PRIMARY KEY, at INTEGER)`)
+    this.sql.exec(`CREATE TABLE IF NOT EXISTS requests (uid TEXT, world TEXT, airline TEXT, home TEXT, message TEXT, created INTEGER, status TEXT, PRIMARY KEY (uid, world))`)
   }
 
   /** Site admins see the admin portal: the accounts in ADMIN_NAMES (wrangler.jsonc), or else the very first account. */
@@ -136,6 +149,7 @@ export class Accounts extends DurableObject<Env> {
 
   deleteWorld(id: string) {
     this.sql.exec(`DELETE FROM members WHERE world = ?`, id)
+    this.sql.exec(`DELETE FROM requests WHERE world = ?`, id)
     this.sql.exec(`DELETE FROM worlds WHERE id = ?`, id)
   }
 
@@ -147,13 +161,13 @@ export class Accounts extends DurableObject<Env> {
     return this.sql.exec(`SELECT id, max_players FROM worlds WHERE invite = ?`, code.trim().toUpperCase()).toArray()[0] as { id: string; max_players: number } | undefined
   }
 
-  /** The first user may register freely; everyone after that needs an invite code of a world. */
+  /** Anyone may make an account. A code is optional; a wrong code is refused so typos show. */
   async register(name: string, password: string, invite: string): Promise<{ token: string; uid: string }> {
     name = name.trim()
     if (!/^[\p{L}\p{N}_.-]{3,24}$/u.test(name)) throw new ApiError('mp.badName')
     if (password.length < 6) throw new ApiError('mp.shortPassword')
     const users = (this.sql.exec(`SELECT COUNT(*) AS n FROM users`).one() as { n: number }).n
-    if (users > 0 && !this.worldByInvite(invite ?? '')) throw new ApiError('mp.needInvite')
+    if (users > 0 && (invite ?? '').trim() && !this.worldByInvite(invite ?? '')) throw new ApiError('mp.badInvite')
     if (this.sql.exec(`SELECT uid FROM users WHERE name = ?`, name).toArray().length) throw new ApiError('mp.nameTaken')
     const uid = 'u' + randomToken(8)
     const salt = randomToken(16)
@@ -190,6 +204,54 @@ export class Accounts extends DurableObject<Env> {
         (SELECT COUNT(*) FROM members m2 WHERE m2.world = w.id) AS players
        FROM worlds w JOIN members m ON m.world = w.id WHERE m.uid = ? ORDER BY w.created DESC`, uid).toArray()
     return rows as unknown as WorldInfo[]
+  }
+
+  /** Every world, for the open list: founder, players, and whether you are in it or asked to join. */
+  allWorlds(uid: string) {
+    return this.sql.exec(
+      `SELECT w.id AS id, w.name AS name, u.name AS founder, w.max_players AS maxPlayers,
+        (SELECT COUNT(*) FROM members m WHERE m.world = w.id) AS players,
+        (SELECT COUNT(*) FROM members m WHERE m.world = w.id AND m.uid = ?) AS member,
+        (SELECT r.status FROM requests r WHERE r.world = w.id AND r.uid = ?) AS request
+       FROM worlds w LEFT JOIN users u ON u.uid = w.admin ORDER BY w.created DESC`, uid, uid).toArray().map((r) => ({ ...r, member: (r.member as number) > 0 }))
+  }
+
+  worldAdmin(id: string): string | null {
+    const r = this.sql.exec(`SELECT admin FROM worlds WHERE id = ?`, id).toArray()[0] as { admin: string } | undefined
+    return r?.admin ?? null
+  }
+
+  /** A request to join a world without its code. A new request replaces an old (refused) one. */
+  addRequest(uid: string, world: string, airline: string, home: string, message: string) {
+    if (!this.worldExists(world)) throw new ApiError('mp.noWorld', 404)
+    if (this.isMember(uid, world)) throw new ApiError('mp.alreadyIn')
+    this.sql.exec(`INSERT OR REPLACE INTO requests VALUES (?, ?, ?, ?, ?, ?, 'pending')`, uid, world, airline, home, message, Date.now())
+  }
+
+  cancelRequest(uid: string, world: string) {
+    this.sql.exec(`DELETE FROM requests WHERE uid = ? AND world = ? AND status = 'pending'`, uid, world)
+  }
+
+  /** Open requests for the worlds this user founded (or for one world). */
+  pendingFor(admin: string, world?: string): JoinRequest[] {
+    return this.sql.exec(
+      `SELECT r.uid AS uid, u.name AS user, r.world AS world, w.name AS worldName, r.airline AS airline, r.home AS home, r.message AS message, r.created AS created
+       FROM requests r JOIN worlds w ON w.id = r.world JOIN users u ON u.uid = r.uid
+       WHERE r.status = 'pending' AND w.admin = ? AND (? = '' OR r.world = ?) ORDER BY r.created ASC`, admin, world ?? '', world ?? '').toArray() as unknown as JoinRequest[]
+  }
+
+  /** The founder's answer: the request (to join the player on yes), marked accepted or refused. */
+  decide(admin: string, world: string, uid: string, accept: boolean): JoinRequest {
+    if (this.worldAdmin(world) !== admin) throw new ApiError('mp.adminOnly', 403)
+    const r = this.pendingFor(admin, world).find((x) => x.uid === uid)
+    if (!r) throw new ApiError('mp.noRequest', 404)
+    this.sql.exec(`UPDATE requests SET status = ? WHERE uid = ? AND world = ?`, accept ? 'accepted' : 'refused', uid, world)
+    return r
+  }
+
+  /** Sets a request back to pending (when joining failed after a yes). */
+  reopenRequest(uid: string, world: string) {
+    this.sql.exec(`UPDATE requests SET status = 'pending' WHERE uid = ? AND world = ?`, uid, world)
   }
 
   addWorld(id: string, name: string, admin: string, maxPlayers: number): string {
@@ -274,6 +336,26 @@ export class WorldRoom extends DurableObject<Env> {
     }
     await this.save()
     this.broadcast()
+  }
+
+  /** Would this player be let in now (room, base, airline name)? Checked before a request goes to the founder. */
+  async checkJoin(uid: string, homeIata: string, airlineName: string) {
+    const w = await this.load()
+    if (!w) throw new ApiError('mp.noWorld', 404)
+    const problem = M.joinProblem(w, uid, homeIata, airlineName)
+    if (problem) throw new ApiError(problem)
+  }
+
+  /** Tells the founder, if they are in the game, about open join requests. */
+  async pushRequests(admin: string, list: JoinRequest[]) {
+    const msg = JSON.stringify({ t: 'requests', list })
+    for (const ws of this.ctx.getWebSockets(admin)) {
+      try {
+        ws.send(msg)
+      } catch {
+        /* closed */
+      }
+    }
   }
 
   async summary(): Promise<{ players: { user: string; airline: string; planes: number; autopilot: boolean }[]; paused: boolean; day: number } | null> {
@@ -461,6 +543,11 @@ export class WorldRoom extends DurableObject<Env> {
     M.tickWorld(w)
     pair[1].send(JSON.stringify(this.stateMessage(w, uid)))
     pair[1].send(JSON.stringify({ t: 'chatlog', msgs: (await this.loadChat()).slice(-100) }))
+    if (w.admin === uid) {
+      const accounts = this.env.ACCOUNTS.get(this.env.ACCOUNTS.idFromName('accounts'))
+      const list = await accounts.pendingFor(uid, w.id).catch(() => [])
+      pair[1].send(JSON.stringify({ t: 'requests', list }))
+    }
     this.sendPlayers()
     return new Response(null, { status: 101, webSocket: pair[0] })
   }
@@ -564,7 +651,46 @@ export default {
       if (path === '/api/me') {
         const list = await accounts.worldsOf(me.uid)
         const worlds = await Promise.all(list.map(async (w) => ({ ...w, mine: await env.WORLDS.get(env.WORLDS.idFromName(w.id)).mine(me.uid).catch(() => null) })))
-        return json(env, req, { user: me.name, uid: me.uid, worlds, siteAdmin: await accounts.isSiteAdmin(me.uid) })
+        return json(env, req, { user: me.name, uid: me.uid, worlds, siteAdmin: await accounts.isSiteAdmin(me.uid), requests: await accounts.pendingFor(me.uid) })
+      }
+      if (path === '/api/worlds/all') return json(env, req, { worlds: await accounts.allWorlds(me.uid) })
+      if (path === '/api/request' && req.method === 'POST') {
+        const b = await body<{ world: string; airlineName: string; homeIata: string; message?: string }>(req)
+        const id = String(b.world ?? '')
+        const admin = await accounts.worldAdmin(id)
+        if (!admin) throw new ApiError('mp.noWorld', 404)
+        const airline = String(b.airlineName ?? '').trim().slice(0, 40)
+        if (!airline) throw new ApiError('mp.badRequest')
+        const room = env.WORLDS.get(env.WORLDS.idFromName(id))
+        await room.checkJoin(me.uid, String(b.homeIata ?? ''), airline)
+        await accounts.addRequest(me.uid, id, airline, String(b.homeIata), String(b.message ?? '').replace(/\s+/g, ' ').trim().slice(0, REQUEST_MSG_MAX))
+        await room.pushRequests(admin, await accounts.pendingFor(admin, id))
+        return json(env, req, { ok: true })
+      }
+      if (path === '/api/request/cancel' && req.method === 'POST') {
+        const b = await body<{ world: string }>(req)
+        const id = String(b.world ?? '')
+        await accounts.cancelRequest(me.uid, id)
+        const admin = await accounts.worldAdmin(id)
+        if (admin) await env.WORLDS.get(env.WORLDS.idFromName(id)).pushRequests(admin, await accounts.pendingFor(admin, id))
+        return json(env, req, { ok: true })
+      }
+      if (path === '/api/requests/decide' && req.method === 'POST') {
+        const b = await body<{ world: string; uid: string; accept: boolean }>(req)
+        const id = String(b.world ?? '')
+        const r = await accounts.decide(me.uid, id, String(b.uid ?? ''), !!b.accept)
+        const room = env.WORLDS.get(env.WORLDS.idFromName(id))
+        if (b.accept) {
+          try {
+            await room.join(r.uid, r.user, r.airline, r.home)
+          } catch (e) {
+            await accounts.reopenRequest(r.uid, id)
+            throw e
+          }
+          await accounts.addMember(r.uid, id)
+        }
+        await room.pushRequests(me.uid, await accounts.pendingFor(me.uid, id))
+        return json(env, req, { ok: true, requests: await accounts.pendingFor(me.uid) })
       }
       if (path.startsWith('/api/admin/')) {
         if (!(await accounts.isSiteAdmin(me.uid))) throw new ApiError('mp.adminOnly', 403)
@@ -609,8 +735,8 @@ export default {
         return json(env, req, { id, invite })
       }
       if (path === '/api/base-info' && req.method === 'POST') {
-        const b = await body<{ invite: string; homeIata: string }>(req)
-        const id = await accounts.worldIdByInvite(b.invite ?? '')
+        const b = await body<{ invite?: string; world?: string; homeIata: string }>(req)
+        const id = b.world ? ((await accounts.worldExists(b.world)) ? b.world : null) : await accounts.worldIdByInvite(b.invite ?? '')
         if (!id) throw new ApiError('mp.badInvite', 404)
         const room = env.WORLDS.get(env.WORLDS.idFromName(id))
         return json(env, req, await room.baseInfo(String(b.homeIata ?? '')))

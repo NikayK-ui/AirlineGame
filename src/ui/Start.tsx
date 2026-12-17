@@ -97,6 +97,9 @@ export function Start() {
                   <button className="primary" onClick={() => enterWorld(w.id)}>{t('mp.enter')}</button>
                 </div>
               ))}
+              {!!user.requests?.length && (
+                <button className="primary" onClick={openLobby}>🔔 {t('mp.req.title', { n: user.requests.length })}</button>
+              )}
               <button onClick={openLobby}>{t('start.joinOrCreate')}</button>
               {user.siteAdmin && (
                 <button onClick={() => { sessionStorage.setItem('airline-game-open-admin', '1'); openLobby() }}>🛠 {t('admin.open')}</button>

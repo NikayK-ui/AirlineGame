@@ -4,7 +4,7 @@ import { DEFAULT_LANG, formatDate, formatMoney, translate, type Lang } from './i
 import { GameError, catchUp, migrate, newGame, simulateDay } from './engine/sim'
 import { record } from './engine/actions'
 import type { GameState, Settings } from './engine/types'
-import { setLastWorld, wsUrl, type ChatMessage, type OnlineWorld } from './online'
+import { setLastWorld, wsUrl, type ChatMessage, type JoinRequest, type OnlineWorld } from './online'
 
 const SAVE_KEY = 'airline-game-save'
 const LANG_KEY = 'airline-game-lang'
@@ -63,6 +63,9 @@ interface Ctx {
   /** Online: other players' airlines as anyone may see them, by user id (asked for with requestProfile). */
   profiles: Record<string, PublicAirline | null>
   requestProfile: (uid: string) => void
+  /** Online, for the world's founder: people asking to join without a code. */
+  joinRequests: JoinRequest[]
+  setJoinRequests: (list: JoinRequest[]) => void
 }
 
 export type Theme = 'auto' | 'light' | 'dark'
@@ -76,6 +79,8 @@ export function GameProvider({ children }: { children: ReactNode }) {
   const ref = useRef<GameState | null>(null)
   const [online, setOnline] = useState<OnlineWorld | null>(null)
   const [conn, setConn] = useState<'off' | 'connecting' | 'open' | 'lost'>('off')
+  const [joinRequests, setJoinRequests] = useState<JoinRequest[]>([])
+  const seenRequests = useRef<Set<string> | null>(null)
   const wsRef = useRef<WebSocket | null>(null)
   const nextMsg = useRef(1)
   const [screen, setScreen] = useState<'home' | 'newSolo' | 'lobby'>('home')
@@ -157,6 +162,13 @@ export function GameProvider({ children }: { children: ReactNode }) {
         } else if (m.t === 'chat') {
           setChat((c) => [...c.slice(-199), m.msg])
           setUnread((n) => n + 1)
+        } else if (m.t === 'requests') {
+          const list = m.list as JoinRequest[]
+          // A toast for each new request; the first list after connecting only fills the badge.
+          const seen = seenRequests.current
+          if (seen) for (const r of list) if (!seen.has(r.uid + r.world)) showToast(translate(lang, 'mp.req.new', { user: r.user, airline: r.airline }))
+          seenRequests.current = new Set(list.map((r) => r.uid + r.world))
+          setJoinRequests(list)
         } else if (m.t === 'players') {
           setOnline((o) => (o ? { ...o, players: m.players } : o))
         } else if (m.t === 'ack' && m.err) {
@@ -263,6 +275,8 @@ export function GameProvider({ children }: { children: ReactNode }) {
       online: worldId ? online : null,
       conn,
       enterWorld: (id) => {
+        seenRequests.current = null
+        setJoinRequests([])
         setChat([])
         setUnread(0)
         setScreen('home')
@@ -322,9 +336,11 @@ export function GameProvider({ children }: { children: ReactNode }) {
         const ws = wsRef.current
         if (ws && ws.readyState === WebSocket.OPEN) ws.send(JSON.stringify({ t: 'profile', uid }))
       },
+      joinRequests: worldId ? joinRequests : [],
+      setJoinRequests,
     }),
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [lang, t, act, toast, tick, online, conn, worldId, send, screen, theme, dark, chat, unread, profiles],
+    [lang, t, act, toast, tick, online, conn, worldId, send, screen, theme, dark, chat, unread, profiles, joinRequests],
   )
 
   return <GameContext.Provider value={value}>{children}</GameContext.Provider>

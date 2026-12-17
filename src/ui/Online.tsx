@@ -6,6 +6,7 @@ import { AirportSearch } from './AirportSearch'
 import { NewGame } from './NewGame'
 import { Admin } from './Admin'
 import { WorldMine } from './Start'
+import { OpenWorlds, RequestList } from './JoinRequests'
 
 // ---------- the online part before you are in a world: log in, your worlds, join with a code, make a world ----------
 
@@ -85,6 +86,8 @@ export function Online({ onBack }: { onBack: () => void }) {
           <button className="primary" onClick={() => enterWorld(w.id)}>{t('mp.enter')}</button>
         </div>
       ))}
+      <RequestList list={user.requests ?? []} showWorld onChange={(requests) => { setUser({ ...user, requests }); refresh() }} />
+      <OpenWorlds />
       <Join onJoined={(id) => enterWorld(id)} fail={fail} />
       <button className="big" onClick={() => setView('create')}>＋ {t('mp.newWorld')}</button>
       {user.siteAdmin && <button className="big" onClick={() => setView('admin')}>🛠 {t('admin.open')}</button>}

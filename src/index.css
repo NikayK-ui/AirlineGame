@@ -256,6 +256,17 @@ table.product tr.preview td { background: var(--soft); }
 .world-row .world-mine { display: block; font-size: 13px; margin: 2px 0; font-variant-numeric: tabular-nums; }
 .world-row .world-mine > span { white-space: nowrap; }
 .world-row .world-mine .bad { color: #d6336c; }
+/* join requests: the open world list and the founder's yes/no */
+.open-worlds { display: flex; flex-direction: column; gap: 4px; }
+.open-worlds h3 { margin-bottom: 0; }
+.ask-form { display: flex; flex-direction: column; gap: 8px; padding: 8px 10px; margin: 4px 0 8px; border: 1px solid rgba(127, 127, 127, 0.3); border-radius: 8px; }
+.ask-form label { display: flex; flex-direction: column; gap: 3px; }
+.ask-form textarea { resize: vertical; font: inherit; }
+.join-requests { display: flex; flex-direction: column; gap: 6px; margin: 6px 0; padding: 8px 10px; border-radius: 8px; border: 2px solid #f59f00; background: rgba(245, 159, 0, 0.08); }
+.join-requests h4 { margin: 0; }
+.join-request { display: flex; flex-direction: column; gap: 4px; padding-top: 6px; border-top: 1px solid rgba(127, 127, 127, 0.25); }
+.join-request:first-of-type { border-top: 0; padding-top: 0; }
+.req-msg { margin: 0; padding: 4px 8px; border-left: 3px solid rgba(127, 127, 127, 0.4); font-style: italic; white-space: pre-wrap; }
 details.join { border: 1px solid rgba(127, 127, 127, 0.3); border-radius: 8px; padding: 8px 10px; display: flex; flex-direction: column; gap: 8px; }
 details.join[open] > * + * { margin-top: 8px; display: block; }
 details.join summary { cursor: pointer; font-weight: 600; }

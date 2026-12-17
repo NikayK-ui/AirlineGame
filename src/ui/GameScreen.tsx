@@ -20,13 +20,14 @@ import { Chat } from './Chat'
 import { HelpBar, HelpLayer, HelpList, Tour, restartTour } from './Guide'
 import { Profile, airlineLabel, useProfile } from './Profile'
 import { spectateState } from '../engine/profile'
+import { RequestList } from './JoinRequests'
 
 type Tab = 'profile' | 'chat' | 'overview' | 'dashboard' | 'fleet' | 'templates' | 'routes' | 'market' | 'marketing' | 'cargo' | 'subsidiary' | 'maintenance' | 'airports' | 'competition' | 'rankings' | 'agents' | 'news' | 'finance'
 const TABS: Tab[] = ['overview', 'dashboard', 'fleet', 'templates', 'routes', 'market', 'marketing', 'cargo', 'subsidiary', 'maintenance', 'airports', 'competition', 'rankings', 'agents', 'news', 'finance']
 type Layout = 'map' | 'split' | 'panel'
 
 export function GameScreen() {
-  const { s, t, money, date, act, nextDay, tick, lang, setLang, reset, online, conn, sendPause, sendSpeed, goHome, theme, setTheme, unread } = useRunningGame()
+  const { s, t, money, date, act, nextDay, tick, lang, setLang, reset, online, conn, sendPause, sendSpeed, goHome, theme, setTheme, unread, joinRequests, setJoinRequests } = useRunningGame()
   const [tab, setTab] = useState<Tab>('overview')
   const [airportSel, setAirportSel] = useState<string | null>(null)
   const [routeSel, setRouteSel] = useState<string | null>(null)
@@ -96,7 +97,7 @@ export function GameScreen() {
           ))}
         </div>
         <button data-help="top.help" className={helpOn ? 'on' : ''} title={t('help.button')} onClick={() => setHelpOn(!helpOn)}>?</button>
-        <button onClick={() => setMenu(!menu)}>☰ {t('top.menu')}</button>
+        <button onClick={() => setMenu(!menu)}>☰ {t('top.menu')}{joinRequests.length > 0 && <span className="badge">{joinRequests.length}</span>}</button>
         {menu && (
           <div className="menu card">
             <label>
@@ -141,6 +142,7 @@ export function GameScreen() {
                       <div className="muted small">{t('mp.inviteShare')}</div>
                     </div>
                   )}
+                  {online.admin && <RequestList list={joinRequests} onChange={setJoinRequests} />}
                   <ul className="mp-players">
                     {online.players.map((p) => (
                       <li key={p.user}>

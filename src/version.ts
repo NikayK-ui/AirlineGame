@@ -1,5 +1,5 @@
 /** The game version players see. Bump the minor number (1.5, 1.6, ...) for big gameplay updates and the patch number (1.4.1, 1.4.2, ...) for small fixes and add a CHANGELOG entry at the top. */
-export const VERSION = '1.6.0.1'
+export const VERSION = '1.6.0.2'
 
 export interface ChangelogEntry {
   version: string
@@ -9,6 +9,20 @@ export interface ChangelogEntry {
 }
 
 export const CHANGELOG: ChangelogEntry[] = [
+  {
+    version: '1.6.0.2',
+    date: '2026-12-17',
+    nl: [{ title: 'Online', items: [
+      'Account maken kan nu zonder code.',
+      'Lijst met alle werelden (🔒): vraag de oprichter om toestemming, met een berichtje erbij.',
+      'De oprichter krijgt een melding en kan toelaten of weigeren.',
+    ] }],
+    en: [{ title: 'Online', items: [
+      'You can now make an account without a code.',
+      'List of all worlds (🔒): ask the founder for permission, with a short message.',
+      'The founder gets a notice and can let you in or refuse.',
+    ] }],
+  },
   {
     version: '1.6.0.1',
     date: '2026-12-17',
