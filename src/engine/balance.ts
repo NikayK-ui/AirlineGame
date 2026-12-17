@@ -4,4 +4,4 @@
 export const NEW_PRICES = false
 /** Cost changes: sales costs (9% of tickets until 1995, 3% from 2005), more office and ground staff per plane,
  *  higher handling per passenger. */
-export const NEW_COSTS = false
+export const NEW_COSTS = true
