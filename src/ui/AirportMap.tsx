@@ -5,7 +5,7 @@ import { dayFraction } from '../engine/actions'
 import { activeRunway, buildLayout, type AirportWorks, type Layout, type P, type RunwayData } from './airportLayout'
 import type { GameState } from '../engine/types'
 import { snowAtAirport } from '../engine/winds'
-import { SCALE, movingAt, surfaceWindFrom, vehiclesAt, visitsAt, type Vehicle, type Visit } from './airportTraffic'
+import { SCALE, gateTrucks, movingAt, surfaceWindFrom, vehiclesAt, visitsAt, type Vehicle, type Visit } from './airportTraffic'
 import { liveryOf, planeLivery } from './Livery'
 import { airportPaint, svgPath } from './airportPaint'
 
@@ -92,7 +92,7 @@ function poly(pts: P[]) {
 }
 
 /** A ground vehicle seen from above, nose along +x, in metres. */
-function VehicleShape({ kind }: { kind: 'plough' | 'catering' }) {
+function VehicleShape({ kind }: { kind: Vehicle['kind'] }) {
   if (kind === 'plough') {
     return (
       <g stroke="#343a40" strokeWidth={0.4}>
@@ -104,6 +104,15 @@ function VehicleShape({ kind }: { kind: 'plough' | 'catering' }) {
         <rect x={3} y={-1.5} width={2.6} height={3} rx={0.4} fill="#f59f00" />
         <rect x={3.6} y={-1.2} width={1.5} height={2.4} fill="#a5d8ff" />
         <polygon points="6.4,-4.2 7.6,-4.2 8.6,4.2 7.4,4.2" fill="#e03131" />
+      </g>
+    )
+  }
+  if (kind === 'fuel') {
+    return (
+      <g stroke="#343a40" strokeWidth={0.4}>
+        <rect x={-8} y={-1.3} width={7.5} height={2.6} rx={1.2} fill="#f1f3f5" />
+        <rect x={-0.2} y={-1.2} width={3} height={2.4} fill="#dee2e6" />
+        <rect x={2.9} y={-1.3} width={2.4} height={2.6} rx={0.4} fill="#f8f9fa" />
       </g>
     )
   }
@@ -172,8 +181,8 @@ export function AirportMap({ iata }: { iata: string }) {
   const use = activeRunway(layout, windFrom)
   const rw = layout.runways[use.r]
   const snowing = works.winter && snowAtAirport(s, iata) > 0
-  const vehicles = vehiclesAt(layout, use.r, snowing)
-  live.current.veh = () => vehiclesAt(layout, use.r, snowing)
+  const vehicles = [...vehiclesAt(layout, use.r, snowing), ...gateTrucks(planes)]
+  live.current.veh = () => [...vehiclesAt(layout, use.r, snowing), ...gateTrucks(planesNow())]
   const inUse = use.rev ? rw.ids[1] : rw.ids[0]
 
   const zoom = (k: number, cx?: number, cy?: number) => {
@@ -238,6 +247,7 @@ export function AirportMap({ iata }: { iata: string }) {
         <rect x={vb[0] - vb[2]} y={vb[1] - vb[3]} width={vb[2] * 3} height={vb[3] * 3} className="ap-grass" />
         {layout.aprons.map((a, i) => <polygon key={i} points={poly(a)} className="ap-apron" />)}
         <polygon points={poly(layout.extras.parking)} className="ap-parking" />
+        {layout.roads.map(([a, b], i) => <line key={'r' + i} x1={a[0]} y1={-a[1]} x2={b[0]} y2={-b[1]} className="ap-road" />)}
         {layout.sites.filter((x) => x.height < 1).map((x, i) => <polygon key={'f' + i} points={poly(x.poly)} className={'ap-site ap-' + x.kind + (x.ready ? '' : ' ap-works')} />)}
         {layout.taxiways.map(([a, b], i) => <line key={i} x1={a[0]} y1={-a[1]} x2={b[0]} y2={-b[1]} className="ap-twy-edge" />)}
         {layout.taxiways.map(([a, b], i) => <line key={'t' + i} x1={a[0]} y1={-a[1]} x2={b[0]} y2={-b[1]} className="ap-twy" />)}
@@ -280,6 +290,13 @@ export function AirportMap({ iata }: { iata: string }) {
             <VehicleShape kind={v.kind} />
           </g>
         ))}
+        {layout.sites.filter((x) => x.tanks).map((x, i) => (
+          <g key={'fuel' + i}>
+            <title>{t('apmap.site.' + x.kind)}</title>
+            {x.tanks!.map((k, j) => <circle key={j} cx={k.c[0]} cy={-k.c[1]} r={k.r} className="ap-tank" />)}
+          </g>
+        ))}
+        {layout.trees.map((x, i) => <circle key={'tr' + i} cx={x.p[0]} cy={-x.p[1]} r={x.r} className="ap-tree" />)}
         <circle cx={layout.extras.tower[0]} cy={-layout.extras.tower[1]} r={22} className="ap-tower" />
         {planes.map((m) => {
           const L = m.v.length * SCALE

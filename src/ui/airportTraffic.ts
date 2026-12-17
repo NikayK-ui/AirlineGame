@@ -197,3 +197,21 @@ export function vehiclesAt(l: Layout, runway: number, snowing: boolean): Vehicle
   })
   return out
 }
+
+/** A tank truck under the right wing of some of the planes at the gate (hydrant-less stands are refuelled by truck). */
+export function gateTrucks(planes: Moving[]): Vehicle[] {
+  const out: Vehicle[] = []
+  for (const m of planes) {
+    if (m.state !== 'gate' || rng('fuel:' + m.v.key)() < 0.4) continue
+    const L = m.v.length * SCALE
+    const hr = (m.h * Math.PI) / 180
+    const d: P = [Math.sin(hr), Math.cos(hr)]
+    const right: P = [d[1], -d[0]]
+    // m.p is the middle of the plane: the truck stands under the right wing, just outboard of the engine.
+    const back = L * 0.12
+    const side = L * 0.3
+    out.push({ p: [m.p[0] - d[0] * back + right[0] * side, m.p[1] - d[1] * back + right[1] * side], h: m.h, color: '#ffffff', kind: 'fuel' })
+    if (out.length >= 12) break
+  }
+  return out
+}

@@ -31,6 +31,7 @@ export const CHANGELOG: ChangelogEntry[] = [
         'Echte baanmarkeringen, hold short bars, donkere daken met ramen en installaties.',
         '3D-modellen van sneeuwploegen, cateringwagens, hangar, winterdepot, keuken en vier soorten verkeerstorens.',
         'Bouwplaatsen staan nooit meer op banen, taxibanen of gebouwen.',
+        'Brandstofopslag met tanks, tankwagens onder de vleugel aan de gate, bomen en wegen aan de landzijde.',
       ] },
       { title: 'Balans', items: [
         'Verkoopkosten: 9% van de tickets naar reisbureaus en boekingssysteem, na 1995 dalend tot 3% in 2005.',
@@ -58,6 +59,7 @@ export const CHANGELOG: ChangelogEntry[] = [
         'Real runway markings, hold short bars, dark roofs with windows and units.',
         '3D models of snow ploughs, catering trucks, hangar, winter depot, kitchen and four kinds of control tower.',
         'Building sites never stand on runways, taxiways or buildings any more.',
+        'Fuel farm with tanks, tank trucks under the wing at the gate, trees and roads landside.',
       ] },
       { title: 'Balance', items: [
         'Sales costs: 9% of tickets to travel agents and booking systems, falling after 1995 to 3% in 2005.',

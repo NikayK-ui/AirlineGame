@@ -228,6 +228,79 @@ function cateringMesh() {
   return g
 }
 
+/** Fuel truck: white cab with a platform behind it, pulling a white tank trailer. Nose along +x. */
+function fuelTruckMesh() {
+  const g = new THREE.Group()
+  const white = new THREE.MeshLambertMaterial({ color: '#f8f9fa' })
+  g.add(box(6, 0.5, 2.3, '#495057', 1.5, 0.9, 0))
+  g.add(box(2.2, 2.7, 2.4, white, 3.6, 2.3, 0))
+  g.add(box(0.15, 1.1, 2, '#a5d8ff', 4.75, 2.9, 0))
+  g.add(box(2.6, 2.2, 2.3, '#dee2e6', 1.2, 2.2, 0))
+  g.add(box(2.6, 0.12, 2.3, '#adb5bd', 1.2, 4.2, 0))
+  const tank = new THREE.Mesh(new THREE.CapsuleGeometry(1.25, 6, 4, 12), white)
+  tank.rotation.z = Math.PI / 2
+  tank.scale.set(1, 1, 0.9)
+  tank.position.set(-4.6, 2.3, 0)
+  tank.castShadow = true
+  g.add(tank)
+  g.add(box(0.25, 0.25, 2.6, '#e03131', -8.6, 1.1, 0))
+  for (const x of [-6.5, -5.2, 0, 3.6]) for (const z of [-1.1, 1.1]) {
+    const w = new THREE.Mesh(new THREE.CylinderGeometry(0.55, 0.55, 0.4, 10), new THREE.MeshLambertMaterial({ color: '#212529' }))
+    w.rotation.x = Math.PI / 2
+    w.position.set(x, 0.55, z)
+    g.add(w)
+  }
+  return g
+}
+
+/** Fuel farm: a concrete yard with a low wall and white storage tanks with a domed roof. */
+function fuelFarmMesh(poly: Poly, tanks: { c: P; r: number }[], dark: boolean) {
+  const g = new THREE.Group()
+  g.add(slab(poly, 0.4, dark ? '#4a4f55' : '#d6d8db'))
+  for (let i = 0; i < poly.length; i++) {
+    const a = poly[i]
+    const b = poly[(i + 1) % poly.length]
+    g.add(strip(a, b, 1.2, 1.2, '#adb5bd'))
+  }
+  const white = new THREE.MeshLambertMaterial({ color: '#f8f9fa' })
+  for (const k of tanks) {
+    const h = k.r * 1.1
+    const body = new THREE.Mesh(new THREE.CylinderGeometry(k.r, k.r, h, 28), white)
+    body.position.set(k.c[0], h / 2, -k.c[1])
+    const roof = new THREE.Mesh(new THREE.SphereGeometry(k.r, 28, 8, 0, Math.PI * 2, 0, Math.PI / 2), white)
+    roof.scale.y = 0.18
+    roof.position.set(k.c[0], h, -k.c[1])
+    const ring = new THREE.Mesh(new THREE.TorusGeometry(k.r * 0.98, 0.25, 4, 28), new THREE.MeshLambertMaterial({ color: '#adb5bd' }))
+    ring.rotation.x = Math.PI / 2
+    ring.position.set(k.c[0], h, -k.c[1])
+    body.castShadow = roof.castShadow = true
+    g.add(body, roof, ring)
+  }
+  return g
+}
+
+/** All trees as two instanced meshes (trunks and round crowns). */
+function treesMesh(trees: { p: P; r: number }[], dark: boolean) {
+  const g = new THREE.Group()
+  if (!trees.length) return g
+  const crowns = new THREE.InstancedMesh(new THREE.IcosahedronGeometry(1, 1), new THREE.MeshLambertMaterial({ color: dark ? '#2f5a26' : '#4f8a3a' }), trees.length)
+  const trunks = new THREE.InstancedMesh(new THREE.CylinderGeometry(0.35, 0.45, 1, 5), new THREE.MeshLambertMaterial({ color: '#6b4f2a' }), trees.length)
+  const m = new THREE.Matrix4()
+  const q = new THREE.Quaternion()
+  const tint = new THREE.Color()
+  trees.forEach((x, i) => {
+    const h = x.r * 1.1
+    m.compose(new THREE.Vector3(x.p[0], h / 2, -x.p[1]), q, new THREE.Vector3(1, h, 1))
+    trunks.setMatrixAt(i, m)
+    m.compose(new THREE.Vector3(x.p[0], h + x.r * 0.8, -x.p[1]), q, new THREE.Vector3(x.r, x.r * 1.1, x.r))
+    crowns.setMatrixAt(i, m)
+    crowns.setColorAt(i, tint.setHSL(0.27 + ((i * 37) % 10) / 120, 0.42, dark ? 0.22 : 0.3 + ((i * 13) % 10) / 80))
+  })
+  crowns.castShadow = trunks.castShadow = true
+  g.add(trunks, crowns)
+  return g
+}
+
 /** Control tower in one of four designs (0 Amsterdam, 1 Atlanta, 2 San Francisco, 3 Singapore). */
 function towerMesh(p: P, style: number, dark: boolean) {
   const g = new THREE.Group()
@@ -515,12 +588,15 @@ export default function AirportMap3D({ layout, planes, vehicles, dark, activeRun
         continue
       }
       const color = x.kind === 'deicing' ? '#b197fc' : x.kind === 'mroApron' ? (dark ? '#5a5f65' : '#c5c8cc') : x.color ?? '#ced4da'
-      if (x.kind === 'mro') scene.add(hangarMesh(x.poly, color))
+      if (x.tanks) scene.add(fuelFarmMesh(x.poly, x.tanks, dark))
+      else if (x.kind === 'mro') scene.add(hangarMesh(x.poly, color))
       else if (x.kind === 'winterDepot') scene.add(depotMesh(x.poly, color))
       else if (x.kind === 'kitchen') scene.add(kitchenMesh(x.poly, color))
       else scene.add(slab(x.poly, x.kind === 'ownTerminal' || x.kind === 'lounge' ? 1.5 : h, color, x.kind === 'ownTerminal' ? 16 : x.kind === 'lounge' ? 32 : 0.4))
     }
     const vehMeshes: THREE.Group[] = []
+    for (const [a, b] of layout.roads) scene.add(strip(a, b, 12, 0.3, dark ? '#3a3e43' : '#6c7177'))
+    scene.add(treesMesh(layout.trees, dark))
     scene.add(towerMesh(layout.extras.tower, layout.extras.towerStyle, dark))
 
     // Planes: one mesh per visible visit, reused between frames.
@@ -551,15 +627,20 @@ export default function AirportMap3D({ layout, planes, vehicles, dark, activeRun
         meshes.delete(k)
       }
       const vs = vehicles()
-      while (vehMeshes.length < vs.length) {
-        const m = vs[vehMeshes.length].kind === 'plough' ? ploughMesh() : cateringMesh()
-        vehMeshes.push(m)
-        scene.add(m)
-      }
+      // One mesh per vehicle slot; remade when the kind in that slot changes (tank trucks come and go at the gates).
       vs.forEach((v, i) => {
+        if (!vehMeshes[i] || vehMeshes[i].userData.kind !== v.kind) {
+          if (vehMeshes[i]) scene.remove(vehMeshes[i])
+          const m = v.kind === 'plough' ? ploughMesh() : v.kind === 'fuel' ? fuelTruckMesh() : cateringMesh()
+          m.userData.kind = v.kind
+          vehMeshes[i] = m
+          scene.add(m)
+        }
+        vehMeshes[i].visible = true
         vehMeshes[i].position.set(v.p[0], 0.5, -v.p[1])
         vehMeshes[i].rotation.y = ((90 - v.h) * Math.PI) / 180
       })
+      for (let i = vs.length; i < vehMeshes.length; i++) vehMeshes[i].visible = false
       controls.update()
       renderer.render(scene, camera)
     }

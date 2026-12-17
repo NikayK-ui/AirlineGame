@@ -495,6 +495,10 @@ table.class-table caption { text-align: left; padding: 2px 4px; }
 .ap-skylight { fill: #aeb8c2; }
 .ap-unit { fill: #b5bcc3; stroke: #6c757d; stroke-width: 0.6; }
 .ap-pad { fill: #5d6268; }
+.ap-road { stroke: #6c7177; stroke-width: 12; stroke-linecap: round; }
+.ap-tree { fill: #4f8a3a; stroke: #3a6b2a; stroke-width: 1; }
+.ap-tank { fill: #f8f9fa; stroke: #adb5bd; stroke-width: 1.5; }
+.ap-fuelFarm { fill: #d6d8db !important; stroke: #868e96; stroke-width: 2; }
 .ap-paint-white { fill: #f8f9fa; }
 .ap-paint-yellow { fill: #fcc419; }
 :root[data-theme='dark'] .ap-apron { fill: #50555b; }
