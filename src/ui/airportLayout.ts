@@ -79,6 +79,8 @@ export interface Layout {
   /** Landside: trees (centre, crown radius) and roads. */
   trees: { p: P; r: number }[]
   roads: [P, P][]
+  /** Airside service lanes from facilities to the taxiways and aprons (vehicles only). */
+  service: [P, P][]
   /** Parked cars on the car park and the top deck of the garage (y = height). */
   cars: { p: P; h: number; color: string; y: number }[]
   /** Ponds and ditches round the field. */
@@ -90,6 +92,161 @@ export interface Layout {
   /** The terminal area, where the default view starts. */
   focus: [number, number, number, number]
   style: string
+}
+
+const nearestRoad = (p: P, roads: [P, P][]) => Math.min(...roads.map(([a, b]) => dist(p, closestOnSegment(p, a, b))))
+
+/** Ground for road building: a 15 m grid with a cost per cell (Infinity = cannot pass). */
+class RoadGrid {
+  readonly S = 15
+  readonly nx: number
+  readonly ny: number
+  readonly c: Float32Array
+  readonly x0: number
+  readonly y0: number
+  constructor(x0: number, y0: number, x1: number, y1: number) {
+    this.x0 = x0
+    this.y0 = y0
+    this.nx = Math.ceil((x1 - x0) / this.S) + 1
+    this.ny = Math.ceil((y1 - y0) / this.S) + 1
+    this.c = new Float32Array(this.nx * this.ny).fill(1)
+  }
+  pt(k: number): P {
+    return [this.x0 + (k % this.nx) * this.S, this.y0 + Math.floor(k / this.nx) * this.S]
+  }
+  at(p: P): number {
+    const i = Math.round((p[0] - this.x0) / this.S)
+    const j = Math.round((p[1] - this.y0) / this.S)
+    return i < 0 || j < 0 || i >= this.nx || j >= this.ny ? -1 : j * this.nx + i
+  }
+  cost(p: P): number {
+    const k = this.at(p)
+    return k < 0 ? Infinity : this.c[k]
+  }
+  /** Visit every cell within r of a segment. */
+  near(a: P, b: P, r: number, f: (k: number) => void) {
+    const i0 = Math.max(0, Math.floor((Math.min(a[0], b[0]) - r - this.x0) / this.S))
+    const i1 = Math.min(this.nx - 1, Math.ceil((Math.max(a[0], b[0]) + r - this.x0) / this.S))
+    const j0 = Math.max(0, Math.floor((Math.min(a[1], b[1]) - r - this.y0) / this.S))
+    const j1 = Math.min(this.ny - 1, Math.ceil((Math.max(a[1], b[1]) + r - this.y0) / this.S))
+    for (let j = j0; j <= j1; j++)
+      for (let i = i0; i <= i1; i++) {
+        const k = j * this.nx + i
+        if (dist(this.pt(k), closestOnSegment(this.pt(k), a, b)) < r) f(k)
+      }
+  }
+  segment(a: P, b: P, r: number, v: number) {
+    this.near(a, b, r, (k) => (this.c[k] = Math.max(this.c[k], v)))
+  }
+  poly(q: Poly, margin: number) {
+    const xs = q.map((p) => p[0])
+    const ys = q.map((p) => p[1])
+    this.near([Math.min(...xs), Math.min(...ys)], [Math.max(...xs), Math.max(...ys)], margin + this.S, (k) => {
+      const p = this.pt(k)
+      if (inPoly(p, q) || q.some((x, i) => dist(p, closestOnSegment(p, x, q[(i + 1) % q.length])) < margin)) this.c[k] = Infinity
+    })
+  }
+}
+
+/** Shortest road (A* on the grid) from a point to any of the target segments; straightened where the ground is clear. */
+function routeRoad(g: RoadGrid, from: P, targets: [P, P][]): P[] | null {
+  const goal = new Uint8Array(g.c.length)
+  for (const [a, b] of targets) g.near(a, b, 10, (k) => (goal[k] = 1))
+  const s0 = g.at(from)
+  if (s0 < 0 || g.c[s0] === Infinity) return null
+  let best = Infinity
+  let aim: P = from
+  for (const [a, b] of targets) {
+    const q = closestOnSegment(from, a, b)
+    if (dist(from, q) < best) {
+      best = dist(from, q)
+      aim = q
+    }
+  }
+  const h = (k: number) => dist(g.pt(k), aim)
+  const gs = new Float32Array(g.c.length).fill(Infinity)
+  const came = new Int32Array(g.c.length).fill(-1)
+  // Binary heap of [f, cell]; a cell popped a second time is skipped.
+  const heap: [number, number][] = [[h(s0), s0]]
+  const done = new Uint8Array(g.c.length)
+  gs[s0] = 0
+  let end = -1
+  let steps = 0
+  const push = (k: number, fk: number) => {
+    heap.push([fk, k])
+    for (let n = heap.length - 1; n > 0; ) {
+      const p = (n - 1) >> 1
+      if (heap[p][0] <= heap[n][0]) break
+      ;[heap[n], heap[p]] = [heap[p], heap[n]]
+      n = p
+    }
+  }
+  const pop = () => {
+    const top = heap[0][1]
+    const last = heap.pop()!
+    if (heap.length) {
+      heap[0] = last
+      for (let n = 0; ; ) {
+        const l = 2 * n + 1
+        const r = l + 1
+        let m = n
+        if (l < heap.length && heap[l][0] < heap[m][0]) m = l
+        if (r < heap.length && heap[r][0] < heap[m][0]) m = r
+        if (m === n) break
+        ;[heap[n], heap[m]] = [heap[m], heap[n]]
+        n = m
+      }
+    }
+    return top
+  }
+  while (heap.length && steps++ < 400000) {
+    const k = pop()
+    if (done[k]) continue
+    done[k] = 1
+    if (goal[k]) {
+      end = k
+      break
+    }
+    const i = k % g.nx
+    const j = (k - i) / g.nx
+    for (let dj = -1; dj <= 1; dj++)
+      for (let di = -1; di <= 1; di++) {
+        if (!di && !dj) continue
+        const ni = i + di
+        const nj = j + dj
+        if (ni < 0 || nj < 0 || ni >= g.nx || nj >= g.ny) continue
+        const nk = nj * g.nx + ni
+        const c = g.c[nk]
+        if (c === Infinity) continue
+        const ng = gs[k] + (di && dj ? Math.SQRT2 : 1) * g.S * c
+        if (ng >= gs[nk]) continue
+        gs[nk] = ng
+        came[nk] = k
+        push(nk, ng + h(nk))
+      }
+  }
+  if (end < 0) return null
+  const cells: P[] = []
+  for (let k = end; k >= 0; k = came[k]) cells.unshift(g.pt(k))
+  cells[0] = from
+  // Join the network exactly, then cut corners where the straight line stays on clear ground.
+  const tail = cells[cells.length - 1]
+  const [a0, b0] = targets.reduce((m, r) => (dist(tail, closestOnSegment(tail, r[0], r[1])) < dist(tail, closestOnSegment(tail, m[0], m[1])) ? r : m))
+  cells.push(closestOnSegment(tail, a0, b0))
+  const clear = (a: P, b: P) => {
+    const n = Math.ceil(dist(a, b) / 5)
+    for (let q = 1; q < n; q++) if (g.cost(lerp(a, b, q / n)) !== 1) return false
+    return true
+  }
+  const out: P[] = [cells[0]]
+  let i = 0
+  while (i < cells.length - 1) {
+    let j = cells.length - 1
+    while (j > i + 1 && !clear(cells[i], cells[j])) j--
+    out.push(cells[j])
+    i = j
+  }
+  return out
 }
 
 export type RunwayData = [number, number, [number, number, number, number, number, string, string][]]
@@ -592,6 +749,7 @@ export function buildLayout(iata: string, data: RunwayData | undefined, big: boo
 
   // Landside: a road along the front of the terminal and out past the car park, with trees on the grass around it.
   const roads: [P, P][] = []
+  const service: [P, P][] = []
   const trees: Layout['trees'] = []
   const water: Poly[] = []
   const ditches: [P, P][] = []
@@ -599,13 +757,75 @@ export function buildLayout(iata: string, data: RunwayData | undefined, big: boo
   {
     const t = term
     const kerbV = t.vTop + 15
-    roads.push([at(t.box[0] - 60, kerbV), at(t.box[1] + 60, kerbV)])
+    // Roads are a network of their own: they keep clear of taxiways and runways (crossing one only where nothing else
+    // is possible) and never join them.
+    const nearAir = (p: P, m: number) =>
+      runways.some((w) => dist(p, closestOnSegment(p, w.a, w.b)) < w.w / 2 + m) || taxiways.some(([a, b]) => dist(p, closestOnSegment(p, a, b)) < 15 + m)
+    {
+      // The kerb road in front of the terminal, cut short before it reaches a taxiway.
+      const uj = park[1] + 35
+      let ua = uj
+      let ub = uj
+      while (ua > t.box[0] - 60 && !nearAir(at(ua - 10, kerbV), 40)) ua -= 10
+      while (ub < t.box[1] + 60 && !nearAir(at(ub + 10, kerbV), 40)) ub += 10
+      roads.push([at(ua, kerbV), at(ub, kerbV)])
+    }
     roads.push([at(park[1] + 35, kerbV), at(park[1] + 35, t.box[3] + 600)])
+    {
+      // One grid over the whole field; landside roads cross a taxiway only where nothing else is possible.
+      const all = [...runways.flatMap((r) => [r.a, r.b]), ...solid.flat(), ...sites.flatMap((x) => x.poly), ...roads.flat()]
+      const gx = all.map((p) => p[0])
+      const gy = all.map((p) => p[1])
+      const box = [Math.min(...gx) - 900, Math.min(...gy) - 900, Math.max(...gx) + 900, Math.max(...gy) + 900] as const
+      const land = new RoadGrid(...box)
+      const air = new RoadGrid(...box)
+      for (const r of runways) {
+        land.segment(r.a, r.b, r.w / 2 + 70, Infinity)
+        air.segment(r.a, r.b, r.w / 2 + 70, Infinity)
+      }
+      for (const [a, b] of taxiways) land.segment(a, b, 38, 400)
+      for (const q of solid) land.poly(q, 10)
+      const pads = new Set(['mroApron', 'deicing', 'cargoApron', 'fireApron'])
+      for (const q of [...buildings, parking, ...sites.filter((x) => !pads.has(x.kind)).map((x) => x.poly)]) air.poly(q, 8)
+      const startsOf = (poly: Poly, out: number, g: RoadGrid, targets: [P, P][]) => {
+        const c: P = mul(poly.reduce((v, p) => add(v, p), [0, 0] as P), 1 / poly.length)
+        return poly
+          .map((p, i) => lerp(p, poly[(i + 1) % poly.length], 0.5))
+          .map((m) => add(m, mul(sub(m, c), out / Math.max(1, dist(m, c)))))
+          .filter((p) => g.cost(p) < Infinity)
+          .sort((a, b) => nearestRoad(a, targets) - nearestRoad(b, targets))
+          .slice(0, 2)
+      }
+      // A service road to each facility from the landside network, from the side that lies nearest to a road.
+      for (const x of sites) {
+        if (!['fireStation', 'cargo', 'fuelFarm', 'kitchen', 'mro', 'winterDepot'].includes(x.kind)) continue
+        const sts = startsOf(x.poly, 22, land, roads)
+        for (const st of sts) {
+          const path = routeRoad(land, st, roads)
+          if (!path) continue
+          for (let i = 1; i < path.length; i++) roads.push([path[i - 1], path[i]])
+          break
+        }
+      }
+      // Airside: a concrete service lane from each facility to the nearest taxiway or apron, for the vehicles.
+      const edges = (q: Poly) => q.map((p, i) => [p, q[(i + 1) % q.length]] as [P, P])
+      const targets: [P, P][] = [...taxiways, ...aprons.flatMap(edges), ...sites.filter((x) => x.kind === 'mroApron' || x.kind === 'deicing' || x.kind === 'cargoApron').flatMap((x) => edges(x.poly))]
+      for (const x of sites) {
+        const from = x.kind === 'fireStation' ? sites.find((y) => y.kind === 'fireApron')?.poly : ['winterDepot', 'fuelFarm', 'kitchen'].includes(x.kind) ? x.poly : undefined
+        if (!from) continue
+        for (const st of startsOf(from, x.kind === 'fireStation' ? 4 : 18, air, targets)) {
+          const path = routeRoad(air, st, targets)
+          if (!path) continue
+          for (let i = 1; i < path.length; i++) service.push([path[i - 1], path[i]])
+          break
+        }
+      }
+    }
     const rand2 = rng('trees:' + iata)
     const clearOf = (p: P, r: number) =>
       !runways.some((w) => dist(p, closestOnSegment(p, w.a, w.b)) < w.w / 2 + 150) &&
       !taxiways.some(([a, b]) => dist(p, closestOnSegment(p, a, b)) < 40 + r) &&
-      !roads.some(([a, b]) => dist(p, closestOnSegment(p, a, b)) < 10 + r) &&
+      ![...roads, ...service].some(([a, b]) => dist(p, closestOnSegment(p, a, b)) < 10 + r) &&
       !solid.some((q) => inPoly(p, q) || q.some((x, i) => dist(p, closestOnSegment(p, x, q[(i + 1) % q.length])) < r + 6)) &&
       !sites.some((x) => inPoly(p, x.poly) || x.poly.some((y, i) => dist(p, closestOnSegment(p, y, x.poly[(i + 1) % x.poly.length])) < r + 6)) &&
       !water.some((q) => inPoly(p, q) || q.some((x, i) => dist(p, closestOnSegment(p, x, q[(i + 1) % q.length])) < r + 4)) &&
@@ -658,14 +878,14 @@ export function buildLayout(iata: string, data: RunwayData | undefined, big: boo
         })
         const ok =
           [C, ...ring].every((p) => wet(p, 15, 200)) &&
-          !roads.some(([a, b]) => dist(C, closestOnSegment(C, a, b)) < R + 30) &&
+          ![...roads, ...service].some(([a, b]) => dist(C, closestOnSegment(C, a, b)) < R + 30) &&
           !ditches.some(([a, b]) => dist(C, closestOnSegment(C, a, b)) < R + 20) &&
           !water.some((q) => dist(q[0], C) < R * 2 + 120)
         if (ok) water.push(ring)
       }
     }
-    // Rows of trees along both roads.
-    for (const [a, b] of roads) {
+    // Rows of trees along the kerb road and the access road only (not along service roads across the field).
+    for (const [a, b] of roads.slice(0, 2)) {
       const L = dist(a, b)
       const dirv: P = mul(sub(b, a), 1 / L)
       const nrm: P = [-dirv[1], dirv[0]]
@@ -716,7 +936,7 @@ export function buildLayout(iata: string, data: RunwayData | undefined, big: boo
     runways, buildings, aprons, taxiways, lane, gates, style,
     // Tower: the real design at Amsterdam, Atlanta, San Francisco and Singapore, elsewhere one of those four.
     extras: { tower, parking, links, towerStyle: TOWERS[iata] ?? Math.floor(rng('tower:' + iata)() * 4) },
-    sites, vehicles, extension, trees, roads, cars, water, ditches,
+    sites, vehicles, extension, trees, roads, service, cars, water, ditches,
     bounds: [Math.min(...xs) - 300, Math.min(...ys) - 300, Math.max(...xs) + 300, Math.max(...ys) + 300],
     focus: box([...buildings.flat(), ...parking, ...aprons.flat(), ...sites.filter((x) => x.height > 0).flatMap((x) => x.poly)], 500),
   }

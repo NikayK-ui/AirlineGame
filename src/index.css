@@ -529,3 +529,5 @@ table.class-table caption { text-align: left; padding: 2px 4px; }
 .ap-snow .ap-water, .ap-snow .ap-ditch { fill: #cfe0ee; stroke: #a9c3d8; }
 .ap-snow .ap-ditch { fill: none; }
 :root[data-theme='dark'] .ap-snow, :root[data-theme='dark'] .ap-snow .ap-grass { background: #8f99a5 !important; fill: #8f99a5 !important; }
+.ap-service { stroke: #c5c8cc; stroke-width: 14; stroke-linecap: round; }
+:root[data-theme='dark'] .ap-service { stroke: #50555b; }

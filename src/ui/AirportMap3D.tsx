@@ -786,6 +786,7 @@ export default function AirportMap3D({ layout, planes, vehicles, dark: darkTheme
     }
     const vehMeshes: THREE.Group[] = []
     for (const [a, b] of layout.roads) scene.add(strip(a, b, 12, 0.3, dark ? '#3a3e43' : '#6c7177'))
+    for (const [a, b] of layout.service) scene.add(strip(a, b, 14, 0.35, dark ? '#5a5f65' : '#c5c8cc'))
     scene.add(treesMesh(layout.trees, dark, snow))
     scene.add(carsMesh(layout.cars))
     // Floodlight masts round the aprons; at night the lamps glow and the airport lights are on.

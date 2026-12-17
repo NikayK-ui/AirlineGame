@@ -295,6 +295,7 @@ export function AirportMap({ iata }: { iata: string }) {
         <path d={ditchPath} className="ap-ditch" />
         <polygon points={poly(layout.extras.parking)} className="ap-parking" />
         {carPaths.filter(([k]) => k[0] === 'g').map(([k, d]) => <path key={k} d={d} fill={k.slice(1)} stroke="#343a40" strokeWidth={0.25} />)}
+        {layout.service.map(([a, b], i) => <line key={'sv' + i} x1={a[0]} y1={-a[1]} x2={b[0]} y2={-b[1]} className="ap-service" />)}
         {layout.roads.map(([a, b], i) => <line key={'r' + i} x1={a[0]} y1={-a[1]} x2={b[0]} y2={-b[1]} className="ap-road" />)}
         {layout.sites.filter((x) => x.height < 1).map((x, i) => <polygon key={'f' + i} points={poly(x.poly)} className={'ap-site ap-' + x.kind + (x.ready ? '' : ' ap-works')} />)}
         {layout.sites.flatMap((x) => x.stands ?? []).map((st, i) => {
