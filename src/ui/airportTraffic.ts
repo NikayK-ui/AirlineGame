@@ -4,7 +4,7 @@ import { sizeOf } from '../engine/cargo'
 import { windField } from '../engine/winds'
 import type { GameState, Livery, Plane } from '../engine/types'
 import { engines, layout, type Layout as Kind } from './aircraftShape'
-import { activeRunway, alongLegs, arrival, departure, legsTime, rng, type Gate, type Layout, type Leg, type P } from './airportLayout'
+import { PLANE_SCALE, activeRunway, alongLegs, arrival, departure, legsTime, rng, type Gate, type Layout, type Leg, type P } from './airportLayout'
 
 /** Wind at the airport today (compass direction it comes from): the big flow plus a local daily swing. */
 export function surfaceWindFrom(s: GameState, iata: string): number {
@@ -91,7 +91,7 @@ export function visitsAt(s: GameState, iata: string, others: boolean, liveryOf: 
   return out.sort((x, y) => x.at - y.at)
 }
 
-export const SCALE = 1.9 // planes are drawn bigger than real, so you can see them
+export const SCALE = PLANE_SCALE // planes are drawn a little bigger than real, so you can see them
 
 export interface Moving {
   v: Visit

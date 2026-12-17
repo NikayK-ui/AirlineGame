@@ -159,6 +159,9 @@ export function rng(seed: string) {
   }
 }
 
+/** Planes are drawn a little bigger than real, so you can see them; the stands are sized for it. */
+export const PLANE_SCALE = 1.3
+
 const TOWERS: Record<string, number> = { AMS: 0, ATL: 1, SFO: 2, SIN: 3 }
 
 /** Builds the layout. `big` = a large airport (more gates, piers, satellites). */
@@ -207,7 +210,9 @@ export function buildLayout(iata: string, data: RunwayData | undefined, big: boo
   const kPiers = style === 'satellite' ? 2 + Math.floor(rand() * 2) : big ? 3 + Math.floor(rand() * 3) : 2
   const park = [160 + rand() * 120, 160 + rand() * 120, 110 + rand() * 80]
   const sp = big ? 120 : 100 // gate spacing
-  const standLen = big ? 95 : 75
+  // Stands fit the longest plane as drawn, and the lane behind them leaves room for a jumbo's wing as it taxis past.
+  const standLen = 76 * PLANE_SCALE + 12
+  const wingRoom = 34 * PLANE_SCALE + 15
   const vLane = 330
 
   const terminal = (C: P, N: P) => {
@@ -223,7 +228,10 @@ export function buildLayout(iata: string, data: RunwayData | undefined, big: boo
     let apronTop = vTop
     if (style === 'linear' || style === 'u') {
       const n = style === 'u' ? Math.max(2, Math.round(G * 0.6)) : G
-      const vFace = vLane + standLen + 50
+      // U: the two end piers reach towards the apron, so the face lies further back to keep their tips clear of the lane.
+      const per = Math.max(1, Math.round((G - n) / 2))
+      const pierLen = per * sp + 20
+      const vFace = vLane + standLen + wingRoom + (style === 'u' ? pierLen : 0)
       const w = n * sp
       const u0 = -w / 2
       for (let i = 0; i < n; i++) {
@@ -236,20 +244,19 @@ export function buildLayout(iata: string, data: RunwayData | undefined, big: boo
       vTop = vFace + bDepth
       apronTop = vFace
       if (style === 'u') {
-        // Two short piers at the ends, with gates on their inner side.
-        const per = Math.max(1, Math.round((G - n) / 2))
-        const pierLen = per * sp + 40
+        // Two short piers at the ends, with gates on their outer side (so their tails stay off the face gates).
+        const pu0 = (uc: number, side: number) => uc + side * (22 + 8 + standLen + wingRoom)
         for (const side of [-1, 1]) {
           const uc = side < 0 ? u0 - 30 - 22 : u0 + w + 30 + 22
           buildings.push(rect(uc - 22, uc + 22, vFace - pierLen, vFace + 4))
           for (let j = 0; j < per; j++) {
             const v = vFace - pierLen + (j + 0.5) * sp
-            const su = uc - side * (22 + 8)
-            const pu = uc - side * (22 + standLen + 30)
-            gates.push({ stand: at(su, v), nose: side < 0 ? (hU + 180) % 360 : hU, out: [at(pu, v), at(pu, vLane)], big })
+            const su = uc + side * (22 + 8)
+            const pu = uc + side * (22 + 8 + standLen + wingRoom)
+            gates.push({ stand: at(su, v), nose: side < 0 ? hU : (hU + 180) % 360, out: [at(pu, v), at(pu, vLane)], big })
           }
-          uMin = Math.min(uMin, uc - 40)
-          uMax = Math.max(uMax, uc + 40)
+          uMin = Math.min(uMin, uc - 40, pu0(uc, side) - 40)
+          uMax = Math.max(uMax, uc + 40, pu0(uc, side) + 40)
         }
       }
     } else {
@@ -257,7 +264,7 @@ export function buildLayout(iata: string, data: RunwayData | undefined, big: boo
       const k = kPiers
       const per = Math.max(2, Math.ceil(G / k / 2))
       const pierLen = per * sp + 40
-      const pitch = 2 * (22 + standLen + 70)
+      const pitch = 2 * ((style === 'satellite' ? 45 : 22) + 8 + standLen + wingRoom)
       const vTip = vLane + 70
       const vRoot = vTip + pierLen
       const span = (k - 1) * pitch
@@ -271,7 +278,7 @@ export function buildLayout(iata: string, data: RunwayData | undefined, big: boo
           for (let j = 0; j < per; j++) {
             const v = vTip + 40 + (j + 0.5) * sp
             const su = uc + side * (half + 8)
-            const pu = uc + side * (half + standLen + 30)
+            const pu = uc + side * (half + 8 + standLen + wingRoom)
             gates.push({ stand: at(su, v), nose: side < 0 ? hU : (hU + 180) % 360, out: [at(pu, v), at(pu, vLane)], big: big && (sat || (i + j) % 2 === 0) })
           }
         }
@@ -288,7 +295,7 @@ export function buildLayout(iata: string, data: RunwayData | undefined, big: boo
     if (works?.terminal || works?.building.includes('terminal')) {
       // Your own terminal beside the others: a straight building with a few gates of its own.
       const n = big ? 6 : 4
-      const vFace = vLane + standLen + 50
+      const vFace = vLane + standLen + wingRoom
       const u0 = uMax + 90
       const w = n * sp
       const poly = rect(u0, u0 + w, vFace, vFace + 70)
