@@ -1,6 +1,6 @@
 # Airline Game: patchnotes
 
-## Versie 1.6 (2026-12-16)
+## Versie 1.6 (2026-12-17)
 
 ### Livery-editor
 
@@ -33,11 +33,7 @@
 
 ### Balans
 
-- Verkoopkosten: 9% van de tickets naar reisbureaus en boekingssysteem, na 1995 dalend tot 3% in 2005.
-- Normale ticketprijzen 12% lager.
-- Tot 20% boven de normale prijs boeken bijna alle reizigers nog; daarboven haken ze snel af. Goede service aan boord (gratis eten, entertainment, beenruimte) schuift die grens tot 50% op.
 - Echte baanlengtes: elk vliegveld heeft de lengte van zijn langste echte baan.
-- Meer kantoor- en grondpersoneel per toestel (hoofdkantoor, verzekering, IT, management), groeit mee met je vloot; hogere afhandeling per passagier.
 
 <details><summary>English</summary>
 
@@ -72,11 +68,7 @@
 
 ### Balance
 
-- Sales costs: 9% of tickets to travel agents and booking systems, falling after 1995 to 3% in 2005.
-- Normal fares 12% lower.
-- Up to 20% above the normal fare nearly all travellers still book; above it they drop out fast. Good service on board (free meals, entertainment, legroom) moves that mark up by as much as 50%.
 - Real runway lengths: every airport has the length of its longest real runway.
-- More office and ground staff per aircraft (head office, insurance, IT, management), growing with your fleet; higher handling per passenger.
 
 </details>
 

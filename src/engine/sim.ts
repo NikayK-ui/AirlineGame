@@ -1,4 +1,5 @@
 import { milestonesDay } from './milestones'
+import { NEW_COSTS } from './balance'
 import { CLEAN_SCORE, cleaningDay, legroomScore, routeCleanLevel, spareSpace, starterCleaning } from './comfort'
 import { SHORT_CANCEL, crewCostFactor, crewShortage, staffDay, staffDelayFactor, strikeShare } from './staff'
 import { cleanLivery } from './livery'
@@ -1993,13 +1994,14 @@ export function allianceMembers(s: GameState, id: string) {
 // ---------- organisation ----------
 
 /** Passenger handling per passenger (check-in, baggage, airport passenger charge), 2020 dollars. */
-export const PAX_HANDLING = 12
+export const PAX_HANDLING = NEW_COSTS ? 12 : 6
 export const STAFF_COST_PER_DAY = 165 // 2020 dollars per employee
 
 /** Office and ground staff (not crew): grows faster than the fleet, because a big airline needs departments. */
 export function staffCount(s: GameState): number {
   const n = deliveredCount(s)
   if (n === 0) return 0
+  if (!NEW_COSTS) return Math.round(5 + 8 * n * (1 + n / 35))
   // About 40 people per 737-sized aircraft (check-in, sales, office); a turboprop needs fewer, a jumbo more.
   // Departments come on top as the airline grows.
   let size = 0

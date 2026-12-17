@@ -1,4 +1,5 @@
 import { AIRCRAFT, AIRPORTS, airport, availableNew } from './data'
+import { NEW_COSTS, NEW_PRICES } from './balance'
 import { distanceKm } from './geo'
 import { AIRPORT_PAX } from './airportTraffic'
 import { CLASSES, type AircraftType, type Airport, type Cabin, type Catering, type ClassKey, type ClassProduct, type Config, type GameState, type Ife, type PriceLevel, type SaleItem, type ShopItem } from './types'
@@ -43,6 +44,7 @@ export const EUR_PER_USD = 0.9
  * the mid-1990s; then airlines cut commissions and people start booking online, down to 3% from 2005.
  */
 export function salesShare(s: GameState): number {
+  if (!NEW_COSTS) return 0
   const y = yearFrac(s)
   return y <= 1995 ? 0.09 : y >= 2005 ? 0.03 : 0.09 - ((y - 1995) / 10) * 0.06
 }
@@ -372,7 +374,7 @@ export function regionFare(from?: string, to?: string): number {
 
 /** Overall level of normal fares: lowered so that a fare at the top of what travellers accept (+20%) earns about what
  *  the normal fare used to (Nikay, 2026-12-17). */
-export const FARE_LEVEL = 0.88
+export const FARE_LEVEL = NEW_PRICES ? 0.88 : 1
 
 export function refFare(s: GameState, distance: number, cls: ClassKey, from?: string, to?: string): number {
   return Math.round(FARE_LEVEL * money2020(s, 40 + 0.12 * Math.pow(distance, 0.9)) * fareEra(yearFrac(s)) * CLASS_FARE[cls] * regionFare(from, to))
@@ -465,6 +467,7 @@ export function inRegion(a: Airport, r: { lat: number; lon: number; radius: numb
  *  normal, more with good service on board) almost all of them do (97% at that mark), so profit rises slowly up to it;
  *  past it they drop out fast: about 85% at 1.25x that mark-up, 60% at 1.5x, nearly nobody at 2x. */
 export function bookingWillingness(price: number, ref: number, cls: ClassKey, service = 0): number {
+  if (!NEW_PRICES) return 1
   const room = PRICE_CAP_BASE + PRICE_CAP_SERVICE * Math.max(0, service) * (cls === 'Y' ? 1 : 1.5)
   const x = Math.max(0, price / ref - 1) / room
   return Math.pow(PRICE_CAP_KEEP, Math.pow(x, PRICE_CAP_EXP))
