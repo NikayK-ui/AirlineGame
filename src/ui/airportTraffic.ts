@@ -215,3 +215,26 @@ export function gateTrucks(planes: Moving[]): Vehicle[] {
   }
   return out
 }
+
+/** Freighters of other airlines parked on the cargo stands (a stand is now and then empty). */
+export function freightersAt(l: Layout, label: string): Moving[] {
+  const out: Moving[] = []
+  const TAILS = ['#1864ab', '#c92a2a', '#2b8a3e', '#5f3dc4', '#e67700', '#495057']
+  for (const x of l.sites) {
+    x.stands?.forEach((st, i) => {
+      const r = rng('freighter:' + i + ':' + st.p[0].toFixed(0))
+      if (r() < 0.25) return
+      const jumbo = r() < 0.5
+      const tail = TAILS[Math.floor(r() * TAILS.length)]
+      const v: Visit = {
+        key: 'cargo:' + i, mine: false, at: 0, turn: 0, length: jumbo ? 54 : 46, body: '#f8f9fa', tail, label, big: true,
+        kind: jumbo ? 'jumbo' : 'wide', engines: jumbo ? 4 : 2, accent: tail, belly: '#dee2e6', engine: '#ced4da',
+      }
+      // The stand is where the nose stops: the plane's middle is half its drawn length behind it.
+      const back = (v.length * SCALE) / 2 + 4
+      const hr = (st.h * Math.PI) / 180
+      out.push({ v, p: [st.p[0] - Math.sin(hr) * back, st.p[1] - Math.cos(hr) * back], h: st.h, alpha: 1, alt: 0, state: 'gate' })
+    })
+  }
+  return out
+}

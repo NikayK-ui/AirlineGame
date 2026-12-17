@@ -513,3 +513,19 @@ table.class-table caption { text-align: left; padding: 2px 4px; }
 .ap-mroApron { fill: #c5c8cc; stroke: none; }
 .ap-lounge, .ap-ownTerminal { stroke: #ffffff; stroke-width: 2; }
 .ap-ext { stroke: #3a3e43; }
+.ap-water { fill: #4f93c9; stroke: #3b7bb0; stroke-width: 2; }
+.ap-ditch { fill: none; stroke: #4f93c9; stroke-width: 5; stroke-linecap: round; }
+.ap-fireStation { fill: #f1f3f5 !important; stroke: #c92a2a; stroke-width: 4; }
+.ap-fireApron, .ap-cargoApron { fill: #c5c8cc; stroke: none; }
+.ap-cargo { fill: #b8c2cc; stroke: #495057; }
+.ap-garage { fill: #9aa1a8; stroke: #495057; }
+.ap-hotel { fill: #e3d5bd; stroke: #6c5b45; }
+:root[data-theme='dark'] .ap-fireApron, :root[data-theme='dark'] .ap-cargoApron { fill: #50555b; }
+.ap-snow { background: #eef2f5 !important; }
+.ap-snow .ap-grass { fill: #eef2f5 !important; }
+.ap-snow .ap-building, .ap-snow .ap-site:not(.ap-works):not(.ap-deicing):not(.ap-mroApron):not(.ap-fireApron):not(.ap-cargoApron):not(.ap-fuelFarm) { fill: #e3e9ee !important; }
+.ap-snow .ap-skylight, .ap-snow .ap-unit { fill: #f1f4f7; }
+.ap-snow .ap-tree { fill: #b9c9b5; stroke: #8fa38a; }
+.ap-snow .ap-water, .ap-snow .ap-ditch { fill: #cfe0ee; stroke: #a9c3d8; }
+.ap-snow .ap-ditch { fill: none; }
+:root[data-theme='dark'] .ap-snow, :root[data-theme='dark'] .ap-snow .ap-grass { background: #8f99a5 !important; fill: #8f99a5 !important; }

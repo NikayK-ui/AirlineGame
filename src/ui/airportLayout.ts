@@ -60,6 +60,8 @@ export interface Site {
   group?: string
   /** Fuel farm: the storage tanks (centre, radius). */
   tanks?: { c: P; r: number }[]
+  /** Parking spots for freighters on the cargo apron (nose position and heading, as at a gate). */
+  stands?: { p: P; h: number }[]
 }
 
 export interface Layout {
@@ -73,10 +75,15 @@ export interface Layout {
   /** Upgrades: own terminal roof, lounge, hangar, winter depot and de-icing pad, kitchen, building sites. */
   sites: Site[]
   /** Where the snow ploughs and catering trucks park. */
-  vehicles: { p: P; h: number; color: string; kind: 'plough' | 'catering' | 'fuel'; group?: string }[]
+  vehicles: { p: P; h: number; color: string; kind: 'plough' | 'catering' | 'fuel' | 'tender'; group?: string }[]
   /** Landside: trees (centre, crown radius) and roads. */
   trees: { p: P; r: number }[]
   roads: [P, P][]
+  /** Parked cars on the car park and the top deck of the garage (y = height). */
+  cars: { p: P; h: number; color: string; y: number }[]
+  /** Ponds and ditches round the field. */
+  water: Poly[]
+  ditches: [P, P][]
   /** Runway extension (metres at the far end) on the main runway. */
   extension?: [P, P]
   bounds: [number, number, number, number] // minX, minY, maxX, maxY
@@ -491,6 +498,39 @@ export function buildLayout(iata: string, data: RunwayData | undefined, big: boo
     return { a: r.a, b: r.b, w: r.w, ids: r.ids, len: L, dir: d, tw, link }
   })
 
+  // Fire station by the middle of the main runway, doors towards the runway, crash tenders ready in front.
+  {
+    const mr = runways[raw.indexOf(main)]
+    let n: P = [-mr.dir[1], mr.dir[0]]
+    const mid = lerp(mr.a, mr.b, 0.5)
+    if (dot(sub(T, mid), n) < 0) n = mul(n, -1)
+    const o1 = 160 + mr.w / 2 + 95
+    const half = big ? 45 : 32
+    const pt = (u: number, o: number): P => add(add(mid, mul(mr.dir, u)), mul(n, o))
+    sites.push({ kind: 'fireStation', group: 'fire', ready: true, height: 9, poly: [pt(-half, o1), pt(half, o1), pt(half, o1 + 45), pt(-half, o1 + 45)] })
+    sites.push({ kind: 'fireApron', group: 'fire', ready: true, height: 0.2, poly: [pt(-half, o1 - 32), pt(half, o1 - 32), pt(half, o1), pt(-half, o1)] })
+    const k = big ? 3 : 2
+    for (let i = 0; i < k; i++) vehicles.push({ p: pt((i - (k - 1) / 2) * 17, o1 - 14), h: headingOf(mul(n, -1)), color: '#e03131', kind: 'tender', group: 'fire' })
+  }
+  // Cargo area past the end of the apron: freighter stands in front of a long shed; a taxiway joins it to the rest.
+  {
+    const k = big ? 3 : 2
+    const pitch = 115
+    const W = k * pitch + 30
+    const vF = vLane + standLen + wingRoom
+    const cu = term.uMin - 450 - W / 2
+    const hN = headingOf(place.N)
+    const stands = Array.from({ length: k }, (_, i) => ({ p: at(cu - W / 2 + 15 + pitch * (i + 0.5), vF - 8), h: hN }))
+    sites.push({ kind: 'cargoApron', group: 'cargo', ready: true, height: 0.2, stands, poly: [at(cu - W / 2, vLane - 25), at(cu + W / 2, vLane - 25), at(cu + W / 2, vF), at(cu - W / 2, vF)] })
+    sites.push({ kind: 'cargo', group: 'cargo', ready: true, height: 14, poly: [at(cu - W / 2 + 10, vF), at(cu + W / 2 - 10, vF), at(cu + W / 2 - 10, vF + 70), at(cu - W / 2 + 10, vF + 70)] })
+  }
+  // Landside: a parking garage on the far side of the access road, and a hotel beside the terminal.
+  {
+    const v0 = term.vTop + 30
+    sites.push({ kind: 'garage', group: 'garage', ready: true, height: 14, poly: [at(park[1] + 70, v0), at(park[1] + 200, v0), at(park[1] + 200, v0 + 110), at(park[1] + 70, v0 + 110)] })
+    sites.push({ kind: 'hotel', group: 'hotel', ready: true, height: 42, poly: [at(-park[0] - 150, v0 + 5), at(-park[0] - 50, v0 + 5), at(-park[0] - 50, v0 + 65), at(-park[0] - 150, v0 + 65)] })
+  }
+
   // Upgrades must not stand on a runway, a taxiway, a building or the apron: move a group that does to the nearest
   // free spot (with its vehicles).
   const solid: Poly[] = [...buildings, ...aprons, parking]
@@ -500,7 +540,8 @@ export function buildLayout(iata: string, data: RunwayData | undefined, big: boo
       runways.some((r) => polyNearSeg(poly, r.a, r.b, r.w / 2 + (pad ? 40 : 120))) ||
       taxiways.some(([a, b]) => polyNearSeg(poly, a, b, pad ? 0.5 : 55)) ||
       solid.some((q) => polysTouch(poly, q, pad ? 0.5 : 10))
-    const groups = [...new Set(sites.map((x) => x.group).filter((g): g is string => !!g))]
+    // The cargo area goes first: its taxiway is laid at once, so later groups keep clear of it.
+    const groups = [...new Set(sites.map((x) => x.group).filter((g): g is string => !!g))].sort((a, b) => +(b === 'cargo') - +(a === 'cargo'))
     for (const g of groups) {
       const mine = sites.filter((x) => x.group === g)
       const free = (d: P) => mine.every((x) => !blocked(x.poly.map((p) => add(p, d)), x.height < 1))
@@ -520,24 +561,109 @@ export function buildLayout(iata: string, data: RunwayData | undefined, big: boo
       }
       for (const v of vehicles) if (v.group === g) v.p = add(v.p, d)
       for (const x of mine) if (x.tanks) x.tanks = x.tanks.map((k) => ({ c: add(k.c, d), r: k.r }))
+      for (const x of mine) if (x.stands) x.stands = x.stands.map((k) => ({ p: add(k.p, d), h: k.h }))
+      const ap = mine.find((x) => x.kind === 'cargoApron')
+      if (ap) {
+        // Shortest straight taxiway from the edge of the cargo apron to the nearest taxiway, crossing no runway or building.
+        const walls = [...buildings, ...sites.filter((x) => x.height >= 1 && x.group !== 'cargo').map((x) => x.poly)]
+        let best: [P, P] | null = null
+        let bd = Infinity
+        for (let i = 0; i < ap.poly.length; i++) {
+          const a = ap.poly[i]
+          const b = ap.poly[(i + 1) % ap.poly.length]
+          const n = Math.ceil(dist(a, b) / 10)
+          for (let j = 0; j <= n; j++) {
+            const e = lerp(a, b, j / n)
+            for (const [t0, t1] of taxiways) {
+              const q = closestOnSegment(e, t0, t1)
+              const dd = dist(e, q)
+              if (dd >= bd || dd < 1) continue
+              if (runways.some((r) => segDist(e, q, r.a, r.b) < r.w / 2 + 5)) continue
+              if (walls.some((w) => polyNearSeg(w, e, q, 20))) continue
+              bd = dd
+              best = [e, q]
+            }
+          }
+        }
+        if (best) taxiways.push(best)
+      }
     }
   }
 
   // Landside: a road along the front of the terminal and out past the car park, with trees on the grass around it.
   const roads: [P, P][] = []
   const trees: Layout['trees'] = []
+  const water: Poly[] = []
+  const ditches: [P, P][] = []
+  const cars: Layout['cars'] = []
   {
     const t = term
     const kerbV = t.vTop + 15
     roads.push([at(t.box[0] - 60, kerbV), at(t.box[1] + 60, kerbV)])
-    roads.push([at(0, kerbV), at(0, t.box[3] + 500)])
+    roads.push([at(park[1] + 35, kerbV), at(park[1] + 35, t.box[3] + 600)])
     const rand2 = rng('trees:' + iata)
     const clearOf = (p: P, r: number) =>
       !runways.some((w) => dist(p, closestOnSegment(p, w.a, w.b)) < w.w / 2 + 150) &&
       !taxiways.some(([a, b]) => dist(p, closestOnSegment(p, a, b)) < 40 + r) &&
       !roads.some(([a, b]) => dist(p, closestOnSegment(p, a, b)) < 10 + r) &&
       !solid.some((q) => inPoly(p, q) || q.some((x, i) => dist(p, closestOnSegment(p, x, q[(i + 1) % q.length])) < r + 6)) &&
-      !sites.some((x) => inPoly(p, x.poly) || x.poly.some((y, i) => dist(p, closestOnSegment(p, y, x.poly[(i + 1) % x.poly.length])) < r + 6))
+      !sites.some((x) => inPoly(p, x.poly) || x.poly.some((y, i) => dist(p, closestOnSegment(p, y, x.poly[(i + 1) % x.poly.length])) < r + 6)) &&
+      !water.some((q) => inPoly(p, q) || q.some((x, i) => dist(p, closestOnSegment(p, x, q[(i + 1) % q.length])) < r + 4)) &&
+      !ditches.some(([a, b]) => dist(p, closestOnSegment(p, a, b)) < r + 5)
+    // Water: ditches beside the runways and round the field, and a few ponds, all clear of everything else.
+    const rw = rng('water:' + iata)
+    const wet = (p: P, r: number, rwy: number) =>
+      !runways.some((w) => dist(p, closestOnSegment(p, w.a, w.b)) < w.w / 2 + rwy + r) &&
+      !taxiways.some(([a, b]) => dist(p, closestOnSegment(p, a, b)) < 24 + r) &&
+      !solid.some((q) => inPoly(p, q) || q.some((x, i) => dist(p, closestOnSegment(p, x, q[(i + 1) % q.length])) < r + 12)) &&
+      !sites.some((x) => inPoly(p, x.poly) || x.poly.some((y, i) => dist(p, closestOnSegment(p, y, x.poly[(i + 1) % x.poly.length])) < r + 12))
+    const ditch = (a: P, b: P) => {
+      const L = dist(a, b)
+      const n = Math.ceil(L / 10)
+      let start = -1
+      for (let i = 0; i <= n + 1; i++) {
+        const good = i <= n && wet(lerp(a, b, i / n), 3, 60)
+        if (good && start < 0) start = i
+        if (!good && start >= 0) {
+          if ((i - 1 - start) * (L / n) >= 60) ditches.push([lerp(a, b, start / n), lerp(a, b, (i - 1) / n)])
+          start = -1
+        }
+      }
+    }
+    for (const r of runways) {
+      const n: P = [-r.dir[1], r.dir[0]]
+      for (const side of [-1, 1]) {
+        const off = mul(n, side * (r.w / 2 + 105))
+        ditch(add(add(r.a, off), mul(r.dir, 150)), add(add(r.b, off), mul(r.dir, -150)))
+      }
+    }
+    {
+      // Round the whole field, square to the main runway.
+      const pts = [...runways.flatMap((r) => [r.a, r.b]), at(t.box[0], t.box[2]), at(t.box[1], t.box[3]), ...sites.flatMap((x) => x.poly)]
+      const us = pts.map((p) => dot(sub(p, place.C), U))
+      const vs = pts.map((p) => dot(sub(p, place.C), place.N))
+      const u0 = Math.min(...us) - 380
+      const u1 = Math.max(...us) + 380
+      const v0 = Math.min(...vs) - 280
+      const v1 = Math.max(...vs) + 280
+      const c = [at(u0, v0), at(u1, v0), at(u1, v1), at(u0, v1)]
+      for (let i = 0; i < 4; i++) ditch(c[i], c[(i + 1) % 4])
+      const ponds = big ? 3 : 2
+      for (let tries = 0; tries < 300 && water.length < ponds; tries++) {
+        const C = at(u0 + rw() * (u1 - u0), v0 + rw() * (v1 - v0))
+        const R = 35 + rw() * 55
+        const ring = Array.from({ length: 14 }, (_, i) => {
+          const ang = (i / 14) * Math.PI * 2
+          return add(C, [Math.cos(ang) * R * (0.75 + rw() * 0.4), Math.sin(ang) * R * (0.75 + rw() * 0.4)] as P)
+        })
+        const ok =
+          [C, ...ring].every((p) => wet(p, 15, 200)) &&
+          !roads.some(([a, b]) => dist(C, closestOnSegment(C, a, b)) < R + 30) &&
+          !ditches.some(([a, b]) => dist(C, closestOnSegment(C, a, b)) < R + 20) &&
+          !water.some((q) => dist(q[0], C) < R * 2 + 120)
+        if (ok) water.push(ring)
+      }
+    }
     // Rows of trees along both roads.
     for (const [a, b] of roads) {
       const L = dist(a, b)
@@ -561,6 +687,28 @@ export function buildLayout(iata: string, data: RunwayData | undefined, big: boo
     }
   }
 
+  {
+    // Parked cars in rows (two rows nose to nose, then a driving lane), on the car park and the top deck of the garage.
+    const rc = rng('cars:' + iata)
+    const COLORS = ['#f8f9fa', '#f1f3f5', '#212529', '#343a40', '#868e96', '#adb5bd', '#c92a2a', '#1c7ed6', '#364fc7', '#2b8a3e', '#e8590c', '#ced4da']
+    const fill = (q: Poly, y: number, dens: number) => {
+      const e1 = sub(q[1], q[0])
+      const e2 = sub(q[3], q[0])
+      const W = len(e1)
+      const D = len(e2)
+      const a = mul(e1, 1 / W)
+      const b = mul(e2, 1 / D)
+      const hb = headingOf(b)
+      for (let v = 5; v + 10 < D; v += 17)
+        for (const [dv, back] of [[2.5, false], [7.5, true]] as const)
+          for (let u = 4; u < W - 4; u += 2.6)
+            if (rc() < dens) cars.push({ p: add(add(q[0], mul(a, u)), mul(b, v + dv)), h: back ? (hb + 180) % 360 : hb, color: COLORS[Math.floor(rc() * COLORS.length)], y })
+    }
+    fill(parking, 0, 0.72)
+    const g = sites.find((x) => x.kind === 'garage')
+    if (g) fill(g.poly, 14.3, 0.45)
+  }
+
   const pts: P[] = [...runways.flatMap((r) => [r.a, r.b, ...r.tw]), ...buildings.flat(), ...parking, ...sites.flatMap((x) => x.poly)]
   const xs = pts.map((p) => p[0])
   const ys = pts.map((p) => p[1])
@@ -568,7 +716,7 @@ export function buildLayout(iata: string, data: RunwayData | undefined, big: boo
     runways, buildings, aprons, taxiways, lane, gates, style,
     // Tower: the real design at Amsterdam, Atlanta, San Francisco and Singapore, elsewhere one of those four.
     extras: { tower, parking, links, towerStyle: TOWERS[iata] ?? Math.floor(rng('tower:' + iata)() * 4) },
-    sites, vehicles, extension, trees, roads,
+    sites, vehicles, extension, trees, roads, cars, water, ditches,
     bounds: [Math.min(...xs) - 300, Math.min(...ys) - 300, Math.max(...xs) + 300, Math.max(...ys) + 300],
     focus: box([...buildings.flat(), ...parking, ...aprons.flat(), ...sites.filter((x) => x.height > 0).flatMap((x) => x.poly)], 500),
   }

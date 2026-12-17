@@ -32,6 +32,11 @@ export const CHANGELOG: ChangelogEntry[] = [
         '3D-modellen van sneeuwploegen, cateringwagens, hangar, winterdepot, keuken en vier soorten verkeerstorens.',
         'Bouwplaatsen staan nooit meer op banen, taxibanen of gebouwen.',
         'Brandstofopslag met tanks, tankwagens onder de vleugel aan de gate, bomen en wegen aan de landzijde.',
+        '\'s Nachts baan- en taxibaanverlichting in de echte kleuren en lichtmasten op het platform.',
+        'Brandweerkazerne met rode crashtenders, vrachtloodsen met eigen taxibaan en vrachtvliegtuigen.',
+        'Parkeerterrein vol auto\'s, parkeergarage, hotel en toegangsweg.',
+        'Sloten en vijvers rond het veld; sneeuw op daken en gras als het sneeuwt.',
+        'Meer ruimte op de taxibaan achter geparkeerde toestellen.',
       ] },
       { title: 'Balans', items: [
         'Verkoopkosten: 9% van de tickets naar reisbureaus en boekingssysteem, na 1995 dalend tot 3% in 2005.',
@@ -60,6 +65,11 @@ export const CHANGELOG: ChangelogEntry[] = [
         '3D models of snow ploughs, catering trucks, hangar, winter depot, kitchen and four kinds of control tower.',
         'Building sites never stand on runways, taxiways or buildings any more.',
         'Fuel farm with tanks, tank trucks under the wing at the gate, trees and roads landside.',
+        'At night runway and taxiway lights in their real colours, and floodlight masts on the apron.',
+        'Fire station with red crash tenders, cargo sheds with their own taxiway and freighters.',
+        'Car park full of cars, parking garage, hotel and access road.',
+        'Ditches and ponds round the field; snow on roofs and grass when it snows.',
+        'More room on the taxi lane behind parked planes.',
       ] },
       { title: 'Balance', items: [
         'Sales costs: 9% of tickets to travel agents and booking systems, falling after 1995 to 3% in 2005.',

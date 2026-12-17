@@ -5,7 +5,7 @@ import { dayFraction } from '../engine/actions'
 import { activeRunway, buildLayout, type AirportWorks, type Layout, type P, type RunwayData } from './airportLayout'
 import type { GameState } from '../engine/types'
 import { snowAtAirport } from '../engine/winds'
-import { SCALE, gateTrucks, movingAt, surfaceWindFrom, vehiclesAt, visitsAt, type Vehicle, type Visit } from './airportTraffic'
+import { SCALE, freightersAt, gateTrucks, movingAt, surfaceWindFrom, vehiclesAt, visitsAt, type Vehicle, type Visit } from './airportTraffic'
 import { liveryOf, planeLivery } from './Livery'
 import { airportLights, airportPaint, apronMasts, dotsPath, svgPath } from './airportPaint'
 import { sunAltitude, sunPos } from './mapArt'
@@ -117,6 +117,18 @@ function VehicleShape({ kind }: { kind: Vehicle['kind'] }) {
       </g>
     )
   }
+  if (kind === 'tender') {
+    // Crash tender (6x6): long red body, cab at the front with a roof turret, white stripe.
+    return (
+      <g stroke="#343a40" strokeWidth={0.4}>
+        <rect x={-6.3} y={-1.5} width={12.6} height={3} rx={0.5} fill="#e03131" />
+        <rect x={-6.3} y={-0.25} width={9} height={0.5} fill="#f8f9fa" stroke="none" />
+        <rect x={2.8} y={-1.4} width={3.4} height={2.8} rx={0.5} fill="#c92a2a" />
+        <rect x={5.2} y={-1.2} width={0.9} height={2.4} fill="#a5d8ff" />
+        <circle cx={3.8} cy={0} r={0.7} fill="#dee2e6" />
+      </g>
+    )
+  }
   return (
     <g stroke="#343a40" strokeWidth={0.4}>
       <rect x={-5.5} y={-1.5} width={8.5} height={3} rx={0.3} fill="#f8f9fa" />
@@ -157,12 +169,12 @@ export function AirportMap({ iata }: { iata: string }) {
   const visits = useMemo(() => visitsAt(s, iata, others, (p) => planeLivery(s, p)), [s, s.day, iata, others, s.planes.length])
   const windFrom = surfaceWindFrom(s, iata)
   // The 3D view asks for the planes itself, every frame.
-  const live = useRef({ layout: null as Layout | null, visits, windFrom, s, veh: (() => []) as () => Vehicle[] })
-  live.current = { ...live.current, visits, windFrom, s }
+  const live = useRef({ layout: null as Layout | null, visits, windFrom, s, others, freighter: '', veh: (() => []) as () => Vehicle[] })
+  live.current = { ...live.current, visits, windFrom, s, others, freighter: t('apmap.freighter') }
   const vehiclesNow = useCallback(() => live.current.veh(), [])
   const planesNow = useCallback(() => {
     const c = live.current
-    return c.layout ? movingAt(c.layout, c.visits, c.s.day + dayFraction(c.s, Date.now()), c.windFrom, c.s.settings.minutesPerDay * 60) : []
+    return c.layout ? [...movingAt(c.layout, c.visits, c.s.day + dayFraction(c.s, Date.now()), c.windFrom, c.s.settings.minutesPerDay * 60), ...(c.others ? freightersAt(c.layout, c.freighter) : [])] : []
   }, [])
 
   live.current.layout = layout
@@ -184,6 +196,19 @@ export function AirportMap({ iata }: { iata: string }) {
       masts: apronMasts(layout),
     }
   }, [layout, lightsKey?.r, lightsKey?.rev])
+  const carPaths = useMemo(() => {
+    const by = new Map<string, string>()
+    for (const c of layout?.cars ?? []) {
+      const hr = (c.h * Math.PI) / 180
+      const d: P = [Math.sin(hr), Math.cos(hr)]
+      const sd: P = [d[1], -d[0]]
+      const pt = (f: number, w: number) => `${(c.p[0] + d[0] * f + sd[0] * w).toFixed(1)},${(-(c.p[1] + d[1] * f + sd[1] * w)).toFixed(1)}`
+      const k = (c.y > 0 ? 'r' : 'g') + c.color
+      by.set(k, (by.get(k) ?? '') + `M${pt(2.2, -0.9)}L${pt(2.2, 0.9)}L${pt(-2.2, 0.9)}L${pt(-2.2, -0.9)}Z`)
+    }
+    return [...by]
+  }, [layout])
+  const ditchPath = useMemo(() => (layout ? layout.ditches.map(([a, b]) => `M${a[0].toFixed(1)},${(-a[1]).toFixed(1)}L${b[0].toFixed(1)},${(-b[1]).toFixed(1)}`).join('') : ''), [layout])
   if (!layout || !paint || !lights) return <div className="ap-map muted small">{t('apmap.loading')}</div>
   const [x0, y0, x1, y1] = layout.bounds
   const full: [number, number, number, number] = [x0, -y1, x1 - x0, y1 - y0]
@@ -191,10 +216,12 @@ export function AirportMap({ iata }: { iata: string }) {
   const focus: [number, number, number, number] = [f0, -g1, f1 - f0, g1 - g0]
   const vb = view ?? focus
   const now = s.day + dayFraction(s, Date.now())
-  const planes = movingAt(layout, visits, now, windFrom, s.settings.minutesPerDay * 60)
+  const planes = [...movingAt(layout, visits, now, windFrom, s.settings.minutesPerDay * 60), ...(others ? freightersAt(layout, t('apmap.freighter')) : [])]
   const use = activeRunway(layout, windFrom)
   const rw = layout.runways[use.r]
-  const snowing = works.winter && snowAtAirport(s, iata) > 0
+  // Snow lies on roofs and grass whenever it snows here; the ploughs only come out with a winter service.
+  const snowy = snowAtAirport(s, iata) > 0
+  const snowing = works.winter && snowy
   const vehicles = [...vehiclesAt(layout, use.r, snowing), ...gateTrucks(planes)]
   live.current.veh = () => [...vehiclesAt(layout, use.r, snowing), ...gateTrucks(planesNow())]
   const inUse = use.rev ? rw.ids[1] : rw.ids[0]
@@ -234,12 +261,12 @@ export function AirportMap({ iata }: { iata: string }) {
       </div>
       {three ? (
         <Suspense fallback={<div className="ap-map-3d muted small">{t('apmap.loading')}</div>}>
-          <Map3D vehicles={vehiclesNow} layout={layout} planes={planesNow} dark={document.documentElement.dataset.theme === 'dark'} activeRunway={use.r} rev={use.rev} night={night} />
+          <Map3D vehicles={vehiclesNow} layout={layout} planes={planesNow} dark={document.documentElement.dataset.theme === 'dark'} activeRunway={use.r} rev={use.rev} night={night} snow={snowy} />
         </Suspense>
       ) : (
       <svg
         ref={svg}
-        className="ap-map-svg"
+        className={'ap-map-svg' + (snowy ? ' ap-snow' : '')}
         viewBox={vb.join(' ')}
         preserveAspectRatio="xMidYMid meet"
         onWheel={(e) => { const p = toSvg(e); zoom(e.deltaY > 0 ? 1.15 : 1 / 1.15, p.x, p.y) }}
@@ -264,9 +291,16 @@ export function AirportMap({ iata }: { iata: string }) {
         </defs>
         <rect x={vb[0] - 50000} y={vb[1] - 50000} width={100000} height={100000} className="ap-grass" />
         {layout.aprons.map((a, i) => <polygon key={i} points={poly(a)} className="ap-apron" />)}
+        {layout.water.map((w, i) => <polygon key={'w' + i} points={poly(w)} className="ap-water" />)}
+        <path d={ditchPath} className="ap-ditch" />
         <polygon points={poly(layout.extras.parking)} className="ap-parking" />
+        {carPaths.filter(([k]) => k[0] === 'g').map(([k, d]) => <path key={k} d={d} fill={k.slice(1)} stroke="#343a40" strokeWidth={0.25} />)}
         {layout.roads.map(([a, b], i) => <line key={'r' + i} x1={a[0]} y1={-a[1]} x2={b[0]} y2={-b[1]} className="ap-road" />)}
         {layout.sites.filter((x) => x.height < 1).map((x, i) => <polygon key={'f' + i} points={poly(x.poly)} className={'ap-site ap-' + x.kind + (x.ready ? '' : ' ap-works')} />)}
+        {layout.sites.flatMap((x) => x.stands ?? []).map((st, i) => {
+          const hr = (st.h * Math.PI) / 180
+          return <line key={'cs' + i} x1={st.p[0]} y1={-st.p[1]} x2={st.p[0] - Math.sin(hr) * 120} y2={-(st.p[1] - Math.cos(hr) * 120)} className="ap-lead" />
+        })}
         {layout.taxiways.map(([a, b], i) => <line key={i} x1={a[0]} y1={-a[1]} x2={b[0]} y2={-b[1]} className="ap-twy-edge" />)}
         {layout.taxiways.map(([a, b], i) => <line key={'t' + i} x1={a[0]} y1={-a[1]} x2={b[0]} y2={-b[1]} className="ap-twy" />)}
         {layout.taxiways.map(([a, b], i) => <line key={'c' + i} x1={a[0]} y1={-a[1]} x2={b[0]} y2={-b[1]} className="ap-twy-line" />)}
@@ -303,6 +337,7 @@ export function AirportMap({ iata }: { iata: string }) {
             <title>{t('apmap.site.' + x.kind) + (x.ready ? '' : ' · ' + t('apmap.underWay'))}</title>
           </polygon>
         ))}
+        {carPaths.filter(([k]) => k[0] === 'r').map(([k, d]) => <path key={k} d={d} fill={k.slice(1)} stroke="#343a40" strokeWidth={0.25} />)}
         {lights.masts.map((p, i) => <circle key={'m' + i} cx={p[0]} cy={-p[1]} r={2.5} className="ap-mast" />)}
         {night && (
           <g className="ap-night">
