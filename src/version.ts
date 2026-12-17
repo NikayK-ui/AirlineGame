@@ -14,7 +14,7 @@ export const CHANGELOG: ChangelogEntry[] = [
     date: '2026-12-17',
     nl: [
       { title: 'Ticketprijzen', items: [
-        'Normale ticketprijzen 12% lager.',
+        'Normale ticketprijzen 8% lager.',
         'Tot 20% boven de normale prijs boekt bijna iedereen nog; daarboven haken reizigers snel af.',
         'Goede service aan boord (eten, entertainment, beenruimte) schuift die grens op tot +50%.',
         'Knop "Alle ticketprijzen naar richtprijs" bij Routes, en "Naar richtprijs" per route.',
@@ -28,7 +28,7 @@ export const CHANGELOG: ChangelogEntry[] = [
     ],
     en: [
       { title: 'Fares', items: [
-        'Normal fares 12% lower.',
+        'Normal fares 8% lower.',
         'Up to 20% above the normal fare nearly everyone still books; above it travellers drop out fast.',
         'Good service on board (meals, entertainment, legroom) moves that mark up to +50%.',
         'Button "All fares to suggested fare" under Routes, and "To suggested fare" per route.',
