@@ -370,8 +370,12 @@ export function regionFare(from?: string, to?: string): number {
   return ((REGION_FARE[airport(from).continent] ?? 1) + (REGION_FARE[airport(to).continent] ?? 1)) / 2
 }
 
+/** Overall level of normal fares: lowered so that a fare at the top of what travellers accept (+20%) earns about what
+ *  the normal fare used to (Nikay, 2026-12-17). */
+export const FARE_LEVEL = 0.88
+
 export function refFare(s: GameState, distance: number, cls: ClassKey, from?: string, to?: string): number {
-  return Math.round(money2020(s, 40 + 0.12 * Math.pow(distance, 0.9)) * fareEra(yearFrac(s)) * CLASS_FARE[cls] * regionFare(from, to))
+  return Math.round(FARE_LEVEL * money2020(s, 40 + 0.12 * Math.pow(distance, 0.9)) * fareEra(yearFrac(s)) * CLASS_FARE[cls] * regionFare(from, to))
 }
 
 export function defaultPrices(s: GameState, distance: number, from?: string, to?: string): Cabin {
