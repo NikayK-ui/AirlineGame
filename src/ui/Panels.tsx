@@ -16,7 +16,7 @@ import {
   HUB_MIN_PLANES, USED_MARKET_FROM_DAY, assign, bulkDiscount, deliveredCount, baseCost, baseOf, buyNew, buyPrice, buyUsed, checkCost, closeRoute,
   companyValue, delayChance, deliveryPace, isWidebody, lineBusyUntil, orderSchedule, productionLine, effectiveRunway, firstPlaneCap, gateFactor, firstDealMaxSeats, LEASE_PREPAY_MONTHS, leasePrepay,
   isOver, leaseMonthly, leaseNew, subOrder, subReady, ledgerCosts, ledgerIncome, orderTotal, maxExtraWeekly, minTurnaround, openBase, openRoute, planeAgeYears,
-  convertPlane, staffCount, planeHoursPerWeek, repayLoan, setCargoPrice, routeProblem, sellPlane, setPrices, setManualPrice, setReg, setReserve,
+  convertPlane, staffCount, planeHoursPerWeek, repayLoan, setCargoPrice, routeProblem, sellPlane, setPrices, resetPrices, setManualPrice, setReg, setReserve,
   pickReserve, setConnectTime, setTurnaround, slotsAt, slotsUsed, startCheck, startUpgrade, upgradeCost,
 } from '../engine/actions'
 import { CLASSES, type AircraftType, type LedgerDay, type Plane, type Route } from '../engine/types'
@@ -480,13 +480,14 @@ type RouteSort = 'name' | 'profit' | 'load' | 'distance' | 'pax'
 const CONTINENTS = ['EU', 'NA', 'SA', 'AS', 'AF', 'OC']
 
 export function Routes({ focus, onFocus }: { focus: string | null; onFocus: (id: string | null) => void }) {
-  const { s, t } = useRunningGame()
+  const { s, t, act } = useRunningGame()
   const [q, setQ] = useState('')
   const [base, setBase] = useState('')
   const [cont, setCont] = useState('')
   const [type, setType] = useState('')
   const [status, setStatus] = useState<RouteStatus>('all')
   const [sort, setSort] = useState<RouteSort>('name')
+  const [armed, setArmed] = useState(false)
   const flying = useMemo(() => {
     const m = new Map<string, Set<string>>()
     for (const p of s.planes) for (const a of p.schedule) {
@@ -526,6 +527,7 @@ export function Routes({ focus, onFocus }: { focus: string | null; onFocus: (id:
         <div className="card filters">
           <div className="row wrap">
             <input placeholder={t('route.search')} value={q} onChange={(e) => setQ(e.target.value)} />
+            <button className="small" onClick={() => { if (!armed) { setArmed(true); setTimeout(() => setArmed(false), 4000) } else { setArmed(false); act((g) => resetPrices(g)) } }}>{t(armed ? 'route.resetAllSure' : 'route.resetAll')}</button>
             {s.bases.length > 1 && (
               <select value={base} onChange={(e) => setBase(e.target.value)}>
                 <option value="">{t('route.allBases')}</option>
@@ -774,6 +776,7 @@ function RouteCard({ r, open, onToggle }: { r: Route; open: boolean; onToggle: (
           </div>
           <div className="buttons">
             <button onClick={() => act((g) => { if (!agentPrices) setPrices(g, r.id, prices); setCargoPrice(g, r.id, cargoP) })}>{t('route.save')}</button>
+            {!agentPrices && <button onClick={() => setP({ Y: refFare(s, r.distance, 'Y', r.from, r.to), W: refFare(s, r.distance, 'W', r.from, r.to), J: refFare(s, r.distance, 'J', r.from, r.to), F: refFare(s, r.distance, 'F', r.from, r.to) })}>{t('route.toSuggested')}</button>}
             <button className="danger" onClick={() => act((g) => closeRoute(g, r.id))}>{t('route.close')}</button>
           </div>
         </div>

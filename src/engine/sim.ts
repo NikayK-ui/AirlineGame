@@ -790,6 +790,14 @@ export function setPrices(s: GameState, routeId: string, prices: Cabin) {
   for (const c of CLASSES) r.prices[c] = Math.max(1, Math.round(prices[c]))
 }
 
+/** Puts the ticket prices of one route, or of every route, back on the suggested fare. */
+export function resetPrices(s: GameState, routeId?: string) {
+  for (const r of s.routes) {
+    if (routeId && r.id !== routeId) continue
+    for (const c of CLASSES) r.prices[c] = refFare(s, r.distance, c, r.from, r.to)
+  }
+}
+
 export function suggestedPrice(s: GameState, r: Route, cls: (typeof CLASSES)[number]) {
   return refFare(s, r.distance, cls, r.from, r.to)
 }
