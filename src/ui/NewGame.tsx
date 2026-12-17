@@ -5,6 +5,7 @@ import { pocketMoney, startCash, starterType } from '../engine/economy'
 import { realNameClash } from '../engine/realAirlines'
 import { AirportSearch } from './AirportSearch'
 import type { Settings, TrafficRights } from '../engine/types'
+import { NumInput } from './NumInput'
 
 interface Props {
   /** Back to the start menu. Only on the solo screen. */
@@ -53,7 +54,7 @@ export function NewGame({ onBack, world }: Props) {
             </label>
             <label>
               {t('mp.maxPlayers')}
-              <input type="number" min={2} max={20} value={maxPlayers} onChange={(e) => setMaxPlayers(Number(e.target.value))} />
+              <NumInput min={2} max={20} value={maxPlayers} onChange={setMaxPlayers} />
             </label>
           </div>
         )}
@@ -72,11 +73,11 @@ export function NewGame({ onBack, world }: Props) {
         <div className="grid2">
           <label>
             {t('new.startYear')}
-            <input type="number" min={1937} max={2025} value={startYear} onChange={(e) => setStartYear(Number(e.target.value))} />
+            <NumInput min={1937} max={2025} value={startYear} onChange={setStartYear} />
           </label>
           <label>
             {t('new.endYear')}
-            <input type="number" min={startYear + 1} max={2100} value={endYear} onChange={(e) => setEndYear(Number(e.target.value))} />
+            <NumInput min={startYear + 1} max={2100} value={endYear} onChange={setEndYear} />
           </label>
         </div>
         <label>

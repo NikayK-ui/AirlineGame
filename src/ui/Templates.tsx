@@ -10,6 +10,7 @@ import { applyTemplate, applyTemplateToPlanes, cloneConfig, configCost, deleteTe
 import { standardTurnaround } from '../engine/economy'
 import { CLASSES, type AircraftType, type ClassKey, type ClassProduct, type Config, type Plane, type PriceLevel, type SaleItem } from '../engine/types'
 import { useUi } from './uiState'
+import { NumInput } from './NumInput'
 
 const pct = (v: number) => Math.round(v * 100) + '%'
 
@@ -42,7 +43,7 @@ export function ConfigFields({ type, c, onChange }: { type: AircraftType; c: Con
         {CLASSES.map((k) => (
           <label key={k}>
             {t('cls.' + k)}
-            <input type="number" min={0} value={c.cabin[k]} onChange={(e) => onChange({ ...c, cabin: { ...c.cabin, [k]: Math.max(0, Number(e.target.value)) } })} />
+            <NumInput min={0} value={c.cabin[k]} onChange={(n) => onChange({ ...c, cabin: { ...c.cabin, [k]: n } })} />
           </label>
         ))}
       </div>

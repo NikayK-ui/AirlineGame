@@ -46,6 +46,7 @@ function hm(h: number): string {
 }
 import { demandEstimate, fillableWeekly, fuzzy, rangeText, researchLevel } from '../engine/research'
 import { rivalName, rivalsOn } from '../engine/ai'
+import { NumInput } from './NumInput'
 
 const pct = (v: number) => Math.round(v * 100) + '%'
 
@@ -329,7 +330,7 @@ function PlaneCard({ p, open, onToggle }: { p: Plane; open: boolean; onToggle: (
             return (
               <div key={a.routeId} className="row">
                 <span className="grow">{r.from} ⇄ {r.to} <span className="muted small">{(() => { const b = routeBlockHours(type, r, null); return hm(b.out) + ' / ' + hm(b.back) })()}</span></span>
-                <input type="number" className="num" min={0} max={max} value={a.weekly} onChange={(e) => act((g) => assign(g, p.id, r.id, Number(e.target.value)))} />
+                <NumInput className="num" min={0} max={max} value={a.weekly} onChange={(n) => act((g) => assign(g, p.id, r.id, n))} />
                 <span className="muted small">/{t('fleet.wk')} · {t('fleet.max', { n: max })}</span>
               </div>
             )
@@ -406,7 +407,7 @@ function AssignRow({ p }: { p: Plane }) {
           )
         })}
       </select>
-      <input type="number" className="num" min={1} value={weekly} onChange={(e) => setWeekly(Number(e.target.value))} />
+      <NumInput className="num" min={1} value={weekly} onChange={setWeekly} />
       {r && <button className="link" onClick={() => setWeekly(max)}>{t('fleet.max', { n: max })}</button>}
       <button className="primary" disabled={!r} onClick={() => r && act((g) => assign(g, p.id, r.id, weekly))}>
         {t('fleet.assign')}
@@ -741,7 +742,7 @@ function RouteCard({ r, open, onToggle }: { r: Route; open: boolean; onToggle: (
               return (
                 <div key={p.id} className="row">
                   <span className="grow"><b>{p.reg}</b> {aircraft(p.typeId).name}{p.status === 'delivery' ? ' ⏳' : ''} <PlaneThumb typeId={p.typeId} sub={p.sub} special={p.special} /></span>
-                  <input type="number" className="num" min={0} max={max} value={a.weekly} onChange={(e) => act((g) => assign(g, p.id, r.id, Number(e.target.value)))} />
+                  <NumInput className="num" min={0} max={max} value={a.weekly} onChange={(n) => act((g) => assign(g, p.id, r.id, n))} />
                   <span className="muted small">/{t('fleet.wk')} · {t('fleet.max', { n: max })}</span>
                 </div>
               )
@@ -761,7 +762,7 @@ function RouteCard({ r, open, onToggle }: { r: Route; open: boolean; onToggle: (
                 {agentPrices ? (
                   <b className="price-agent">{money(r.prices[k])}{r.stats.ratio?.[k] !== undefined ? <span className="muted small"> · {t('route.wantPct', { pct: Math.round(r.stats.ratio[k]! * 100) })}</span> : null}</b>
                 ) : (
-                  <input type="number" min={1} value={prices[k]} onChange={(e) => setP({ ...prices, [k]: Number(e.target.value) })} />
+                  <NumInput min={1} value={prices[k]} onChange={(n) => setP({ ...prices, [k]: n })} />
                 )}
                 <span className="muted small">{t('route.suggested', { p: money(refFare(s, r.distance, k, r.from, r.to)) })}</span>
               </label>
@@ -770,7 +771,7 @@ function RouteCard({ r, open, onToggle }: { r: Route; open: boolean; onToggle: (
           <div className="row wrap">
             <label className="inline">
               {t('route.cargoPrice')}
-              <input type="number" className="num" min={0.01} step={0.05} value={cargoP} onChange={(e) => setCargoP(Number(e.target.value))} />
+              <NumInput className="num" min={0.01} step={0.05} int={false} value={cargoP} onChange={setCargoP} />
             </label>
             <span className="muted small">{t('route.suggested', { p: rate(refCargoRate(s, r.distance)) })}/kg</span>
           </div>
@@ -807,7 +808,7 @@ function AssignToRoute({ r }: { r: Route }) {
           )
         })}
       </select>
-      <input type="number" className="num" min={1} value={weekly} onChange={(e) => setWeekly(Number(e.target.value))} />
+      <NumInput className="num" min={1} value={weekly} onChange={setWeekly} />
       {p && <button className="link" onClick={() => setWeekly(max)}>{t('fleet.max', { n: max })}</button>}
       <button className="primary" disabled={!p} onClick={() => p && act((g) => assign(g, p.id, r.id, weekly))}>{t('fleet.assign')}</button>
       {p && study && (() => {
@@ -982,7 +983,7 @@ function TypeCard({ a, base, onRange }: { a: AircraftType; base: string; onRange
       <div className="row">
         <label className="inline" title={t('market.discountHelp')}>
           {t('market.count')}
-          <input type="number" className="num" min={1} max={30} value={count} onChange={(e) => setCount(Math.max(1, Math.min(30, Math.round(Number(e.target.value)) || 1)))} />
+          <NumInput className="num" min={1} max={30} value={count} onChange={setCount} />
         </label>
         {disc > 0 && <span className="chip good">{t('market.discount', { pct: pct(disc), n: count })}</span>}
       </div>

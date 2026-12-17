@@ -7,6 +7,7 @@ import {
 } from '../engine/actions'
 import { yearOf } from '../engine/economy'
 import type { Plane } from '../engine/types'
+import { NumInput } from './NumInput'
 
 // ---------- lease contracts and fleet renewal ----------
 
@@ -113,7 +114,7 @@ export function ReplaceTool() {
             </select>
             <label className="inline">
               {t('replace.minAge')}
-              <input type="number" className="num" min={0} max={60} value={minAge} onChange={(e) => { setMinAge(Number(e.target.value) || 0); setPicked(new Set()) }} />
+              <NumInput className="num" min={0} max={60} value={minAge} onChange={(n) => { setMinAge(n); setPicked(new Set()) }} />
               {t('fleet.years')}
             </label>
             <button className="plain-btn" onClick={() => setPicked(new Set(candidates.map((p) => p.id)))}>{t('replace.all', { n: candidates.length })}</button>

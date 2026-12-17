@@ -1,5 +1,19 @@
 # Airline Game: patchnotes
 
+## Versie 1.6.1.1 (2026-12-17)
+
+### Fix
+
+- Getalvelden (aantal toestellen, prijzen, vluchten, jaartallen) kun je nu leegmaken en opnieuw typen.
+
+<details><summary>English</summary>
+
+### Fix
+
+- Number fields (plane count, fares, flights, years) can now be cleared and retyped.
+
+</details>
+
 ## Versie 1.6.1 (2026-12-17)
 
 ### Ticketprijzen

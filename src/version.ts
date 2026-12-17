@@ -1,5 +1,5 @@
 /** The game version players see. Bump the minor number (1.5, 1.6, ...) for big gameplay updates and the patch number (1.4.1, 1.4.2, ...) for small fixes and add a CHANGELOG entry at the top. */
-export const VERSION = '1.6.1'
+export const VERSION = '1.6.1.1'
 
 export interface ChangelogEntry {
   version: string
@@ -9,6 +9,12 @@ export interface ChangelogEntry {
 }
 
 export const CHANGELOG: ChangelogEntry[] = [
+  {
+    version: '1.6.1.1',
+    date: '2026-12-17',
+    nl: [{ title: 'Fix', items: ['Getalvelden (aantal toestellen, prijzen, vluchten, jaartallen) kun je nu leegmaken en opnieuw typen.'] }],
+    en: [{ title: 'Fix', items: ['Number fields (plane count, fares, flights, years) can now be cleared and retyped.'] }],
+  },
   {
     version: '1.6.1',
     date: '2026-12-17',

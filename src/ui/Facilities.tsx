@@ -6,6 +6,7 @@ import {
   type FacilityKind, type RetrofitKind,
 } from '../engine/actions'
 import type { Plane } from '../engine/types'
+import { NumInput } from './NumInput'
 
 // ---------- big investments for the late game ----------
 
@@ -112,7 +113,7 @@ function TypeRetrofit({ kind, typeId, planes }: { kind: RetrofitKind; typeId: st
         </div>
       </div>
       {fit.length > 0 && (
-        <input type="number" className="num" min={1} max={fit.length} value={count} onChange={(e) => setN(Number(e.target.value) || 1)} />
+        <NumInput className="num" min={1} max={fit.length} value={count} onChange={setN} />
       )}
       <button disabled={!count || total > s.cash} onClick={() => act((g) => { for (const p of pick) startRetrofit(g, p.id, kind) })}>
         {t('fac.retroAll', { n: count, cost: money(total) })}

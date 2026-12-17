@@ -3,6 +3,7 @@ import { useGame } from '../game'
 import { AIRCRAFT } from '../engine/data'
 import { formatDate, formatMoney } from '../i18n'
 import { ApiFail, adminBan, adminOverview, adminWorld, type AdminPlayer, type AdminUser, type AdminWorld } from '../online'
+import { NumInput } from './NumInput'
 
 // ---------- admin portal: only the site owner (the first account) sees it ----------
 
@@ -201,7 +202,7 @@ function PlaneForm({ busy, onGive }: { busy: boolean; onGive: (typeId: string, c
           <option key={a.id} value={a.id}>{a.name}{a.freighter ? ' (' + t('admin.freighter') + ')' : ''}</option>
         ))}
       </select>
-      <input type="number" min={1} max={50} value={count} onChange={(e) => setCount(Math.max(1, Math.min(50, Number(e.target.value) || 1)))} style={{ width: 60 }} />
+      <NumInput min={1} max={50} value={count} onChange={setCount} style={{ width: 60 }} />
       <button className="primary" disabled={busy || !pick} onClick={() => pick && onGive(pick.id, count, pick.name)}>{t('admin.give')}</button>
       <span className="muted small">{t('admin.planesHint')}</span>
     </div>
