@@ -349,8 +349,9 @@ export const ELASTICITY: Record<ClassKey, number> = { Y: 1.6, W: 1.2, J: 0.9, F:
 /** Highest fare travellers accept, as a share above the normal fare: 20%, plus up to 50% more with full service. */
 export const PRICE_CAP_BASE = 0.2
 export const PRICE_CAP_SERVICE = 0.5
-/** How fast bookings collapse above that fare. */
-export const PRICE_CAP_EXP = 12
+/** Share of would-be travellers still booking at that fare (the slope goes on, gently, above it). */
+export const PRICE_CAP_KEEP = 0.8
+export const PRICE_CAP_EXP = 1.6
 /** Extra price sensitivity for fares above the reference fare. */
 export const ABOVE_REF = 1.6
 
@@ -456,19 +457,24 @@ export function inRegion(a: Airport, r: { lat: number; lon: number; radius: numb
   return Math.sqrt(dLat * dLat + dLon * dLon) <= r.radius
 }
 
+/** Share of the travellers who chose you that still book at your fare. Above the normal fare it falls step by step:
+ *  about 93% halfway to the most travellers will pay (20% over normal, more with good service on board), 80% at it,
+ *  then about 65% at 1.5x that mark-up, 50% at 2x and nearly nobody far above. A slope, not a wall. */
+export function bookingWillingness(price: number, ref: number, cls: ClassKey, service = 0): number {
+  const room = PRICE_CAP_BASE + PRICE_CAP_SERVICE * Math.max(0, service) * (cls === 'Y' ? 1 : 1.5)
+  const x = Math.max(0, price / ref - 1) / room
+  return Math.pow(PRICE_CAP_KEEP, Math.pow(x, PRICE_CAP_EXP))
+}
+
 /** How attractive an airline's offer on a route is to travellers (about 1 for a normal offer): price, frequency,
  *  quality, service and reputation. Used to split a route's travellers between all airlines that fly it. */
 export function attractiveness(price: number, ref: number, cls: ClassKey, quality: number, weeklyFlights: number, service = 0, reputation = 50): number {
-  // What travellers will pay at most: a little over the normal fare, more with good service on board (free meals,
-  // entertainment, legroom...), which costs money. Above it almost nobody books.
-  const cap = ref * (1 + PRICE_CAP_BASE + PRICE_CAP_SERVICE * Math.max(0, service) * (cls === 'Y' ? 1 : 1.5))
   // Good service lets you charge more: it raises the price passengers accept.
   ref *= 1 + 0.2 * service * (cls === 'Y' ? 1 : 1.5)
   quality *= 0.9 + 0.2 * service
   // Above the normal fare people drop out faster: they take another airline, the train or stay at home.
   const r = ref / Math.max(1, price)
   let priceFactor = Math.pow(r, r < 1 ? ELASTICITY[cls] * ABOVE_REF : ELASTICITY[cls])
-  if (price > cap) priceFactor *= Math.pow(cap / price, PRICE_CAP_EXP)
   const freqFactor = Math.min(1.2, 0.55 + 0.45 * Math.log10(1 + weeklyFlights))
   const rep = 0.7 + 0.6 * (reputation / 100)
   return priceFactor * freqFactor * quality * rep

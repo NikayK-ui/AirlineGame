@@ -6,7 +6,7 @@ import { countByFamily, enterFamily, familyCrewDiscount, familyEntryFor, familyF
 import { AIRCRAFT, AIRPORTS, aircraft, airport, availableNew } from './data'
 import {
   CATERING_OPTIONS, DAYS_PER_YEAR, IFE_FROM, IFE_OPTIONS, defaultClassProduct, WIFI_FROM, cabinSpace, defaultConfig, defaultPrices,
-  gateFee, ifeInstallCost, EUR_PER_USD, cpi, inRegion, maintPerHour, attractiveness, marketDemand, marketShare, money2020, outsideWeight, newPrice, refFare, revenueMultiplier, salesShare,
+  gateFee, ifeInstallCost, EUR_PER_USD, cpi, inRegion, maintPerHour, attractiveness, bookingWillingness, marketDemand, marketShare, money2020, outsideWeight, newPrice, refFare, revenueMultiplier, salesShare,
   runwayOf, classService, dutyFreePerPax, shopShare, isHolidayAirport, standardTurnaround, startCash, starterPrice, starterType, weeklySlots, wifiInstallCost,
   yearFrac, yearOf,
 } from './economy'
@@ -1344,9 +1344,11 @@ export function simulateDay(s: GameState, world = true) {
       const split = splitMarket(market, [mine, ...rivalOffers], outside)
       rivals.forEach((_, i) => (rivalPax[i] += split.pax[i + 1]))
       if (perDir <= 0) continue
-      got[c] = split.pax[0]
+      // Some of those who chose you drop out when the fare climbs high above normal (gradually, not all at once).
+      const will = bookingWillingness(r.prices[c], refFare(s, r.distance, c, r.from, r.to), c, avgScore(agg, c))
+      got[c] = split.pax[0] * will
       if (!wanted.has(r.id)) wanted.set(r.id, {})
-      wanted.get(r.id)![c] = split.want[0] / perDir
+      wanted.get(r.id)![c] = (split.want[0] * will) / perDir
       if (boost.by.length) {
         const without = splitMarket(market, [{ w: base, seats: perDir }, ...rivalOffers], outside).pax[0]
         const extra = (got[c] - without) * 2
