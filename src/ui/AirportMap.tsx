@@ -7,6 +7,7 @@ import type { GameState } from '../engine/types'
 import { snowAtAirport } from '../engine/winds'
 import { SCALE, movingAt, surfaceWindFrom, vehiclesAt, visitsAt, type Vehicle, type Visit } from './airportTraffic'
 import { liveryOf, planeLivery } from './Livery'
+import { airportPaint, svgPath } from './airportPaint'
 
 const Map3D = lazy(() => import('./AirportMap3D'))
 
@@ -130,7 +131,12 @@ export function AirportMap({ iata }: { iata: string }) {
   }, [])
 
   live.current.layout = layout
-  if (!layout) return <div className="ap-map muted small">{t('apmap.loading')}</div>
+  const paint = useMemo(() => {
+    if (!layout) return null
+    const p = airportPaint(layout)
+    return { ...p, pads: svgPath(p.pads), white: svgPath(p.white), yellow: svgPath(p.yellow), sky: svgPath(p.skylights.map((x) => x.poly)), units: svgPath(p.units.map((x) => x.poly)) }
+  }, [layout])
+  if (!layout || !paint) return <div className="ap-map muted small">{t('apmap.loading')}</div>
   const [x0, y0, x1, y1] = layout.bounds
   const full: [number, number, number, number] = [x0, -y1, x1 - x0, y1 - y0]
   const [f0, g0, f1, g1] = layout.focus
@@ -149,7 +155,7 @@ export function AirportMap({ iata }: { iata: string }) {
     const [vx, vy, vw, vh] = vb
     const px = cx ?? vx + vw / 2
     const py = cy ?? vy + vh / 2
-    const nw = Math.min(full[2] * 1.5, Math.max(300, vw * k))
+    const nw = Math.min(full[2] * 1.5, Math.max(150, vw * k))
     const nh = (nw / vw) * vh
     setView([px - ((px - vx) / vw) * nw, py - ((py - vy) / vh) * nh, nw, nh])
   }
@@ -212,16 +218,15 @@ export function AirportMap({ iata }: { iata: string }) {
             {g.stop && <line x1={g.stop[0][0]} y1={-g.stop[0][1]} x2={g.stop[1][0]} y2={-g.stop[1][1]} className="ap-stop" />}
           </g>
         ))}
+        <path d={paint.pads} className="ap-pad" />
         {layout.runways.map((r, i) => (
-          <g key={i}>
-            <line x1={r.a[0]} y1={-r.a[1]} x2={r.b[0]} y2={-r.b[1]} className={'ap-rwy' + (i === use.r ? ' on' : '')} strokeWidth={r.w * 1.4} />
-            <line x1={r.a[0]} y1={-r.a[1]} x2={r.b[0]} y2={-r.b[1]} className="ap-rwy-cl" />
-            {([[r.a, r.ids[0], 1], [r.b, r.ids[1], -1]] as const).map(([p, id, sgn]) => {
-              const q: P = [p[0] + r.dir[0] * 90 * sgn, p[1] + r.dir[1] * 90 * sgn]
-              const ang = (Math.atan2(-r.dir[1] * sgn, r.dir[0] * sgn) * 180) / Math.PI + 90
-              return <text key={id} x={q[0]} y={-q[1]} className="ap-rwy-id" transform={`rotate(${ang} ${q[0]} ${-q[1]})`}>{id}</text>
-            })}
-          </g>
+          <line key={i} x1={r.a[0]} y1={-r.a[1]} x2={r.b[0]} y2={-r.b[1]} className={'ap-rwy' + (i === use.r ? ' on' : '')} strokeWidth={r.w * 1.25} />
+        ))}
+        {layout.extension && <line x1={layout.extension[0][0]} y1={-layout.extension[0][1]} x2={layout.extension[1][0]} y2={-layout.extension[1][1]} className="ap-ext" strokeWidth={(layout.runways.find((r) => r.b === layout.extension![1])?.w ?? 45) * 1.25} />}
+        <path d={paint.white} className="ap-paint-white" />
+        <path d={paint.yellow} className="ap-paint-yellow" />
+        {paint.numbers.map((n, i) => (
+          <text key={i} x={n.p[0]} y={-n.p[1]} className="ap-rwy-id" style={{ fontSize: n.h * 1.38 }} transform={`rotate(${(Math.atan2(n.up[0], n.up[1]) * 180) / Math.PI} ${n.p[0]} ${-n.p[1]})`}>{n.text}</text>
         ))}
         {layout.extras.links.map(([a, b], i) => <line key={i} x1={a[0]} y1={-a[1]} x2={b[0]} y2={-b[1]} className="ap-link" />)}
         {layout.buildings.map((b, i) => (
@@ -231,8 +236,9 @@ export function AirportMap({ iata }: { iata: string }) {
             <polygon points={poly(b)} className="ap-building" />
           </g>
         ))}
+        <path d={paint.sky} className="ap-skylight" />
+        <path d={paint.units} className="ap-unit" />
         {layout.gates.map((g, i) => g.bridge && <polygon key={'b' + i} points={poly(g.bridge)} className="ap-bridge" />)}
-        {layout.extension && <line x1={layout.extension[0][0]} y1={-layout.extension[0][1]} x2={layout.extension[1][0]} y2={-layout.extension[1][1]} className="ap-ext" strokeWidth={60} />}
         {layout.sites.filter((x) => x.height >= 1).map((x, i) => (
           <polygon key={'h' + i} points={poly(x.poly)} className={'ap-site ap-' + x.kind + (x.ready ? '' : ' ap-works')} style={x.ready && x.color ? { fill: x.color } : undefined}>
             <title>{t('apmap.site.' + x.kind) + (x.ready ? '' : ' · ' + t('apmap.underWay'))}</title>

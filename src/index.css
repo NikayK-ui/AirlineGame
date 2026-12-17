@@ -474,7 +474,6 @@ table.class-table caption { text-align: left; padding: 2px 4px; }
 .ap-parking { fill: #c3c6ca; }
 .ap-rwy { stroke: #4b4f54; }
 .ap-rwy.on { stroke: #343a40; }
-.ap-rwy-cl { stroke: #ffffff; stroke-width: 3; stroke-dasharray: 36 30; }
 .ap-rwy-id { fill: #ffffff; font-size: 46px; font-weight: 800; text-anchor: middle; dominant-baseline: central; font-family: Inter, system-ui, sans-serif; }
 .ap-tower { fill: #495057; stroke: #f1f3f5; stroke-width: 6; }
 .ap-link { stroke: #868e96; stroke-width: 8; stroke-dasharray: 22 16; }
@@ -491,16 +490,21 @@ table.class-table caption { text-align: left; padding: 2px 4px; }
 .ap-stop { stroke: #ffffff; stroke-width: 3; }
 .ap-glass { fill: #74c0fc; stroke: #339af0; stroke-width: 14; stroke-linejoin: miter; }
 .ap-mullions { fill: none; stroke: #e7f5ff; stroke-width: 14; stroke-dasharray: 1.5 6; }
-.ap-building { fill: #dee2e6; stroke: #868e96; stroke-width: 2; transform-box: fill-box; transform-origin: center; transform: scale(0.97); }
-.ap-bridge { fill: #adb5bd; stroke: #495057; stroke-width: 1.5; }
+.ap-building { fill: #3f454b; stroke: #6c737a; stroke-width: 2; transform-box: fill-box; transform-origin: center; transform: scale(0.97); }
+.ap-bridge { fill: #4a5056; stroke: #2b3035; stroke-width: 1.5; }
+.ap-skylight { fill: #aeb8c2; }
+.ap-unit { fill: #b5bcc3; stroke: #6c757d; stroke-width: 0.6; }
+.ap-pad { fill: #5d6268; }
+.ap-paint-white { fill: #f8f9fa; }
+.ap-paint-yellow { fill: #fcc419; }
 :root[data-theme='dark'] .ap-apron { fill: #50555b; }
 :root[data-theme='dark'] .ap-twy { stroke: #2b2f33; }
 :root[data-theme='dark'] .ap-twy-edge { stroke: #6c7177; }
-:root[data-theme='dark'] .ap-building { fill: #868e96; stroke: #ced4da; }
+:root[data-theme='dark'] .ap-building { fill: #2f3439; stroke: #868e96; }
 :root[data-theme='dark'] .ap-glass { fill: #1c7ed6; stroke: #4dabf7; }
 .ap-site { fill: #ced4da; stroke: #495057; stroke-width: 2; }
 .ap-works { fill: rgba(253, 126, 20, 0.35) !important; stroke: #fd7e14; stroke-width: 4; stroke-dasharray: 14 8; }
 .ap-deicing { fill: #d0bfff; stroke: #7950f2; }
 .ap-mroApron { fill: #c5c8cc; stroke: none; }
 .ap-lounge, .ap-ownTerminal { stroke: #ffffff; stroke-width: 2; }
-.ap-ext { stroke: #25292d; }
+.ap-ext { stroke: #3a3e43; }
