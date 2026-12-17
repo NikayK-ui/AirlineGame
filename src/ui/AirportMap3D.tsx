@@ -7,7 +7,6 @@ import type { Layout, P, Poly } from './airportLayout'
 import { airportPaint, type RunwayNumber } from './airportPaint'
 import { SCALE, type Moving, type Vehicle, type Visit } from './airportTraffic'
 
-const toV = (p: P, y = 0) => new THREE.Vector3(p[0], y, -p[1])
 
 function strip(a: P, b: P, width: number, y: number, color: string) {
   const len = Math.hypot(b[0] - a[0], b[1] - a[1])
@@ -101,6 +100,206 @@ function numberMesh(n: RunwayNumber, y: number) {
   m.rotation.y = Math.atan2(-n.up[0], n.up[1])
   m.position.set(n.p[0], y, -n.p[1])
   return m
+}
+
+const box = (w: number, h: number, d: number, color: string | THREE.Material, x = 0, y = 0, z = 0) => {
+  const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), typeof color === 'string' ? new THREE.MeshLambertMaterial({ color }) : color)
+  m.position.set(x, y, z)
+  m.castShadow = true
+  m.receiveShadow = true
+  return m
+}
+
+/** A group laid on a rectangular site: local x along the edge p0-p1 (the front), local z into the site. */
+function onSite(poly: Poly): { g: THREE.Group; W: number; D: number } {
+  const [p0, p1, , p3] = poly
+  const e1: P = [p1[0] - p0[0], p1[1] - p0[1]]
+  const e2: P = [p3[0] - p0[0], p3[1] - p0[1]]
+  const W = Math.hypot(...e1)
+  const D = Math.hypot(...e2)
+  const g = new THREE.Group()
+  g.position.set(p0[0], 0, -p0[1])
+  g.rotation.y = Math.atan2(e1[1], e1[0])
+  // Local +z is to the right of the front edge; mirror when the site lies to its left.
+  if (e1[0] * e2[1] - e1[1] * e2[0] > 0) g.scale.z = -1
+  return { g, W, D }
+}
+
+/** Maintenance hangar: walls, an arched roof in your colour and big doors at the front. */
+function hangarMesh(poly: Poly, color: string) {
+  const { g, W, D } = onSite(poly)
+  const wallH = 20
+  g.add(box(W, wallH, D, '#dee2e6', W / 2, wallH / 2, D / 2))
+  const wall = new THREE.MeshLambertMaterial({ color: '#dee2e6' })
+  const roof = new THREE.Mesh(new THREE.CylinderGeometry(1, 1, 1, 32, 1, false), [new THREE.MeshLambertMaterial({ color }), wall, wall])
+  roof.geometry.rotateX(Math.PI / 2)
+  roof.scale.set(W / 2, 14, D)
+  roof.position.set(W / 2, wallH, D / 2)
+  roof.castShadow = true
+  g.add(roof)
+  // Front: a wide dark door opening and a lighter door panel above the middle, as on a real hangar.
+  g.add(box(W * 0.8, wallH * 0.82, 0.6, '#343a40', W / 2, wallH * 0.41, -0.3))
+  g.add(box(W * 0.22, wallH * 0.55, 0.7, '#ced4da', W / 2, wallH + 3, -0.35))
+  for (let k = 1; k < 6; k++) g.add(box(0.4, wallH * 0.82, 0.8, '#495057', W * 0.1 + (W * 0.8 * k) / 6, wallH * 0.41, -0.4))
+  return g
+}
+
+/** Winter service depot: a shed with garage doors for the ploughs (at the back, local z = D). */
+function depotMesh(poly: Poly, color: string) {
+  const { g, W, D } = onSite(poly)
+  const h = 11
+  g.add(box(W, h, D, '#e9ecef', W / 2, h / 2, D / 2))
+  g.add(box(W + 1, 1.2, D + 1, color, W / 2, h + 0.6, D / 2))
+  const n = Math.max(2, Math.floor(W / 18))
+  for (let k = 0; k < n; k++) {
+    const x = (W * (k + 0.5)) / n
+    // Doors at the back, where the ploughs are parked.
+    g.add(box(9, 7.5, 0.5, '#868e96', x, 3.75, D + 0.25))
+    for (let j = 1; j < 5; j++) g.add(box(9, 0.25, 0.7, '#6c757d', x, j * 1.5, D + 0.3))
+  }
+  return g
+}
+
+/** Flight kitchen: a white building with loading docks at the back and units on the roof. */
+function kitchenMesh(poly: Poly, color: string) {
+  const { g, W, D } = onSite(poly)
+  const h = 10
+  g.add(box(W, h, D, '#f8f9fa', W / 2, h / 2, D / 2))
+  g.add(box(W, 0.8, D, color, W / 2, h + 0.4, D / 2))
+  const n = Math.max(2, Math.floor(W / 20))
+  for (let k = 0; k < n; k++) g.add(box(5, 5, 0.6, '#495057', (W * (k + 0.5)) / n, 3, D + 0.3))
+  for (let k = 0; k < 4; k++) g.add(box(4, 2.5, 4, '#adb5bd', W * (0.2 + k * 0.2), h + 2, D * (k % 2 ? 0.35 : 0.65)))
+  return g
+}
+
+/** Snow plough as at real airports: yellow truck with a red blade, pulling a sweeper with a brush drum. Nose along +x. */
+function ploughMesh() {
+  const g = new THREE.Group()
+  const yellow = new THREE.MeshLambertMaterial({ color: '#fcc419' })
+  g.add(box(7, 2.4, 2.5, yellow, -0.5, 1.9, 0))
+  g.add(box(2.6, 3, 2.5, yellow, 4.3, 2.2, 0))
+  g.add(box(0.2, 1.3, 2.1, '#a5d8ff', 5.65, 2.8, 0))
+  g.add(box(1.6, 1.1, 2.6, '#343a40', 4.4, 2.9, 0))
+  g.add(box(0.5, 0.4, 0.5, '#fd7e14', 4.3, 3.9, 0))
+  const blade = box(0.8, 1.5, 8.4, '#e03131', 7.4, 0.9, 0)
+  blade.rotation.y = 0.18
+  g.add(blade)
+  g.add(box(0.4, 0.4, 8.4, '#343a40', 7.0, 1.8, 0))
+  for (const x of [-2.6, 2.6]) for (const z of [-1.25, 1.25]) {
+    const w = new THREE.Mesh(new THREE.CylinderGeometry(0.6, 0.6, 0.5, 10), new THREE.MeshLambertMaterial({ color: '#212529' }))
+    w.rotation.x = Math.PI / 2
+    w.position.set(x, 0.6, z)
+    g.add(w)
+  }
+  g.add(box(1.4, 0.5, 0.6, '#343a40', -4.7, 1.2, 0))
+  g.add(box(7.5, 2.6, 3.2, '#fab005', -9.2, 2.0, 0))
+  g.add(box(2.5, 0.8, 0.8, '#fab005', -7.6, 3.6, 1.2))
+  const drum = new THREE.Mesh(new THREE.CylinderGeometry(0.9, 0.9, 4.8, 12), new THREE.MeshLambertMaterial({ color: '#495057' }))
+  drum.rotation.x = Math.PI / 2
+  drum.rotation.y = -0.25
+  drum.position.set(-13.3, 0.9, 0)
+  g.add(drum)
+  return g
+}
+
+/** Catering truck as at the airport: blue cab, a chassis with rails, and a white box on a scissor lift. Nose along +x. */
+function cateringMesh() {
+  const g = new THREE.Group()
+  const blue = new THREE.MeshLambertMaterial({ color: '#339af0' })
+  g.add(box(9.5, 0.5, 2.3, '#495057', -0.5, 1.0, 0))
+  for (const z of [-1.15, 1.15]) g.add(box(7, 0.5, 0.15, '#ced4da', -1.5, 1.6, z))
+  g.add(box(2.3, 2.6, 2.4, blue, 4.3, 2.4, 0))
+  g.add(box(0.15, 1.1, 2, '#d0ebff', 5.5, 2.9, 0))
+  for (const x of [-3.2, 3.6]) for (const z of [-1.1, 1.1]) {
+    const w = new THREE.Mesh(new THREE.CylinderGeometry(0.55, 0.55, 0.4, 10), new THREE.MeshLambertMaterial({ color: '#212529' }))
+    w.rotation.x = Math.PI / 2
+    w.position.set(x, 0.55, z)
+    g.add(w)
+  }
+  // Scissor lift: two crossed arms with yellow-black stripes, the box on top and a small platform at the front.
+  for (const sgn of [1, -1]) {
+    const arm = box(5.6, 0.3, 0.3, '#343a40', -1.2, 3.2, 0)
+    arm.rotation.z = sgn * 0.42
+    g.add(arm)
+  }
+  g.add(box(7.5, 2.7, 2.5, '#f8f9fa', -1.6, 5.9, 0))
+  g.add(box(7.5, 0.3, 2.6, '#adb5bd', -1.6, 4.45, 0))
+  g.add(box(1.2, 0.15, 2.2, '#ced4da', 2.75, 4.5, 0))
+  return g
+}
+
+/** Control tower in one of four designs (0 Amsterdam, 1 Atlanta, 2 San Francisco, 3 Singapore). */
+function towerMesh(p: P, style: number, dark: boolean) {
+  const g = new THREE.Group()
+  g.position.set(p[0], 0, -p[1])
+  const mat = (color: string, glow?: string) => new THREE.MeshLambertMaterial({ color, ...(dark && glow ? { emissive: new THREE.Color(glow) } : {}) })
+  const white = mat('#f1f3f5')
+  const glass = mat('#3b8fd6', '#1c4f7a')
+  const add = (geo: THREE.BufferGeometry, m: THREE.Material, y: number, x = 0, z = 0) => {
+    const o = new THREE.Mesh(geo, m)
+    o.position.set(x, y, z)
+    o.castShadow = true
+    g.add(o)
+    return o
+  }
+  const cyl = (rTop: number, rBot: number, h: number, seg = 24) => new THREE.CylinderGeometry(rTop, rBot, h, seg)
+  const antennas = (y: number, r: number, n: number) => {
+    for (let i = 0; i < n; i++) {
+      const a = (i / n) * Math.PI * 2
+      add(cyl(0.2, 0.2, 6, 4), mat('#868e96'), y + 3, Math.cos(a) * r, Math.sin(a) * r)
+    }
+  }
+  if (style === 0) {
+    // Amsterdam: slim white shaft, a wide drum with a band of blue glass, a smaller glass cab and a white dome.
+    add(cyl(4.5, 5, 80), white, 40)
+    add(cyl(11, 7, 5), white, 80)
+    add(cyl(11, 11, 5), glass, 85)
+    add(cyl(11, 11, 2), white, 88.5)
+    add(cyl(6, 6, 3), white, 91)
+    add(cyl(6.5, 6, 4.5), glass, 94.5)
+    add(cyl(7, 7, 1), white, 97.2)
+    const dome = add(new THREE.SphereGeometry(4.5, 16, 8, 0, Math.PI * 2, 0, Math.PI / 2), white, 97.7)
+    dome.scale.y = 0.8
+  } else if (style === 1) {
+    // Atlanta: very tall beige shaft, stacked rings with dark window bands, a glass cab and a mast.
+    const tan = mat('#d6c4a3')
+    add(cyl(5.5, 6.5, 110, 16), tan, 55)
+    for (let i = 0; i < 3; i++) {
+      add(cyl(8, 8, 3, 16), tan, 111 + i * 4.5)
+      add(cyl(7.6, 7.6, 1.5, 16), mat('#343a40'), 113.2 + i * 4.5)
+    }
+    add(cyl(9.5, 8, 2, 16), tan, 125)
+    add(cyl(9, 8, 6, 8), glass, 129)
+    add(cyl(9.5, 9.5, 1.2, 16), mat('#495057'), 132.6)
+    add(cyl(0.4, 0.6, 14, 6), mat('#868e96'), 140)
+  } else if (style === 2) {
+    // San Francisco: a vase that flares out at the top, with a strip of blue glass up the front and a cab on top.
+    const pts: THREE.Vector2[] = []
+    for (let i = 0; i <= 12; i++) {
+      const t = i / 12
+      pts.push(new THREE.Vector2(9 - 4 * Math.sin(t * Math.PI * 0.85) + 8 * t * t * t, t * 64))
+    }
+    add(new THREE.LatheGeometry(pts, 32), mat('#ced4da'), 0)
+    const strip = add(new THREE.BoxGeometry(4, 60, 1), glass, 32)
+    strip.position.z = 6.2
+    strip.rotation.x = -0.07
+    add(cyl(13.5, 13, 5, 32), glass, 66.5)
+    add(cyl(14.5, 14, 2.5, 32), mat('#adb5bd'), 70)
+    antennas(71, 10, 8)
+  } else {
+    // Singapore: square grey shaft with a blue strip, a wide saucer floor with windows, a glass cab and a golden dome.
+    add(new THREE.BoxGeometry(9, 70, 9), mat('#adb5bd'), 35)
+    add(new THREE.BoxGeometry(2, 66, 0.4), glass, 33, 0, 4.6)
+    add(cyl(17, 6, 6, 24), mat('#e9ecef'), 73)
+    add(cyl(17, 17, 4, 24), glass, 78)
+    add(cyl(18, 17, 1.5, 24), mat('#dee2e6'), 80.7)
+    add(cyl(9, 9, 2, 24), mat('#dee2e6'), 82.4)
+    add(cyl(10, 9, 5, 16), glass, 86)
+    add(cyl(10.5, 10.5, 1, 16), mat('#dee2e6'), 89)
+    add(new THREE.SphereGeometry(4.5, 16, 12), mat('#d4a73a'), 93)
+    antennas(89.5, 8, 6)
+  }
+  return g
 }
 
 function wingGeo(span: number, straight: boolean, delta: boolean): THREE.BufferGeometry {
@@ -216,12 +415,12 @@ export default function AirportMap3D({ layout, planes, vehicles, dark, activeRun
     const [f0, g0, f1, g1] = layout.focus
     const centre = new THREE.Vector3((f0 + f1) / 2, 0, -(g0 + g1) / 2)
     const size = Math.max(f1 - f0, g1 - g0)
-    const camera = new THREE.PerspectiveCamera(45, el.clientWidth / el.clientHeight, 5, 40000)
+    const camera = new THREE.PerspectiveCamera(45, el.clientWidth / el.clientHeight, 1, 40000)
     camera.position.set(centre.x + size * 0.22, size * 0.2, centre.z + size * 0.38)
     const controls = new OrbitControls(camera, renderer.domElement)
     controls.target.copy(centre)
     controls.maxPolarAngle = Math.PI * 0.47
-    controls.minDistance = 120
+    controls.minDistance = 25
     controls.maxDistance = 14000
     controls.update()
 
@@ -231,6 +430,8 @@ export default function AirportMap3D({ layout, planes, vehicles, dark, activeRun
     sun.target.position.copy(centre)
     sun.castShadow = true
     sun.shadow.mapSize.set(2048, 2048)
+    sun.shadow.bias = -0.0004
+    sun.shadow.normalBias = 1.5
     const sc = sun.shadow.camera
     sc.left = sc.bottom = -size
     sc.right = sc.top = size
@@ -303,8 +504,8 @@ export default function AirportMap3D({ layout, planes, vehicles, dark, activeRun
     const units = blocks(paint.units.map((x) => ({ poly: x.poly, base: heightOf(x.b), h: x.h })), '#b5bcc3')
     if (units) scene.add(units)
     for (const [a, b] of layout.extras.links) scene.add(strip(a, b, 10, 6, '#adb5bd'))
-    // Upgrades: own terminal roof, lounge, hangar, winter depot, de-icing pad, kitchen; orange see-through when under way.
-    const worksMat = new THREE.MeshLambertMaterial({ color: '#fd7e14', transparent: true, opacity: 0.45 })
+    // Upgrades: own terminal roof, lounge, hangar, winter depot, de-icing pad, kitchen; sand-coloured building site when under way.
+    const worksMat = new THREE.MeshLambertMaterial({ color: '#c8a56a', transparent: true, opacity: 0.85 })
     for (const x of layout.sites) {
       const h = Math.max(0.3, x.height)
       if (!x.ready) {
@@ -314,17 +515,13 @@ export default function AirportMap3D({ layout, planes, vehicles, dark, activeRun
         continue
       }
       const color = x.kind === 'deicing' ? '#b197fc' : x.kind === 'mroApron' ? (dark ? '#5a5f65' : '#c5c8cc') : x.color ?? '#ced4da'
-      if (x.kind === 'mro' || x.kind === 'winterDepot' || x.kind === 'kitchen') scene.add(slab(x.poly, h, color, 0, new THREE.MeshLambertMaterial({ color: '#dee2e6' })))
+      if (x.kind === 'mro') scene.add(hangarMesh(x.poly, color))
+      else if (x.kind === 'winterDepot') scene.add(depotMesh(x.poly, color))
+      else if (x.kind === 'kitchen') scene.add(kitchenMesh(x.poly, color))
       else scene.add(slab(x.poly, x.kind === 'ownTerminal' || x.kind === 'lounge' ? 1.5 : h, color, x.kind === 'ownTerminal' ? 16 : x.kind === 'lounge' ? 32 : 0.4))
     }
-    const vehMeshes: THREE.Mesh[] = []
-    const tw = layout.extras.tower
-    const tower = new THREE.Mesh(new THREE.CylinderGeometry(9, 12, 70, 12), new THREE.MeshLambertMaterial({ color: '#dee2e6' }))
-    tower.position.copy(toV(tw, 35))
-    const cab = new THREE.Mesh(new THREE.CylinderGeometry(17, 14, 12, 12), new THREE.MeshLambertMaterial({ color: '#4dabf7' }))
-    cab.position.copy(toV(tw, 76))
-    tower.castShadow = cab.castShadow = true
-    scene.add(tower, cab)
+    const vehMeshes: THREE.Group[] = []
+    scene.add(towerMesh(layout.extras.tower, layout.extras.towerStyle, dark))
 
     // Planes: one mesh per visible visit, reused between frames.
     const meshes = new Map<string, THREE.Group>()
@@ -355,13 +552,12 @@ export default function AirportMap3D({ layout, planes, vehicles, dark, activeRun
       }
       const vs = vehicles()
       while (vehMeshes.length < vs.length) {
-        const m = new THREE.Mesh(new THREE.BoxGeometry(14, 4, 6), new THREE.MeshLambertMaterial({ color: vs[vehMeshes.length].color }))
-        m.castShadow = true
+        const m = vs[vehMeshes.length].kind === 'plough' ? ploughMesh() : cateringMesh()
         vehMeshes.push(m)
         scene.add(m)
       }
       vs.forEach((v, i) => {
-        vehMeshes[i].position.set(v.p[0], 2.5, -v.p[1])
+        vehMeshes[i].position.set(v.p[0], 0.5, -v.p[1])
         vehMeshes[i].rotation.y = ((90 - v.h) * Math.PI) / 180
       })
       controls.update()

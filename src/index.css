@@ -503,7 +503,7 @@ table.class-table caption { text-align: left; padding: 2px 4px; }
 :root[data-theme='dark'] .ap-building { fill: #2f3439; stroke: #868e96; }
 :root[data-theme='dark'] .ap-glass { fill: #1c7ed6; stroke: #4dabf7; }
 .ap-site { fill: #ced4da; stroke: #495057; stroke-width: 2; }
-.ap-works { fill: rgba(253, 126, 20, 0.35) !important; stroke: #fd7e14; stroke-width: 4; stroke-dasharray: 14 8; }
+.ap-works { fill: url(#ap-hatch) !important; fill-opacity: 0.85; stroke: #f8f9fa; stroke-width: 3; stroke-dasharray: 10 6; }
 .ap-deicing { fill: #d0bfff; stroke: #7950f2; }
 .ap-mroApron { fill: #c5c8cc; stroke: none; }
 .ap-lounge, .ap-ownTerminal { stroke: #ffffff; stroke-width: 2; }

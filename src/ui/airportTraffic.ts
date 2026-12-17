@@ -179,7 +179,7 @@ export function movingAt(l: Layout, visits: Visit[], now: number, windFrom: numb
 }
 
 
-export type Vehicle = { p: P; h: number; color: string }
+export type Vehicle = Layout['vehicles'][number]
 
 /** Ground vehicles: parked, or on snow days the ploughs drive up and down the runway in use. */
 export function vehiclesAt(l: Layout, runway: number, snowing: boolean): Vehicle[] {
@@ -187,10 +187,11 @@ export function vehiclesAt(l: Layout, runway: number, snowing: boolean): Vehicle
   if (!snowing) return out
   const rw = l.runways[runway]
   const h = (Math.atan2(rw.dir[0], rw.dir[1]) * 180) / Math.PI
-  out.filter((v) => v.color === '#fd7e14').forEach((v, i) => {
-    const f = (Date.now() / 1000 / 90 + i * 0.03) % 2
+  out.filter((v) => v.kind === 'plough').forEach((v, i) => {
+    // In echelon: each plough a little behind and beside the one in front, so together they clear the full width.
+    const f = (Date.now() / 1000 / 90 - i * 0.008 + 2) % 2
     const k = f < 1 ? f : 2 - f
-    const off = (i - 1.5) * 12
+    const off = (i - 1.5) * 9
     v.p = [rw.a[0] + (rw.b[0] - rw.a[0]) * k - rw.dir[1] * off, rw.a[1] + (rw.b[1] - rw.a[1]) * k + rw.dir[0] * off]
     v.h = f < 1 ? h : h + 180
   })

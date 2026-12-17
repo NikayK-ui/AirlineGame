@@ -91,6 +91,31 @@ function poly(pts: P[]) {
   return pts.map((p) => `${p[0].toFixed(1)},${(-p[1]).toFixed(1)}`).join(' ')
 }
 
+/** A ground vehicle seen from above, nose along +x, in metres. */
+function VehicleShape({ kind }: { kind: 'plough' | 'catering' }) {
+  if (kind === 'plough') {
+    return (
+      <g stroke="#343a40" strokeWidth={0.4}>
+        {/* Sweeper trailer with its brush drum, then the truck, cab and the red blade at an angle. */}
+        <rect x={-13} y={-1.9} width={7.5} height={3.8} rx={0.6} fill="#fab005" />
+        <rect x={-14.2} y={-2.4} width={1.6} height={4.8} rx={0.8} fill="#495057" />
+        <rect x={-5} y={-1.3} width={1.2} height={2.6} fill="#343a40" />
+        <rect x={-4} y={-1.6} width={7} height={3.2} rx={0.4} fill="#fcc419" />
+        <rect x={3} y={-1.5} width={2.6} height={3} rx={0.4} fill="#f59f00" />
+        <rect x={3.6} y={-1.2} width={1.5} height={2.4} fill="#a5d8ff" />
+        <polygon points="6.4,-4.2 7.6,-4.2 8.6,4.2 7.4,4.2" fill="#e03131" />
+      </g>
+    )
+  }
+  return (
+    <g stroke="#343a40" strokeWidth={0.4}>
+      <rect x={-5.5} y={-1.5} width={8.5} height={3} rx={0.3} fill="#f8f9fa" />
+      <rect x={-5} y={-0.9} width={7.5} height={0.5} fill="#adb5bd" />
+      <rect x={3} y={-1.3} width={2.4} height={2.6} rx={0.4} fill="#4dabf7" />
+    </g>
+  )
+}
+
 /** The airport plan: real runways, a made-up terminal, and the planes coming and going at the right time. */
 export function AirportMap({ iata }: { iata: string }) {
   const { s, t } = useRunningGame()
@@ -204,6 +229,12 @@ export function AirportMap({ iata }: { iata: string }) {
         }}
         onPointerUp={() => { drag.current = null }}
       >
+        <defs>
+          <pattern id="ap-hatch" width="18" height="18" patternUnits="userSpaceOnUse" patternTransform="rotate(45)">
+            <rect width="18" height="18" fill="#d8bd8a" />
+            <rect width="8" height="18" fill="#343a40" opacity="0.55" />
+          </pattern>
+        </defs>
         <rect x={vb[0] - vb[2]} y={vb[1] - vb[3]} width={vb[2] * 3} height={vb[3] * 3} className="ap-grass" />
         {layout.aprons.map((a, i) => <polygon key={i} points={poly(a)} className="ap-apron" />)}
         <polygon points={poly(layout.extras.parking)} className="ap-parking" />
@@ -245,7 +276,9 @@ export function AirportMap({ iata }: { iata: string }) {
           </polygon>
         ))}
         {vehicles.map((v, i) => (
-          <rect key={'v' + i} x={-7} y={-3.5} width={14} height={7} rx={1.5} fill={v.color} stroke="#343a40" strokeWidth={1} transform={`translate(${v.p[0]} ${-v.p[1]}) rotate(${v.h - 90})`} />
+          <g key={'v' + i} transform={`translate(${v.p[0]} ${-v.p[1]}) rotate(${v.h - 90})`}>
+            <VehicleShape kind={v.kind} />
+          </g>
         ))}
         <circle cx={layout.extras.tower[0]} cy={-layout.extras.tower[1]} r={22} className="ap-tower" />
         {planes.map((m) => {
