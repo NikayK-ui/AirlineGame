@@ -346,8 +346,8 @@ export function totalSeats(c: Cabin): number {
 const CLASS_FARE: Record<ClassKey, number> = { Y: 1, W: 1.6, J: 3.5, F: 6 }
 export const CLASS_SHARE: Record<ClassKey, number> = { Y: 0.8, W: 0.08, J: 0.09, F: 0.03 }
 export const ELASTICITY: Record<ClassKey, number> = { Y: 1.6, W: 1.2, J: 0.9, F: 0.7 }
-/** Highest fare travellers accept, as a share above the normal fare: 10%, plus up to 50% more with full service. */
-export const PRICE_CAP_BASE = 0.1
+/** Highest fare travellers accept, as a share above the normal fare: 20%, plus up to 50% more with full service. */
+export const PRICE_CAP_BASE = 0.2
 export const PRICE_CAP_SERVICE = 0.5
 /** How fast bookings collapse above that fare. */
 export const PRICE_CAP_EXP = 12
