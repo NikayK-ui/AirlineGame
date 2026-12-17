@@ -20,11 +20,13 @@
 - 3D-weergave met draaibare camera (2D blijft standaard).
 - Je upgrades zijn te zien: langere en extra banen, eigen terminal, lounge, winterdienst, hangar, keuken.
 - Echte baanmarkeringen, hold short bars, donkere daken met ramen en installaties.
+- 3D-modellen van sneeuwploegen, cateringwagens, hangar, winterdepot, keuken en vier soorten verkeerstorens.
+- Bouwplaatsen staan nooit meer op banen, taxibanen of gebouwen.
 
 ### Balans
 
-- Verkoopkosten: 12% van de tickets naar reisbureaus en boekingssysteem, na 1995 dalend tot 3% in 2005.
-- Meer kantoor- en grondpersoneel per toestel, en hogere afhandeling per passagier.
+- Verkoopkosten: 9% van de tickets naar reisbureaus en boekingssysteem, na 1995 dalend tot 3% in 2005.
+- Meer kantoor- en grondpersoneel per toestel (hoofdkantoor, verzekering, IT, management), groeit mee met je vloot; hogere afhandeling per passagier.
 
 <details><summary>English</summary>
 
@@ -46,11 +48,13 @@
 - 3D view with a camera you can turn (2D stays the default).
 - Your upgrades show: longer and extra runways, own terminal, lounge, winter service, hangar, kitchen.
 - Real runway markings, hold short bars, dark roofs with windows and units.
+- 3D models of snow ploughs, catering trucks, hangar, winter depot, kitchen and four kinds of control tower.
+- Building sites never stand on runways, taxiways or buildings any more.
 
 ### Balance
 
-- Sales costs: 12% of tickets to travel agents and booking systems, falling after 1995 to 3% in 2005.
-- More office and ground staff per aircraft, and higher handling per passenger.
+- Sales costs: 9% of tickets to travel agents and booking systems, falling after 1995 to 3% in 2005.
+- More office and ground staff per aircraft (head office, insurance, IT, management), growing with your fleet; higher handling per passenger.
 
 </details>
 
