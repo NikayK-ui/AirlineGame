@@ -6,7 +6,7 @@ import { countByFamily, enterFamily, familyCrewDiscount, familyEntryFor, familyF
 import { AIRCRAFT, AIRPORTS, aircraft, airport, availableNew } from './data'
 import {
   CATERING_OPTIONS, DAYS_PER_YEAR, IFE_FROM, IFE_OPTIONS, defaultClassProduct, WIFI_FROM, cabinSpace, defaultConfig, defaultPrices,
-  gateFee, ifeInstallCost, EUR_PER_USD, cpi, inRegion, maintPerHour, attractiveness, marketDemand, marketShare, money2020, outsideWeight, newPrice, refFare, revenueMultiplier,
+  gateFee, ifeInstallCost, EUR_PER_USD, cpi, inRegion, maintPerHour, attractiveness, marketDemand, marketShare, money2020, outsideWeight, newPrice, refFare, revenueMultiplier, salesShare,
   runwayOf, classService, dutyFreePerPax, shopShare, isHolidayAirport, standardTurnaround, startCash, starterPrice, starterType, weeklySlots, wifiInstallCost,
   yearFrac, yearOf,
 } from './economy'
@@ -1514,19 +1514,21 @@ export function simulateDay(s: GameState, world = true) {
     const shopPart = seatsAll ? agg.dutyFree / seatsAll : 0
     const holiday = isHolidayAirport(airport(r.from)) || isHolidayAirport(airport(r.to))
     const shop = pax * shopPart * dutyFreePerPax(s, holiday, agg.hours, noDutyFree(airport(r.from).country, airport(r.to).country, yearFrac(s)))
-    const paxFees = pax * money2020(s, 6)
+    const paxFees = pax * money2020(s, PAX_HANDLING)
     const miss = missed.get(r.id) ?? 0
     const how = missedHow.get(r.id)
     const connCost = how ? missedCost(how) : 0
     L.connections = (L.connections ?? 0) + connCost
     const compensation = agg.cancelled * (seats / Math.max(1, agg.flights + agg.cancelled)) * 0.7 * money2020(s, 120)
     const tickets = ticketRev.get(r.id)!
+    const sales = tickets * salesShare(s)
+    L.sales = (L.sales ?? 0) + sales
     L.fees += paxFees
     L.service += svcCost
     L.compensation = (L.compensation ?? 0) + compensation
     L.onboardSales += svcRev + shop
     r.stats = {
-      pax, seats, revenue: tickets + svcRev + shop, cost: agg.cost + paxFees + compensation + connCost + svcCost,
+      pax, seats, revenue: tickets + svcRev + shop, cost: agg.cost + paxFees + compensation + connCost + svcCost + sales,
       onTime: onTime.get(r.id)!, cancelled: agg.cancelled, service: seatsAll ? (agg.score.Y + agg.score.W + agg.score.J + agg.score.F) / seatsAll : 0,
       transfer: transfer.get(r.id) ?? 0, missed: miss, ratio: wanted.get(r.id), ...(how ? { missedHow: how } : {}),
       market: marketInfo.get(r.id),
@@ -1631,7 +1633,7 @@ export function dayFraction(s: GameState, now: number): number {
 export function ledgerCosts(L: LedgerDay): number {
   return (
     L.fuel + L.maintenance + L.crew + L.fees + L.gates + L.service + (L.compensation ?? 0) + (L.connections ?? 0) + (L.agents ?? 0) +
-    (L.marketing ?? 0) + (L.loyalty ?? 0) + (L.lounges ?? 0) + (L.cargoCosts ?? 0) + (L.alliance ?? 0) + (L.facilities ?? 0) + (L.cleaning ?? 0) + (L.tax ?? 0) + L.leases + L.overhead + L.interest
+    (L.marketing ?? 0) + (L.loyalty ?? 0) + (L.lounges ?? 0) + (L.cargoCosts ?? 0) + (L.alliance ?? 0) + (L.facilities ?? 0) + (L.cleaning ?? 0) + (L.sales ?? 0) + (L.tax ?? 0) + L.leases + L.overhead + L.interest
   )
 }
 
@@ -1988,13 +1990,19 @@ export function allianceMembers(s: GameState, id: string) {
 
 // ---------- organisation ----------
 
+/** Passenger handling per passenger (check-in, baggage, airport passenger charge), 2020 dollars. */
+export const PAX_HANDLING = 12
 export const STAFF_COST_PER_DAY = 165 // 2020 dollars per employee
 
 /** Office and ground staff (not crew): grows faster than the fleet, because a big airline needs departments. */
 export function staffCount(s: GameState): number {
   const n = deliveredCount(s)
   if (n === 0) return 0
-  return Math.round(5 + 8 * n * (1 + n / 35))
+  // About 40 people per 737-sized aircraft (check-in, sales, office); a turboprop needs fewer, a jumbo more.
+  // Departments come on top as the airline grows.
+  let size = 0
+  for (const p of s.planes) if (p.status !== 'delivery') size += Math.min(3, Math.max(0.35, sizeOf(aircraft(p.typeId)) / 130))
+  return Math.round(5 + 40 * size + (8 * n * n) / 35)
 }
 
 // ---------- market research ----------

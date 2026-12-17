@@ -282,6 +282,8 @@ export interface LedgerDay {
   facilities?: number
   facilityIncome?: number
   cleaning?: number
+  /** Ticket sales: travel agent commission and booking systems. */
+  sales?: number
   leases: number
   overhead: number
   interest: number

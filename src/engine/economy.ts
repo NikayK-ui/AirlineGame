@@ -38,6 +38,15 @@ export function yearFrac(s: GameState): number {
  */
 export const EUR_PER_USD = 0.9
 
+/**
+ * Share of ticket revenue that goes to selling tickets: travel agent commission and booking systems. About 12% until
+ * the mid-1990s; then airlines cut commissions and people start booking online, down to 3% from 2005.
+ */
+export function salesShare(s: GameState): number {
+  const y = yearFrac(s)
+  return y <= 1995 ? 0.12 : y >= 2005 ? 0.03 : 0.12 - ((y - 1995) / 10) * 0.09
+}
+
 export function money2020(_s: GameState, usd2020: number): number {
   return usd2020 * EUR_PER_USD
 }

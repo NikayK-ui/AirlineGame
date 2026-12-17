@@ -27,6 +27,12 @@ export const CHANGELOG: ChangelogEntry[] = [
         'Je toestellen landen, taxiën, staan aan de gate en vertrekken, in je livery en met een eigen model per soort toestel; anderen in grijs.',
         'Baan in gebruik volgt de wind.',
         '3D-weergave met draaibare camera (2D blijft standaard).',
+        'Je upgrades zijn te zien: langere en extra banen, eigen terminal, lounge, winterdienst, hangar, keuken.',
+        'Echte baanmarkeringen, hold short bars, donkere daken met ramen en installaties.',
+      ] },
+      { title: 'Balans', items: [
+        'Verkoopkosten: 12% van de tickets naar reisbureaus en boekingssysteem, na 1995 dalend tot 3% in 2005.',
+        'Meer kantoor- en grondpersoneel per toestel, en hogere afhandeling per passagier.',
       ] },
     ],
     en: [
@@ -44,6 +50,12 @@ export const CHANGELOG: ChangelogEntry[] = [
         'Your planes land, taxi, park and leave, in your livery with a model per kind of aircraft; others in grey.',
         'Runway in use follows the wind.',
         '3D view with a camera you can turn (2D stays the default).',
+        'Your upgrades show: longer and extra runways, own terminal, lounge, winter service, hangar, kitchen.',
+        'Real runway markings, hold short bars, dark roofs with windows and units.',
+      ] },
+      { title: 'Balance', items: [
+        'Sales costs: 12% of tickets to travel agents and booking systems, falling after 1995 to 3% in 2005.',
+        'More office and ground staff per aircraft, and higher handling per passenger.',
       ] },
     ],
   },

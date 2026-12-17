@@ -63,8 +63,8 @@ export function Dashboard() {
   const sum = (f: (l: (typeof days)[number]) => number) => days.reduce((v, l) => v + f(l), 0)
   const costRows: [string, number][] = [
     ['fin.fuel', sum((l) => l.fuel)], ['fin.maintenance', sum((l) => l.maintenance)], ['fin.crew', sum((l) => l.crew)], ['fin.fees', sum((l) => l.fees)],
-    ['fin.gates', sum((l) => l.gates)], ['fin.service', sum((l) => l.service)], ['fin.leases', sum((l) => l.leases)], ['fin.overhead', sum((l) => l.overhead)],
-    ['fin.tax', sum((l) => l.tax ?? 0)], ['dash.other', sum((l) => (l.compensation ?? 0) + (l.connections ?? 0) + (l.agents ?? 0) + (l.marketing ?? 0) + (l.loyalty ?? 0) + (l.lounges ?? 0) + (l.cargoCosts ?? 0) + (l.alliance ?? 0) + (l.facilities ?? 0) + l.interest)],
+    ['fin.gates', sum((l) => l.gates)], ['fin.service', sum((l) => l.service)], ['fin.leases', sum((l) => l.leases)], ['fin.overhead', sum((l) => l.overhead)], ['fin.sales', sum((l) => l.sales ?? 0)],
+    ['fin.tax', sum((l) => l.tax ?? 0)], ['dash.other', sum((l) => (l.compensation ?? 0) + (l.connections ?? 0) + (l.agents ?? 0) + (l.marketing ?? 0) + (l.loyalty ?? 0) + (l.lounges ?? 0) + (l.cargoCosts ?? 0) + (l.alliance ?? 0) + (l.facilities ?? 0) + (l.cleaning ?? 0) + l.interest)],
   ]
   const costTotal = sum((l) => ledgerCosts(l)) || 1
   costRows.sort((a, b) => b[1] - a[1])
