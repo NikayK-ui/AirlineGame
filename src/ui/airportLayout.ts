@@ -13,8 +13,8 @@ export interface Runway {
   dir: P // unit vector a -> b
   /** Taxiway beside the runway (terminal side): points beside a, at 0.4, 0.6, beside b. */
   tw: [P, P, P, P]
-  /** Where the taxiway turns off towards the apron, and where it meets the apron lane. */
-  link: [P, P]
+  /** From the taxiway to the apron lane (around the terminal when the runway lies behind it). */
+  link: P[]
 }
 
 export interface Gate {
@@ -23,6 +23,13 @@ export interface Gate {
   /** From the stand back to the apron lane: pushback point, then on to the lane. */
   out: P[]
   big: boolean
+  /** Painted on the apron: the stand box (red/white safety line) and the yellow lead-in line. */
+  box?: Poly
+  lead?: [P, P]
+  /** The passenger bridge from the building to the front door. */
+  bridge?: Poly
+  /** Stop bar where the nose wheel stops. */
+  stop?: [P, P]
 }
 
 export interface Layout {
@@ -240,6 +247,20 @@ export function buildLayout(iata: string, data: RunwayData | undefined, big: boo
   place ??= { C: add(lerp(main.a, main.b, 0.5), mul(N0, 200)), N: N0 }
   const term = terminal(place.C, place.N)
   const { gates, buildings, aprons, lane, parking, tower, links } = term
+  // Apron paint and passenger bridges per gate.
+  for (const g of gates) {
+    const hr = (g.nose * Math.PI) / 180
+    const d: P = [Math.sin(hr), Math.cos(hr)]
+    const sd: P = [d[1], -d[0]]
+    const W = (g.big ? sp * 0.95 : sp * 0.9) / 2
+    const Lb = standLen + 25
+    const pt = (fwd: number, side: number): P => add(add(g.stand, mul(d, fwd)), mul(sd, side))
+    g.box = [pt(6, -W), pt(6, W), pt(-Lb, W), pt(-Lb, -W)]
+    g.lead = [g.out[0], pt(2, 0)]
+    g.stop = [pt(1, -6), pt(1, 6)]
+    // From the building face, at an angle back to the door just behind the cockpit on the left side.
+    g.bridge = [pt(9, -12), pt(9, -21), pt(-24, -11), pt(-24, -3)]
+  }
   const uMid = 0
   const at = term.at
 
@@ -257,9 +278,19 @@ export function buildLayout(iata: string, data: RunwayData | undefined, big: boo
     taxiways.push([tw[0], tw[3]], [r.a, tw[0]], [r.b, tw[3]], [lerp(r.a, r.b, 0.4), tw[1]], [lerp(r.a, r.b, 0.6), tw[2]])
     // Towards the apron: from the taxiway point nearest to the apron lane.
     const m = closestOnSegment(T, tw[0], tw[3])
-    const j = closestOnSegment(m, lane[0], lane[1])
-    taxiways.push([m, j])
-    return { a: r.a, b: r.b, w: r.w, ids: r.ids, len: L, dir: d, tw, link: [m, j] }
+    const um = dot(sub(m, place.C), U)
+    const vm = dot(sub(m, place.C), place.N)
+    let link: P[]
+    if (vm > vLane - 60) {
+      // Behind the terminal: taxi round its end instead of through it.
+      const uEnd = um < 0 ? term.box[0] : term.box[1]
+      const corner = at(uEnd, vm)
+      const laneEnd = at(uEnd, vLane)
+      link = [m, corner, laneEnd, closestOnSegment(laneEnd, lane[0], lane[1])]
+      taxiways.push([lane[um < 0 ? 0 : 1], laneEnd])
+    } else link = [m, closestOnSegment(m, lane[0], lane[1])]
+    for (let i = 1; i < link.length; i++) taxiways.push([link[i - 1], link[i]])
+    return { a: r.a, b: r.b, w: r.w, ids: r.ids, len: L, dir: d, tw, link }
   })
 
   const pts: P[] = [...runways.flatMap((r) => [r.a, r.b, ...r.tw]), ...buildings.flat(), ...parking]
@@ -309,10 +340,11 @@ export function departure(l: Layout, g: Gate, use: { r: number; rev: boolean }):
   const d = use.rev ? mul(r.dir, -1) : r.dir
   const push = g.out[0]
   const laneIn = g.out[g.out.length - 1]
-  const [, j] = laneTo(l, laneIn, r.link[1])
+  const lk = r.link[r.link.length - 1]
+  const [, j] = laneTo(l, laneIn, lk)
   return [
     { pts: [g.stand, push], speed: 1.6, back: true },
-    { pts: [push, ...g.out.slice(1), j, r.link[0], ts, s], speed: 11 },
+    { pts: [push, ...g.out.slice(1), j, ...[...r.link].reverse(), ts, s], speed: 11 },
     { pts: [s, add(s, mul(d, r.len * 0.62))], speed: 42 },
     { pts: [add(s, mul(d, r.len * 0.62)), add(f, mul(d, 2500))], speed: 85, fade: 'out' },
   ]
@@ -328,12 +360,12 @@ export function arrival(l: Layout, g: Gate, use: { r: number; rev: boolean }): L
   // The taxiway exit at 0.6 of the way, seen from the landing end.
   const exitTw = use.rev ? r.tw[1] : r.tw[2]
   const laneIn = g.out[g.out.length - 1]
-  const [j] = laneTo(l, r.link[1], laneIn)
+  const [j] = laneTo(l, r.link[r.link.length - 1], laneIn)
   const back = [...g.out].reverse()
   return [
     { pts: [add(s, mul(d, -3500)), add(s, mul(d, 250))], speed: 75, fade: 'in' },
     { pts: [add(s, mul(d, 250)), exitRw], speed: 38 },
-    { pts: [exitRw, exitTw, r.link[0], j, ...back, g.stand], speed: 10 },
+    { pts: [exitRw, exitTw, ...r.link, j, ...back, g.stand], speed: 10 },
   ]
 }
 

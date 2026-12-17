@@ -172,8 +172,16 @@ export function AirportMap({ iata }: { iata: string }) {
         <rect x={vb[0] - vb[2]} y={vb[1] - vb[3]} width={vb[2] * 3} height={vb[3] * 3} className="ap-grass" />
         {layout.aprons.map((a, i) => <polygon key={i} points={poly(a)} className="ap-apron" />)}
         <polygon points={poly(layout.extras.parking)} className="ap-parking" />
-        {layout.taxiways.map(([a, b], i) => <line key={i} x1={a[0]} y1={-a[1]} x2={b[0]} y2={-b[1]} className="ap-twy" />)}
+        {layout.taxiways.map(([a, b], i) => <line key={i} x1={a[0]} y1={-a[1]} x2={b[0]} y2={-b[1]} className="ap-twy-edge" />)}
+        {layout.taxiways.map(([a, b], i) => <line key={'t' + i} x1={a[0]} y1={-a[1]} x2={b[0]} y2={-b[1]} className="ap-twy" />)}
         {layout.taxiways.map(([a, b], i) => <line key={'c' + i} x1={a[0]} y1={-a[1]} x2={b[0]} y2={-b[1]} className="ap-twy-line" />)}
+        {layout.gates.map((g, i) => (
+          <g key={'s' + i}>
+            {g.box && <polygon points={poly(g.box)} className="ap-stand-box" />}
+            {g.lead && <line x1={g.lead[0][0]} y1={-g.lead[0][1]} x2={g.lead[1][0]} y2={-g.lead[1][1]} className="ap-lead" />}
+            {g.stop && <line x1={g.stop[0][0]} y1={-g.stop[0][1]} x2={g.stop[1][0]} y2={-g.stop[1][1]} className="ap-stop" />}
+          </g>
+        ))}
         {layout.runways.map((r, i) => (
           <g key={i}>
             <line x1={r.a[0]} y1={-r.a[1]} x2={r.b[0]} y2={-r.b[1]} className={'ap-rwy' + (i === use.r ? ' on' : '')} strokeWidth={r.w * 1.4} />
@@ -186,12 +194,15 @@ export function AirportMap({ iata }: { iata: string }) {
           </g>
         ))}
         {layout.extras.links.map(([a, b], i) => <line key={i} x1={a[0]} y1={-a[1]} x2={b[0]} y2={-b[1]} className="ap-link" />)}
-        {layout.buildings.map((b, i) => <polygon key={i} points={poly(b)} className="ap-building" />)}
+        {layout.buildings.map((b, i) => (
+          <g key={i}>
+            <polygon points={poly(b)} className="ap-glass" />
+            <polygon points={poly(b)} className="ap-mullions" />
+            <polygon points={poly(b)} className="ap-building" />
+          </g>
+        ))}
+        {layout.gates.map((g, i) => g.bridge && <polygon key={'b' + i} points={poly(g.bridge)} className="ap-bridge" />)}
         <circle cx={layout.extras.tower[0]} cy={-layout.extras.tower[1]} r={22} className="ap-tower" />
-        {layout.gates.map((g, i) => {
-          const o = g.out[0]
-          return <line key={i} x1={g.stand[0]} y1={-g.stand[1]} x2={o[0]} y2={-o[1]} className="ap-stand" />
-        })}
         {planes.map((m) => {
           const L = m.v.length * SCALE
           return (

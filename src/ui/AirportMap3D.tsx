@@ -17,11 +17,34 @@ function strip(a: P, b: P, width: number, y: number, color: string) {
   return m
 }
 
-function slab(poly: Poly, height: number, color: string, y = 0) {
+/** Glass facade: blue panes with light frames, one floor (4 m) and one bay (3 m) per tile. */
+function facadeTexture(dark: boolean): THREE.Texture {
+  const c = document.createElement('canvas')
+  c.width = 64
+  c.height = 64
+  const g = c.getContext('2d')!
+  g.fillStyle = dark ? '#c9d6e3' : '#e9eef3'
+  g.fillRect(0, 0, 64, 64)
+  const grad = g.createLinearGradient(0, 0, 0, 64)
+  grad.addColorStop(0, dark ? '#ffd56b' : '#4dabf7')
+  grad.addColorStop(1, dark ? '#f59f00' : '#1971c2')
+  g.fillStyle = grad
+  g.fillRect(4, 6, 56, 50)
+  g.fillStyle = dark ? '#c9d6e3' : '#e9eef3'
+  g.fillRect(30, 6, 4, 50)
+  const t = new THREE.CanvasTexture(c)
+  t.wrapS = t.wrapT = THREE.RepeatWrapping
+  t.repeat.set(1 / 9, 1 / 5.5)
+  t.colorSpace = THREE.SRGBColorSpace
+  return t
+}
+
+function slab(poly: Poly, height: number, color: string, y = 0, walls?: THREE.Material) {
   const shape = new THREE.Shape(poly.map((p) => new THREE.Vector2(p[0], p[1])))
   const g = new THREE.ExtrudeGeometry(shape, { depth: height, bevelEnabled: false })
   g.rotateX(-Math.PI / 2)
-  const m = new THREE.Mesh(g, new THREE.MeshLambertMaterial({ color }))
+  const roof = new THREE.MeshLambertMaterial({ color })
+  const m = new THREE.Mesh(g, walls ? [roof, walls] : roof)
   m.position.y = y
   m.castShadow = height > 2
   m.receiveShadow = true
@@ -168,9 +191,34 @@ export default function AirportMap3D({ layout, planes, dark, activeRunway }: { l
     ground.position.set((x0 + x1) / 2, -0.5, -(y0 + y1) / 2)
     ground.receiveShadow = true
     scene.add(ground)
-    for (const a of layout.aprons) scene.add(slab(a, 0.4, dark ? '#4a4f55' : '#cfd2d6'))
+    for (const a of layout.aprons) scene.add(slab(a, 0.4, dark ? '#5a5f65' : '#c5c8cc'))
     scene.add(slab(layout.extras.parking, 0.4, dark ? '#3e4247' : '#b9bcc0'))
-    for (const [a, b] of layout.taxiways) scene.add(strip(a, b, 26, 0.2, dark ? '#5c6166' : '#b4b8bc'))
+    // Asphalt taxiways with a yellow centre line.
+    for (const [a, b] of layout.taxiways) {
+      scene.add(strip(a, b, 30, 0.5, dark ? '#2b2f33' : '#454a50'))
+      scene.add(strip(a, b, 1.4, 1.0, '#ffd43b'))
+    }
+    // Apron paint per gate: red safety box, yellow lead-in line, white stop bar; and the passenger bridge.
+    const bridgeMat = new THREE.MeshLambertMaterial({ color: '#adb5bd' })
+    for (const g of layout.gates) {
+      if (g.box) for (let i = 0; i < 4; i++) scene.add(strip(g.box[i], g.box[(i + 1) % 4], 0.6, 0.9, "#f03e3e"))
+      if (g.lead) scene.add(strip(g.lead[0], g.lead[1], 1.2, 0.95, '#ffd43b'))
+      if (g.stop) scene.add(strip(g.stop[0], g.stop[1], 1.5, 0.95, '#ffffff'))
+      if (g.bridge) {
+        const [p0, p1, p2, p3] = g.bridge
+        const from: P = [(p0[0] + p1[0]) / 2, (p0[1] + p1[1]) / 2]
+        const to: P = [(p2[0] + p3[0]) / 2, (p2[1] + p3[1]) / 2]
+        const len = Math.hypot(to[0] - from[0], to[1] - from[1])
+        const br = new THREE.Mesh(new THREE.BoxGeometry(len, 3.5, 4.5), bridgeMat)
+        br.position.set((from[0] + to[0]) / 2, 5, -(from[1] + to[1]) / 2)
+        br.rotation.y = Math.atan2(to[1] - from[1], to[0] - from[0])
+        br.castShadow = true
+        scene.add(br)
+        const leg = new THREE.Mesh(new THREE.CylinderGeometry(0.6, 0.6, 4, 6), bridgeMat)
+        leg.position.set(to[0] - (to[0] - from[0]) * 0.15, 2, -(to[1] - (to[1] - from[1]) * 0.15))
+        scene.add(leg)
+      }
+    }
     layout.runways.forEach((r, i) => {
       scene.add(strip(r.a, r.b, r.w * 1.3, 0.6, i === activeRunway ? '#2f3337' : '#43484d'))
       // Centre line dashes.
@@ -181,9 +229,10 @@ export default function AirportMap3D({ layout, planes, dark, activeRunway }: { l
         scene.add(strip([r.a[0] + (r.b[0] - r.a[0]) * p, r.a[1] + (r.b[1] - r.a[1]) * p], [r.a[0] + (r.b[0] - r.a[0]) * q, r.a[1] + (r.b[1] - r.a[1]) * q], 2.5, 1.1, '#ffffff'))
       }
     })
+    const facade = new THREE.MeshLambertMaterial({ map: facadeTexture(dark), ...(dark ? { emissive: new THREE.Color('#3d2a00') } : {}) })
     layout.buildings.forEach((b, i) => {
       const last = i === layout.buildings.length - 1 && layout.style !== 'linear' && layout.style !== 'u'
-      scene.add(slab(b, last ? 34 : 18, dark ? '#9aa3ad' : '#eef1f4'))
+      scene.add(slab(b, last ? 32 : 16, dark ? '#868e96' : '#ced4da', 0, facade))
     })
     for (const [a, b] of layout.extras.links) scene.add(strip(a, b, 10, 6, '#adb5bd'))
     const tw = layout.extras.tower
