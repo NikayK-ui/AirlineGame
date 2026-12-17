@@ -1,5 +1,19 @@
 # Airline Game: patchnotes
 
+## Versie 1.6.0.1 (2026-12-17)
+
+### Vloot
+
+- In de vlootlijst staat nu "Inzet" en "Conditie" bij de twee percentages.
+
+<details><summary>English</summary>
+
+### Fleet
+
+- The fleet list now labels the two percentages "Usage" and "Condition".
+
+</details>
+
 ## Versie 1.6 (2026-12-17)
 
 ### Livery-editor

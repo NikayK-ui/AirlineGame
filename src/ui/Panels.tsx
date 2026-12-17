@@ -286,7 +286,7 @@ function PlaneCard({ p, open, onToggle }: { p: Plane; open: boolean; onToggle: (
           <PlaneThumb typeId={p.typeId} sub={p.sub} special={p.special} width={56} /> <b>{p.reg}</b> {type.name} <SubBadge show={!!p.sub} />
         </span>
         <span className="muted small">
-          {t('fleet.status.' + p.status, { date: date(p.statusUntil) })} · {pct(hours / 168)} · {Math.round(p.condition)}%
+          {t('fleet.status.' + p.status, { date: date(p.statusUntil) })} · {t('fleet.use')} {pct(hours / 168)} · {t('fleet.condition')} {Math.round(p.condition)}%
         </span>
       </button>
       {open && (
