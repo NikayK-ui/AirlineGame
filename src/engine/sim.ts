@@ -798,6 +798,21 @@ export function resetPrices(s: GameState, routeId?: string) {
   }
 }
 
+/** Version 1.6.2: long flights got new suggested fares (premium classes much dearer). Once per airline, fares on routes
+ *  over 4,000 km go to the new suggested fare (Nikay, 2026-12-18). */
+export const LONG_RESET_KM = 4000
+export function resetLongHaulOnce(s: GameState) {
+  if (s.longHaulReset) return
+  s.longHaulReset = true
+  let n = 0
+  for (const r of s.routes) {
+    if (r.distance <= LONG_RESET_KM) continue
+    for (const c of CLASSES) r.prices[c] = refFare(s, r.distance, c, r.from, r.to)
+    n++
+  }
+  if (n) (s.news ??= []).unshift({ day: s.day, key: 'news.longHaulReset', params: { n }, scope: 'own' })
+}
+
 export function suggestedPrice(s: GameState, r: Route, cls: (typeof CLASSES)[number]) {
   return refFare(s, r.distance, cls, r.from, r.to)
 }
@@ -1773,6 +1788,7 @@ export function migrate(raw: any): GameState | null {
     // Version 1.5: cleaning contracts. Every base starts with a basic one-year contract, so nothing gets dirty at once.
     for (const b of raw.bases ?? []) if (!b.cleaning) b.cleaning = { level: 1, years: 1, start: raw.day, until: raw.day + 365 }
   }
+  if (raw.version === SAVE_VERSION) resetLongHaulOnce(raw as GameState)
   return raw.version === SAVE_VERSION ? (raw as GameState) : null
 }
 

@@ -1,7 +1,7 @@
 import { airport } from './data'
 import { refFare, startCash, yearOf } from './economy'
 import { ACTIONS } from './actions'
-import { GameError, closeRoute, pruneWeatherNews, hireAgent, newGame, sellPlane, simulateDay, worldDay } from './sim'
+import { GameError, closeRoute, resetLongHaulOnce, pruneWeatherNews, hireAgent, newGame, sellPlane, simulateDay, worldDay } from './sim'
 import { stepFuelMarket } from './fuel'
 import { addBaseRival, stepAI } from './ai'
 import { realNameClash } from './realAirlines'
@@ -200,6 +200,7 @@ export function attach(w: World, uid: string): GameState {
   g.otherSlots = other
   g.sharedWorks = sharedWorksFor(w, uid)
   g.playerId = uid
+  resetLongHaulOnce(g)
   return g
 }
 

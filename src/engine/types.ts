@@ -413,6 +413,8 @@ export interface GameState {
   /** Fleet families the crews are trained for (a new family costs a one-off entry fee). */
   families?: string[]
   menuNotice?: boolean
+  /** Fares on long routes were reset once to the 1.6.2 suggested fares. */
+  longHaulReset?: boolean
   /** Second brand of your own airline (late game). */
   subsidiary?: Subsidiary
   /** Leases that reach their end are extended automatically instead of handed back. */
