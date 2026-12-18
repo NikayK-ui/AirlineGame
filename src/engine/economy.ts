@@ -347,6 +347,21 @@ export function totalSeats(c: Cabin): number {
 
 const CLASS_FARE: Record<ClassKey, number> = { Y: 1, W: 1.6, J: 3.5, F: 6 }
 export const CLASS_SHARE: Record<ClassKey, number> = { Y: 0.8, W: 0.08, J: 0.09, F: 0.03 }
+/** On long flights more travellers want a premium seat and they pay relatively more for it (a flat bed matters on a
+ *  night flight, not on a hop to London). Full effect from 6,000 km, none below 2,000 km. */
+const LONG_FARE: Record<ClassKey, number> = { Y: 1, W: 1.8, J: 4.5, F: 7.5 }
+const LONG_SHARE: Record<ClassKey, number> = { Y: 0.74, W: 0.09, J: 0.13, F: 0.04 }
+function longHaul(distance: number): number {
+  return Math.max(0, Math.min(1, (distance - 2000) / 4000))
+}
+export function classFare(cls: ClassKey, distance: number): number {
+  const k = longHaul(distance)
+  return CLASS_FARE[cls] + (LONG_FARE[cls] - CLASS_FARE[cls]) * k
+}
+export function classShare(cls: ClassKey, distance: number): number {
+  const k = longHaul(distance)
+  return CLASS_SHARE[cls] + (LONG_SHARE[cls] - CLASS_SHARE[cls]) * k
+}
 export const ELASTICITY: Record<ClassKey, number> = { Y: 1.6, W: 1.2, J: 0.9, F: 0.7 }
 /** Highest fare travellers accept, as a share above the normal fare: 20%, plus up to 50% more with full service. */
 export const PRICE_CAP_BASE = 0.2
@@ -377,7 +392,7 @@ export function regionFare(from?: string, to?: string): number {
 export const FARE_LEVEL = NEW_PRICES ? 0.95 : 1
 
 export function refFare(s: GameState, distance: number, cls: ClassKey, from?: string, to?: string): number {
-  return Math.round(FARE_LEVEL * money2020(s, 40 + 0.12 * Math.pow(distance, 0.9)) * fareEra(yearFrac(s)) * CLASS_FARE[cls] * regionFare(from, to))
+  return Math.round(FARE_LEVEL * money2020(s, 40 + 0.12 * Math.pow(distance, 0.9)) * fareEra(yearFrac(s)) * classFare(cls, distance) * regionFare(from, to))
 }
 
 export function defaultPrices(s: GameState, distance: number, from?: string, to?: string): Cabin {
@@ -420,8 +435,9 @@ function domesticFactor(a: Airport, b: Airport): number {
 function distanceFactor(d: number): number {
   if (d < 150) return 0.1
   if (d < 800) return 0.1 + (0.9 * (d - 150)) / 650
-  if (d <= 3000) return 1
-  return 1 / (1 + (d - 3000) / 6000)
+  // Long-haul markets between big cities stay busy; only very long trips thin out.
+  if (d <= 5000) return 1
+  return 1 / (1 + (d - 5000) / 9000)
 }
 
 /** Overall growth of air travel. */
@@ -454,7 +470,7 @@ export function marketDemand(s: GameState, fromIata: string, toIata: string, dis
       if (inRegion(a, e.region) || inRegion(b, e.region)) d *= e.factor
     }
   }
-  return d * CLASS_SHARE[cls]
+  return d * classShare(cls, distance)
 }
 
 export function inRegion(a: Airport, r: { lat: number; lon: number; radius: number }): boolean {
