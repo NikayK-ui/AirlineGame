@@ -2,6 +2,16 @@
 
 ## Versie 1.6.1.3 (2026-12-18)
 
+### Huisstijl
+
+- Motoren beschilder je nu los met de kwast; het komt op alle motoren.
+- Eigen ontwerp per vliegtuigtype: zet het vinkje aan boven de tekening.
+- Nieuwe modellen: 747 met bult en A380 als dubbeldekker.
+
+### Registraties
+
+- Eigen registratiereeks per vliegtuigfamilie (Menu), bijvoorbeeld 747's vanaf N-BAA.
+
 ### Orkanen
 
 - Orkanen, tyfoons en cyclonen ontstaan alleen nog aan de kust, niet meer diep in het binnenland.
@@ -10,6 +20,16 @@
 - Vliegtuigen vliegen om een orkaan heen in plaats van erdoorheen.
 
 <details><summary>English</summary>
+
+### Livery
+
+- Paint the engines separately with the brush; it goes on every engine.
+- Own design per aircraft type: tick the box above the drawing.
+- New models: 747 with its hump and the A380 double decker.
+
+### Registrations
+
+- Own registration series per aircraft family (Menu), for example 747s from N-BAA.
 
 ### Hurricanes
 
