@@ -503,10 +503,18 @@ export function attractiveness(price: number, ref: number, cls: ClassKey, qualit
   return priceFactor * freqFactor * quality * rep
 }
 
-/** Share of the travellers that do not fly any of the airlines on a route (other modes, other airlines, staying home),
- *  as a weight next to the airlines' attractiveness. Harder games leave more travellers to others. */
-export function outsideWeight(s: GameState): number {
-  return 1 / (0.6 - 0.03 * s.settings.difficulty) - 1
+/** Travellers who fly none of the airlines on a route (train, car, staying home), as a weight next to the airlines'
+ *  attractiveness. Small: the airlines on the route are the market's real choices, so with a normal product nearly
+ *  the whole market flies. Only when the offer on the route is poor (high fares, few flights, weak product) do
+ *  travellers stay away: the airlines' total attractiveness is then measured against `marketFloor`. */
+export function outsideWeight(_s: GameState): number {
+  return 0.05
+}
+
+/** What a normal offer is worth (attractiveness about 1, a bit more in harder games). When all airlines on a route
+ *  together offer less than this, only that part of the market flies. */
+export function marketFloor(s: GameState): number {
+  return 1 + 0.02 * s.settings.difficulty
 }
 
 /** Share of the market this airline wins, from 0 to ~1, if it were alone on the route. */

@@ -7,7 +7,7 @@ import { countByFamily, enterFamily, familyCrewDiscount, familyEntryFor, familyF
 import { AIRCRAFT, AIRPORTS, aircraft, airport, availableNew } from './data'
 import {
   CATERING_OPTIONS, DAYS_PER_YEAR, IFE_FROM, IFE_OPTIONS, defaultClassProduct, WIFI_FROM, cabinSpace, defaultConfig, defaultPrices,
-  gateFee, ifeInstallCost, EUR_PER_USD, cpi, inRegion, maintPerHour, attractiveness, bookingWillingness, marketDemand, marketShare, money2020, outsideWeight, newPrice, refFare, revenueMultiplier, salesShare,
+  gateFee, ifeInstallCost, EUR_PER_USD, cpi, inRegion, maintPerHour, attractiveness, bookingWillingness, marketDemand, marketFloor, marketShare, money2020, outsideWeight, newPrice, refFare, revenueMultiplier, salesShare,
   runwayOf, classService, dutyFreePerPax, shopShare, isHolidayAirport, standardTurnaround, startCash, starterPrice, starterType, weeklySlots, wifiInstallCost,
   yearFrac, yearOf,
 } from './economy'
@@ -1374,6 +1374,7 @@ export function simulateDay(s: GameState, world = true) {
   const fresh = liveryNewFactor(s)
   const partners = partnerIds(s)
   const outside = outsideWeight(s)
+  const floor = marketFloor(s)
   const noCompete = s.alliances.find((a) => a.id === s.playerAlliance?.id)?.rule === 'noCompete'
   for (const r of s.routes) {
     const agg = routeAgg.get(r.id)!
@@ -1400,7 +1401,7 @@ export function simulateDay(s: GameState, world = true) {
       }))
       const base = attractiveness(r.prices[c], refFare(s, r.distance, c, r.from, r.to), c, q, agg.weekly, avgScore(agg, c), routeReputation(s, r)) * loyaltyShareFactor(s, r, c, loyal) * subShareFactor(s, r, c) * fresh
       const mine: Offer = { w: base * boost.factor, seats: Math.max(0, perDir) }
-      const split = splitMarket(market, [mine, ...rivalOffers], outside)
+      const split = splitMarket(market, [mine, ...rivalOffers], outside, floor)
       rivals.forEach((_, i) => (rivalPax[i] += split.pax[i + 1]))
       if (perDir <= 0) continue
       // Some of those who chose you drop out when the fare climbs high above normal (gradually, not all at once).
@@ -1409,7 +1410,7 @@ export function simulateDay(s: GameState, world = true) {
       if (!wanted.has(r.id)) wanted.set(r.id, {})
       wanted.get(r.id)![c] = (split.want[0] * will) / perDir
       if (boost.by.length) {
-        const without = splitMarket(market, [{ w: base, seats: perDir }, ...rivalOffers], outside).pax[0]
+        const without = splitMarket(market, [{ w: base, seats: perDir }, ...rivalOffers], outside, floor).pax[0]
         const extra = (got[c] - without) * 2
         for (const cmp of boost.by) cmp.extraPax += extra / boost.by.length
       }

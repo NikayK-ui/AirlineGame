@@ -1,5 +1,5 @@
 /** The game version players see. Bump the minor number (1.5, 1.6, ...) for big gameplay updates and the patch number (1.4.1, 1.4.2, ...) for small fixes and add a CHANGELOG entry at the top. */
-export const VERSION = '1.6.1.3'
+export const VERSION = '1.6.1.4'
 
 export interface ChangelogEntry {
   version: string
@@ -9,6 +9,20 @@ export interface ChangelogEntry {
 }
 
 export const CHANGELOG: ChangelogEntry[] = [
+  {
+    version: '1.6.1.4',
+    date: '2026-12-18',
+    nl: [{ title: 'Passagiers', items: [
+      'Met een normaal product vliegt nu bijna de hele markt op een route; die verdeel je alleen met de concurrenten.',
+      'Alleen een slecht aanbod (te duur, weinig vluchten, zwak product) laat reizigers thuisblijven.',
+      'Klassen die je niet aanbiedt (bijvoorbeeld business) blijven wel buiten je bereik.',
+    ] }],
+    en: [{ title: 'Passengers', items: [
+      'With a normal product nearly the whole market on a route now flies; you only share it with your competitors.',
+      'Only a poor offer (too dear, few flights, weak product) makes travellers stay home.',
+      'Classes you do not offer (business, for example) stay out of reach.',
+    ] }],
+  },
   {
     version: '1.6.1.3',
     date: '2026-12-18',

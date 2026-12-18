@@ -1,12 +1,13 @@
 import { TIERS, partnerIds, rivalsOn } from './ai'
-import { CLASS_SHARE, ELASTICITY, ABOVE_REF, attractiveness, outsideWeight, refFare } from './economy'
+import { CLASS_SHARE, ELASTICITY, ABOVE_REF, attractiveness, marketFloor, outsideWeight, refFare } from './economy'
 import type { AIAirline, ClassKey, GameState } from './types'
 
 // ---------- one market per route, shared by every airline on it ----------
 // A route has a fixed number of travellers per day and class (the market). Every airline that flies it (you, other
 // players and computer airlines) offers seats at a price. Travellers pick by attractiveness: price, frequency, quality,
-// service and reputation. Some pick none of them (other modes, other airlines, staying at home). Nobody carries more
-// than its seats: who is full sends the rest on to the next choice with room, and a few give up.
+// service and reputation. With a normal offer on the route nearly all of them fly; a poor offer (too dear, too few
+// flights, weak product) leaves some at home. Nobody carries more than its seats: who is full sends the rest on to
+// the next choice with room, and a few give up.
 
 export interface Offer {
   w: number // attractiveness (about 1 for a normal offer)
@@ -14,13 +15,14 @@ export interface Offer {
 }
 
 /** Travellers per direction per day for each offer. `want` is what each would get without its own seat limit. */
-export function splitMarket(market: number, offers: Offer[], outside: number): { pax: number[]; want: number[] } {
+export function splitMarket(market: number, offers: Offer[], outside: number, floor = 1): { pax: number[]; want: number[] } {
   const n = offers.length
   const pax = new Array<number>(n).fill(0)
   const want = new Array<number>(n).fill(0)
   if (market <= 0 || n === 0) return { pax, want }
   const W = offers.reduce((v, o) => v + o.w, 0)
-  for (let i = 0; i < n; i++) want[i] = (market * offers[i].w) / (W + outside)
+  const den = Math.max(W + outside, floor)
+  for (let i = 0; i < n; i++) want[i] = (market * offers[i].w) / den
   // First round: everyone gets what they draw, up to their seats.
   let spill = 0
   const full = new Array<boolean>(n).fill(false)
@@ -74,5 +76,5 @@ export function normalShare(s: GameState, from: string, to: string, km: number, 
   const partners = partnerIds(s)
   let W = w
   for (const x of rivalsOn(s, from, to)) W += rivalWeight(x.ai, x.weekly, x.fare, cls) * (partners.has(x.ai.id) ? 0.25 : 1)
-  return w / (W + outsideWeight(s))
+  return w / Math.max(W + outsideWeight(s), marketFloor(s))
 }
