@@ -1,5 +1,19 @@
 # Airline Game: patchnotes
 
+## Versie 1.6.1.6 (2026-12-18)
+
+### Levertijd
+
+- Kleine regionale toestellen (turboprops, regionale jets, BAe 146/Avro, Fokker 70/100): eerste na 2 weken, daarna elke week één.
+
+<details><summary>English</summary>
+
+### Delivery
+
+- Small regional aircraft (turboprops, regional jets, BAe 146/Avro, Fokker 70/100): first after 2 weeks, then one every week.
+
+</details>
+
 ## Versie 1.6.1.5 (2026-12-18)
 
 ### Huisstijl

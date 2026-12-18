@@ -309,12 +309,20 @@ export function isWidebody(t: AircraftType): boolean {
   return WIDEBODY.test(t.name)
 }
 
+/** Small regional aircraft (turboprops, regional jets, BAe 146/Avro, Fokker 70/100): at most 45 t take-off weight and
+ *  shorter range than 4,000 km. They are built faster. */
+export function isSmallAircraft(t: AircraftType): boolean {
+  return !isWidebody(t) && (t.mtow ?? Infinity) <= 45_000 && t.range < 4000
+}
+
 /**
  * Delivery pace: the first plane of an order needs a lead time, the next planes of the same order follow at a fixed gap.
- * Narrow-body: first after 3 weeks, then one every 2 weeks. Wide-body: first after 4 weeks, then one every 3 weeks.
+ * Small regional: first after 2 weeks, then one every week. Narrow-body: first after 3 weeks, then one every 2 weeks.
+ * Wide-body: first after 4 weeks, then one every 3 weeks.
  */
 export function deliveryPace(t: AircraftType): { lead: number; gap: number } {
-  return isWidebody(t) ? { lead: 28, gap: 21 } : { lead: 21, gap: 14 }
+  if (isWidebody(t)) return { lead: 28, gap: 21 }
+  return isSmallAircraft(t) ? { lead: 14, gap: 7 } : { lead: 21, gap: 14 }
 }
 
 /** Production line of a type: variants of one family share a line ("Boeing 737-800" -> "Boeing 737"). */

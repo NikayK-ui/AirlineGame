@@ -14,7 +14,7 @@ import { CONNECT_TIMES, connectTimeOf } from '../engine/connections'
 import { baseProblem, routeRightsProblem } from '../engine/rules'
 import {
   HUB_MIN_PLANES, USED_MARKET_FROM_DAY, assign, bulkDiscount, deliveredCount, baseCost, baseOf, buyNew, buyPrice, buyUsed, checkCost, closeRoute,
-  companyValue, delayChance, deliveryPace, isWidebody, lineBusyUntil, orderSchedule, productionLine, effectiveRunway, firstPlaneCap, gateFactor, firstDealMaxSeats, LEASE_PREPAY_MONTHS, leasePrepay,
+  companyValue, delayChance, deliveryPace, isSmallAircraft, isWidebody, lineBusyUntil, orderSchedule, productionLine, effectiveRunway, firstPlaneCap, gateFactor, firstDealMaxSeats, LEASE_PREPAY_MONTHS, leasePrepay,
   isOver, leaseMonthly, leaseNew, subOrder, subReady, ledgerCosts, ledgerIncome, orderTotal, maxExtraWeekly, minTurnaround, openBase, openRoute, planeAgeYears,
   convertPlane, staffCount, planeHoursPerWeek, repayLoan, setCargoPrice, routeProblem, sellPlane, setPrices, resetPrices, setManualPrice, setReg, setReserve,
   pickReserve, setConnectTime, setTurnaround, slotsAt, slotsUsed, startCheck, startUpgrade, upgradeCost,
@@ -968,7 +968,7 @@ function TypeCard({ a, base, onRange }: { a: AircraftType; base: string; onRange
       </div>
       {a.note && <p className="muted small">{a.note}</p>}
       <p className="small">
-        <span className="chip">{t(isWidebody(a) ? 'market.wide' : 'market.narrow')}</span>{' '}
+        <span className="chip">{t(isWidebody(a) ? 'market.wide' : isSmallAircraft(a) ? 'market.small' : 'market.narrow')}</span>{' '}
         {count > 1
           ? t('market.deliverySeries', { first: days, gap: deliveryPace(a).gap, last: sched[sched.length - 1] })
           : days === 0 ? t('market.now') : t('market.deliveryIn', { n: days })}
