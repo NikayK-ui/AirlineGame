@@ -163,7 +163,13 @@ function LiveryDesigner({ target }: { target: 'main' | 'sub' }) {
   const types = useMemo(() => previewTypes(s.planes.filter((p) => !!p.sub === isSub)), [s.planes, isSub])
   const changed = JSON.stringify(draft) !== JSON.stringify(saved)
   const cost = liveryCost(s, isSub)
-  const set = (p: Partial<Livery>) => setDraft((d) => ({ ...d, ...p }))
+  // The logo goes on every design, also the own designs per type.
+  const set = (p: Partial<Livery>) =>
+    setDraft((d) => {
+      const out = { ...d, ...p }
+      if (d.perType) out.perType = Object.fromEntries(Object.entries(d.perType).map(([id, l]) => [id, { ...l, ...p }]))
+      return out
+    })
   const lib = s.liveryLibrary ?? []
   return (
     <div className="card livery">

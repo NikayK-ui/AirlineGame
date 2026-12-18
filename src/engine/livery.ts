@@ -5,6 +5,9 @@ import type { Livery, LiveryLayer } from './types'
 export const LOGO_MAX_CHARS = 60_000
 export const BRUSH_MAX_CHARS = 150_000
 export const ENGINE_BRUSH_MAX_CHARS = 40_000
+/** Own designs per aircraft type: at most this many, and the whole livery at most this big (it travels with the save). */
+export const PER_TYPE_MAX = 8
+export const LIVERY_MAX_CHARS = 250_000
 export const MAX_LAYERS = 40
 export const TEXT_MAX = 24
 const COLOR = /^#[0-9a-f]{6}$/i
@@ -58,7 +61,28 @@ export function cleanLivery(l: Livery): Livery {
   if (l.layers) out.layers = l.layers.map(layer)
   if (l.brush) out.brush = l.brush
   if (l.engineBrush) out.engineBrush = l.engineBrush
+  if (l.perType && Object.keys(l.perType).length) {
+    const ids = Object.keys(l.perType)
+    if (ids.length > PER_TYPE_MAX || ids.some((id) => !/^[a-z0-9-]{1,60}$/.test(id))) throw new Error('perType')
+    out.perType = {}
+    for (const id of ids) {
+      const { perType: _nested, ...own } = l.perType[id]
+      out.perType[id] = cleanLivery(own)
+    }
+  }
+  if (JSON.stringify(out).length > LIVERY_MAX_CHARS) throw new Error('size')
   return out
+}
+
+/** The design a type flies in: its own design if it has one, else the airline's. */
+export function forType(l: Livery, typeId: string): Livery {
+  return l.perType?.[typeId] ?? l
+}
+
+/** The airline-wide design without the per-type ones. */
+export function baseOf(l: Livery): Livery {
+  const { perType: _p, ...base } = l
+  return base
 }
 
 /** The classic look as layers: a cheatline in the accent colour and the logo on the tail. */

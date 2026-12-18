@@ -748,7 +748,8 @@ function cleanOrThrow(l: Livery): Livery {
   try {
     return cleanLivery(l)
   } catch (e) {
-    throw new GameError(String((e as Error).message) === 'logo' ? 'err.logo' : 'err.livery')
+    const m = String((e as Error).message)
+    throw new GameError(m === 'logo' ? 'err.logo' : m === 'size' ? 'err.liverySize' : 'err.livery')
   }
 }
 

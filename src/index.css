@@ -571,3 +571,6 @@ table.class-table caption { text-align: left; padding: 2px 4px; }
 .reg-series .rs-ex { flex: 1; }
 .reg-series .rs-check { display: flex; flex-direction: row; gap: 6px; align-items: center; margin: 6px 0; }
 .reg-series .rs-check input { width: auto; }
+
+.liv-own { display: flex; flex-direction: row; flex-wrap: wrap; gap: 6px; align-items: center; margin: 6px 0; }
+.liv-own input { width: auto; }

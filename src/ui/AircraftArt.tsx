@@ -2,6 +2,7 @@ import { useId, useRef } from 'react'
 import type { AircraftType, Livery, LiveryFont, LiveryLayer } from '../engine/types'
 import { LogoShape, pickContrast } from './Livery'
 import { sizeOf } from '../engine/cargo'
+import { forType } from '../engine/livery'
 
 export { layout, engines, type Layout } from './aircraftShape'
 import { has, layout, engines } from './aircraftShape'
@@ -182,7 +183,8 @@ function Layer({ g, layer, livery, airline, clipFin, sel }: { g: Geometry; layer
 }
 
 /** A simple side-view drawing of an aircraft type, made from its layout and size. */
-export function AircraftArt({ type, color: plain = '#1c7ed6', width = 220, livery, airline = '', onPointer, selected }: Props) {
+export function AircraftArt({ type, color: plain = '#1c7ed6', width = 220, livery: full, airline = '', onPointer, selected }: Props) {
+  const livery = full && forType(full, type.id)
   const id = useId().replace(/:/g, '')
   const clipFin = 'fin' + id
   const clipBody = 'body' + id

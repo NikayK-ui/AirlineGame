@@ -339,6 +339,8 @@ export interface Livery {
   layers?: LiveryLayer[]
   brush?: string // free-hand paint on the fuselage, a PNG data URL stretched over the fuselage box
   engineBrush?: string // free-hand paint on the engines, one PNG stretched over every engine nacelle
+  /** Own design for single aircraft types (by type id); other types fly the design above. */
+  perType?: Record<string, Livery>
 }
 
 export type LiveryFont = 'sans' | 'serif' | 'script' | 'mono' | 'display'

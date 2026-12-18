@@ -1,6 +1,7 @@
 // Who is at an airport when, and where each plane is on the airport plan. No React here, so it can be tested.
 import { aircraft, airport } from '../engine/data'
 import { sizeOf } from '../engine/cargo'
+import { forType } from '../engine/livery'
 import { windField } from '../engine/winds'
 import type { GameState, Livery, Plane } from '../engine/types'
 import { engines, layout, type Layout as Kind } from './aircraftShape'
@@ -53,7 +54,7 @@ export function visitsAt(s: GameState, iata: string, others: boolean, liveryOf: 
       const offset = (parseInt(p.id.slice(1), 10) * 0.37) % 1
       const half = r.from === iata ? 0 : 0.5
       const t = aircraft(p.typeId)
-      const liv = liveryOf(p)
+      const liv = forType(liveryOf(p), p.typeId)
       for (let k = -1; k <= trips + 1; k++) {
         const frac = (k + half - offset) / trips
         if (frac < 0 || frac >= 1) continue

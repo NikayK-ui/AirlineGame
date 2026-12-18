@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { aircraft, AIRCRAFT } from '../engine/data'
-import { BRUSH_MAX_CHARS, ENGINE_BRUSH_MAX_CHARS, MAX_LAYERS, TEMPLATES, TEXT_MAX, classicLayers, template } from '../engine/livery'
+import { BRUSH_MAX_CHARS, ENGINE_BRUSH_MAX_CHARS, MAX_LAYERS, PER_TYPE_MAX, baseOf, TEMPLATES, TEXT_MAX, classicLayers, template } from '../engine/livery'
 import type { AircraftType, Livery, LiveryFont, LiveryLayer, LiveryShape, LogoPlace } from '../engine/types'
 import { AircraftArt, engineBox, geometry, type Geometry } from './AircraftArt'
 
@@ -72,7 +72,7 @@ function Slider({ label, value, min, max, step = 0.01, onChange }: { label: stri
 }
 
 /** Paint-style livery editor: colours per part, layers (stripes, shapes, text, logos) and a free brush. */
-export function LiveryEditor({ draft, setDraft, airline, types, t, showToast }: {
+export function LiveryEditor({ draft: full, setDraft: setFull, airline, types: baseTypes, t, showToast }: {
   draft: Livery
   setDraft: (f: (d: Livery) => Livery) => void
   airline: string
@@ -86,8 +86,36 @@ export function LiveryEditor({ draft, setDraft, airline, types, t, showToast }: 
   const [size, setSize] = useState(3)
   const [sel, setSel] = useState<number | null>(null)
   const [big, setBig] = useState(0)
+  const [extra, setExtra] = useState<string[]>([])
+  // Preview types, plus the types that have an own design and the ones picked from the list.
+  const types = useMemo(() => {
+    const out = [...baseTypes]
+    for (const id of [...Object.keys(full.perType ?? {}), ...extra]) if (!out.some((x) => x.id === id) && AIRCRAFT.some((a) => a.id === id)) out.push(aircraft(id))
+    return out
+  }, [baseTypes, full.perType, extra])
   const main = types[big] ?? types[0]
   const g = useMemo(() => geometry(main), [main])
+  // The part being edited: the big type's own design if it has one, else the airline-wide design.
+  const own = !!full.perType?.[main.id]
+  const draft: Livery = own ? full.perType![main.id] : baseOf(full)
+  const setDraft = (f: (d: Livery) => Livery) =>
+    setFull((d) => {
+      const mine = d.perType?.[main.id]
+      if (mine) return { ...d, perType: { ...d.perType, [main.id]: baseOf(f(mine)) } }
+      const next = baseOf(f(baseOf(d)))
+      return d.perType ? { ...next, perType: d.perType } : next
+    })
+  const toggleOwn = (on: boolean) => {
+    if (on && Object.keys(full.perType ?? {}).length >= PER_TYPE_MAX) return showToast(t('liv.perTypeMax', { n: PER_TYPE_MAX }))
+    setSel(null)
+    setFull((d) => {
+      const rest = { ...(d.perType ?? {}) }
+      if (on) rest[main.id] = baseOf(d)
+      else delete rest[main.id]
+      const out = baseOf(d)
+      return Object.keys(rest).length ? { ...out, perType: rest } : out
+    })
+  }
   const layers = draft.layers ?? []
   const canvas = useRef<HTMLCanvasElement | null>(null)
   const drag = useRef<{ x: number; y: number } | null>(null)
@@ -303,18 +331,27 @@ export function LiveryEditor({ draft, setDraft, airline, types, t, showToast }: 
       </div>
       <p className="muted small">{t('liv.toolHelp.' + tool)}</p>
 
+      <label className="liv-own">
+        <input type="checkbox" checked={own} onChange={(e) => toggleOwn(e.target.checked)} /> {t('liv.perType', { type: main.name })}
+        <span className="muted small">{t('liv.perTypeHelp')}</span>
+      </label>
       <div className="livery-preview liv-canvas">
         <AircraftArt type={main} livery={shown} airline={airline} width={760} onPointer={onPointer} selected={tool === 'move' ? (sel ?? undefined) : undefined} />
       </div>
 
       <div className="liv-previews">
         {types.map((ty, i) => (
-          <button key={ty.id} className={'liv-prev' + (i === big ? ' on' : '')} onClick={() => setBig(i)} title={ty.name}>
-            <AircraftArt type={ty} livery={draft} airline={airline} width={150} />
-            <span className="small">{ty.name}</span>
+          <button key={ty.id} className={'liv-prev' + (i === big ? ' on' : '')} onClick={() => { setBig(i); setSel(null) }} title={ty.name}>
+            <AircraftArt type={ty} livery={full} airline={airline} width={150} />
+            <span className="small">{ty.name}{full.perType?.[ty.id] ? ' · ' + t('liv.ownDesign') : ''}</span>
           </button>
         ))}
       </div>
+
+      <select className="liv-more" value="" onChange={(e) => { const id = e.target.value; if (!id) return; const i = types.findIndex((x) => x.id === id); if (i < 0) { setExtra((x) => [...x, id]); setBig(types.length) } else setBig(i); setSel(null) }}>
+        <option value="">{t('liv.otherType')}</option>
+        {[...AIRCRAFT].sort((a, b) => a.name.localeCompare(b.name)).map((a) => <option key={a.id} value={a.id}>{a.name}</option>)}
+      </select>
 
       <div className="row wrap livery-colors">
         {(['body', 'belly', 'tail', 'accent', 'engine'] as const).map((k) => (
