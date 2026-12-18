@@ -112,6 +112,8 @@ function Layer({ g, layer, livery, airline, clipFin, sel }: { g: Geometry; layer
   const Y = (v: number) => g.top + v * g.h
   const outline = sel ? { stroke: '#ff00aa', strokeWidth: 0.6, strokeDasharray: '1.5 1' } : {}
   switch (layer.kind) {
+    case 'brush':
+      return livery.brush ? <image href={livery.brush} x={g.x0} y={g.top} width={g.len} height={g.h} preserveAspectRatio="none" /> : null
     case 'stripe': {
       const a = X(layer.x0)
       const b = X(layer.x1)
@@ -241,7 +243,7 @@ export function AircraftArt({ type, color: plain = '#1c7ed6', width = 220, liver
         <g clipPath={`url(#${clipBody})`}>
           {livery.belly && livery.belly !== livery.body && <rect x={x0 - 2} y={top + g.h * 0.62} width={len + 4} height={g.h} fill={livery.belly} />}
           {bodyLayers.map(([x, i]) => <Layer key={i} g={g} layer={x} livery={livery} airline={airline} clipFin={clipFin} sel={selected === i} />)}
-          {livery.brush && <image href={livery.brush} x={x0} y={top} width={len} height={g.h} preserveAspectRatio="none" />}
+          {livery.brush && !layers.some((x) => x.kind === 'brush') && <image href={livery.brush} x={x0} y={top} width={len} height={g.h} preserveAspectRatio="none" />}
         </g>
       )}
       {!painted && <rect x={x0 + nose} y={yc + 1} width={len - nose - 30} height={2.2} fill={livery ? livery.accent : plain} />}

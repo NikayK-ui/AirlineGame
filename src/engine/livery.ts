@@ -42,6 +42,8 @@ function layer(l: LiveryLayer): LiveryLayer {
     case 'logo':
       if (!PLACES.includes(l.place)) throw new Error('place')
       return { kind: 'logo', on, place: l.place, x: num(l.x, -0.1, 1.1, 0.5), y: num(l.y, -0.5, 1.2, 0.5), size: num(l.size, 0.1, 3, 0.8), rot: num(l.rot, -180, 180) }
+    case 'brush':
+      return { kind: 'brush', on }
     default:
       throw new Error('kind')
   }
@@ -58,7 +60,7 @@ export function cleanLivery(l: Livery): Livery {
   if (l.logo) out.logo = l.logo
   if (l.belly) out.belly = col(l.belly)
   if (l.engine) out.engine = col(l.engine)
-  if (l.layers) out.layers = l.layers.map(layer)
+  if (l.layers) out.layers = l.layers.map(layer).filter((x, i, all) => x.kind !== 'brush' || all.findIndex((y) => y.kind === 'brush') === i)
   if (l.brush) out.brush = l.brush
   if (l.engineBrush) out.engineBrush = l.engineBrush
   if (l.perType && Object.keys(l.perType).length) {

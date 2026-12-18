@@ -45,12 +45,33 @@ function zoneAt(g: Geometry, x: number, y: number): Zone | null {
   return null
 }
 
+/**
+ * Sets or clears the brush paint and keeps its layer in the list: new paint starts at the bottom, under the stripes,
+ * so they stay visible (move it up to paint over them). Older designs that already had paint keep it on top.
+ */
+function withBrush(d: Livery, data: string | undefined): Livery {
+  const out = { ...d }
+  const ls = (d.layers ?? []).filter((x) => x.kind !== 'brush')
+  const at = (d.layers ?? []).findIndex((x) => x.kind === 'brush')
+  if (!data) {
+    delete out.brush
+    out.layers = ls
+    return out
+  }
+  out.brush = data
+  if (at >= 0) return out
+  out.layers = d.brush ? [...ls, { kind: 'brush', on: true }] : [{ kind: 'brush', on: true }, ...ls]
+  return out
+}
+
 /** Moves a layer by a step in drawing units. */
 function moved(layer: LiveryLayer, g: Geometry, dx: number, dy: number): LiveryLayer {
   const cl = (v: number, lo = -0.1, hi = 1.1) => Math.max(lo, Math.min(hi, v))
   const fx = dx / g.len
   const fy = dy / g.h
   switch (layer.kind) {
+    case 'brush':
+      return layer
     case 'stripe':
       return { ...layer, x0: cl(layer.x0 + fx), x1: cl(layer.x1 + fx), y: cl(layer.y + fy, -0.5, 1.2) }
     case 'logo':
@@ -250,12 +271,9 @@ export function LiveryEditor({ draft: full, setDraft: setFull, airline, types: b
     }
     loadedBrush.current = data
     brushPreview.current = undefined
-    setDraft((d) => {
-      const out = { ...d }
-      if (data) out.brush = data
-      else delete out.brush
-      return out
-    })
+    const hadLayer = layers.some((x) => x.kind === 'brush')
+    if (data && !hadLayer && !draft.brush) setSel((v) => (v === null ? null : v + 1))
+    setDraft((d) => withBrush(d, data))
   }
 
   const onPointer = (kind: 'down' | 'move' | 'up', x: number, y: number) => {
@@ -302,6 +320,7 @@ export function LiveryEditor({ draft: full, setDraft: setFull, airline, types: b
     : draft
   const cur = sel !== null ? layers[sel] : undefined
   const label = (l: LiveryLayer) => {
+    if (l.kind === 'brush') return '🖌 ' + t('liv.brushLayer')
     if (l.kind === 'text') return '“' + (l.text || '…') + '”'
     if (l.kind === 'logo') return t('liv.add.logo') + ' · ' + t('liv.place.' + l.place)
     if (l.kind === 'shape') return t('liv.shape.' + l.shape)
@@ -326,7 +345,7 @@ export function LiveryEditor({ draft: full, setDraft: setFull, airline, types: b
         ))}
         <label className="inline"><input type="color" value={paint} onChange={(e) => setPaint(e.target.value)} />{t('liv.paint')}</label>
         {(tool === 'brush' || tool === 'erase') && <Slider label={t('liv.brushSize')} value={size} min={0.6} max={10} step={0.2} onChange={setSize} />}
-        {draft.brush && <button onClick={() => { loadedBrush.current = '__reload__'; setDraft((d) => { const o = { ...d }; delete o.brush; return o }) }}>{t('liv.clearBrush')}</button>}
+        {draft.brush && <button onClick={() => { loadedBrush.current = '__reload__'; setSel(null); setDraft((d) => withBrush(d, undefined)) }}>{t('liv.clearBrush')}</button>}
         {draft.engineBrush && <button onClick={() => { loadedEngine.current = '__reload__'; setDraft((d) => { const o = { ...d }; delete o.engineBrush; return o }) }}>{t('liv.clearEngine')}</button>}
       </div>
       <p className="muted small">{t('liv.toolHelp.' + tool)}</p>

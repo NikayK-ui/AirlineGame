@@ -362,6 +362,8 @@ export type LiveryLayer =
   | { kind: 'shape'; on: boolean; shape: LiveryShape; color: string; x: number; y: number; w: number; h: number; rot: number }
   | { kind: 'text'; on: boolean; text: string; font: LiveryFont; color: string; x: number; y: number; size: number }
   | { kind: 'logo'; on: boolean; place: LogoPlace; x: number; y: number; size: number; rot: number }
+  /** Where the free brush paint (Livery.brush) sits among the layers; without one it goes on top. */
+  | { kind: 'brush'; on: boolean }
 
 export interface Agent {
   level: 1 | 2 | 3
