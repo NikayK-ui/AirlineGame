@@ -1,5 +1,25 @@
 # Airline Game: patchnotes
 
+## Versie 1.6.2 (2026-12-18)
+
+### Lange vluchten
+
+- Meer reizigers op lange routes: de vraag daalt pas na 5.000 km, en minder hard.
+- Op lange vluchten meer business- en first-reizigers.
+- Richtprijs vanaf 6.000 km: premium 2x, business 5,5x, first 9x economy (tussen 2.000 en 6.000 km loopt het geleidelijk op).
+- Tip: zet je premiumprijzen op lange routes hoger, of klik "Naar richtprijs".
+
+<details><summary>English</summary>
+
+### Long-haul flights
+
+- More travellers on long routes: demand only drops after 5,000 km, and more gently.
+- More business and first class travellers on long flights.
+- Suggested fare from 6,000 km: premium 2x, business 5.5x, first 9x economy (rising gradually between 2,000 and 6,000 km).
+- Tip: raise your premium fares on long routes, or click "To suggested fare".
+
+</details>
+
 ## Versie 1.6.1.1 (2026-12-17)
 
 ### Fix

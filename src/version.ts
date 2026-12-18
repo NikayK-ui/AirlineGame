@@ -1,5 +1,5 @@
 /** The game version players see. Bump the minor number (1.5, 1.6, ...) for big gameplay updates and the patch number (1.4.1, 1.4.2, ...) for small fixes and add a CHANGELOG entry at the top. */
-export const VERSION = '1.6.1.1'
+export const VERSION = '1.6.2'
 
 export interface ChangelogEntry {
   version: string
@@ -9,6 +9,22 @@ export interface ChangelogEntry {
 }
 
 export const CHANGELOG: ChangelogEntry[] = [
+  {
+    version: '1.6.2',
+    date: '2026-12-18',
+    nl: [{ title: 'Lange vluchten', items: [
+      'Meer reizigers op lange routes: de vraag daalt pas na 5.000 km, en minder hard.',
+      'Op lange vluchten meer business- en first-reizigers.',
+      'Richtprijs vanaf 6.000 km: premium 2x, business 5,5x, first 9x economy (tussen 2.000 en 6.000 km loopt het geleidelijk op).',
+      'Tip: zet je premiumprijzen op lange routes hoger, of klik "Naar richtprijs".',
+    ] }],
+    en: [{ title: 'Long-haul flights', items: [
+      'More travellers on long routes: demand only drops after 5,000 km, and more gently.',
+      'More business and first class travellers on long flights.',
+      'Suggested fare from 6,000 km: premium 2x, business 5.5x, first 9x economy (rising gradually between 2,000 and 6,000 km).',
+      'Tip: raise your premium fares on long routes, or click "To suggested fare".',
+    ] }],
+  },
   {
     version: '1.6.1.1',
     date: '2026-12-17',
