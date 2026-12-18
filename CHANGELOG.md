@@ -1,6 +1,6 @@
 # Airline Game: patchnotes
 
-## Versie 1.6.2 (2026-12-18)
+## Versie 1.6.1.2 (2026-12-18)
 
 ### Lange vluchten
 

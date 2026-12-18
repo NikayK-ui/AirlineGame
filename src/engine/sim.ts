@@ -798,7 +798,7 @@ export function resetPrices(s: GameState, routeId?: string) {
   }
 }
 
-/** Version 1.6.2: long flights got new suggested fares (premium classes much dearer). Once per airline, fares on routes
+/** Version 1.6.1.2: long flights got new suggested fares (premium classes much dearer). Once per airline, fares on routes
  *  over 4,000 km go to the new suggested fare (Nikay, 2026-12-18). */
 export const LONG_RESET_KM = 4000
 export function resetLongHaulOnce(s: GameState) {
