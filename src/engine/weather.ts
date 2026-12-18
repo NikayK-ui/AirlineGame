@@ -1,4 +1,5 @@
 import { AIRPORTS } from './data'
+import { isLand, nearSea } from './landmask'
 import type { ActiveEvent, Airport, GameState, WeatherKind } from './types'
 
 /** Weather regions: where and in which months each kind of storm happens, like in the real world. */
@@ -135,6 +136,21 @@ function airportsOf(z: Zone): Airport[] {
   return list
 }
 
+const coastal = new Map<Zone, Airport[]>()
+function coastalOf(z: Zone): Airport[] {
+  let list = coastal.get(z)
+  if (!list) {
+    list = airportsOf(z).filter((a) => nearSea(a.lat, a.lon, 1))
+    coastal.set(z, list)
+  }
+  return list
+}
+
+/** Tropical storms that reach this latitude lose their warm core and go on as an ordinary autumn-type storm. */
+export const TROPICAL_MAX_LAT = 41
+/** Days over land after which a tropical storm has rained itself out. */
+export const LAND_DAYS_MAX = 2
+
 /** Rolls today's weather. Returns new storms. */
 export function rollWeather(s: GameState, rnd: () => number, newId: () => string): ActiveEvent[] {
   const month = monthOf(s.day)
@@ -145,7 +161,8 @@ export function rollWeather(s: GameState, rnd: () => number, newId: () => string
     // perYear spread over the season's weight
     const seasonDays = (z.months.reduce((v, x) => v + x, 0) / 12) * 365
     if (rnd() > (WEATHER_RATE * z.perYear) / seasonDays * w) continue
-    const list = airportsOf(z)
+    // Tropical storms grow over warm sea: they make landfall at a coastal airport, never deep inland.
+    const list = TRAVELS.has(z.kind) ? coastalOf(z) : airportsOf(z)
     if (!list.length) continue
     const big = list.filter((a) => a.size === 'L')
     const pool = big.length && rnd() < 0.7 ? big : list
@@ -177,7 +194,20 @@ export function moveStorms(s: GameState) {
     if (!e.drift || !e.region) continue
     const r = e.region
     if (Math.abs(r.lat) > 25 && e.drift.lon < 0) e.drift = { lat: e.drift.lat * 1.3, lon: 2 + Math.abs(e.drift.lon) * 0.5 }
-    r.lat = Math.max(-45, Math.min(45, r.lat + e.drift.lat))
+    r.lat = Math.max(-60, Math.min(60, r.lat + e.drift.lat))
     r.lon = ((r.lon + e.drift.lon + 540) % 360) - 180
+    if (!TRAVELS.has(weatherOf(e))) continue
+    // Over cold water far from the tropics it becomes an ordinary storm that blows itself out in a day or two.
+    if (Math.abs(r.lat) >= TROPICAL_MAX_LAT) {
+      e.weather = 'storm'
+      e.endDay = Math.min(e.endDay, s.day + 2)
+      continue
+    }
+    // Over land it loses its fuel (warm sea): it shrinks and dies out.
+    if (isLand(r.lat, r.lon)) {
+      e.landDays = (e.landDays ?? 0) + 1
+      r.radius = Math.round(r.radius * 0.75)
+      if (e.landDays >= LAND_DAYS_MAX) e.endDay = Math.min(e.endDay, s.day + 1)
+    }
   }
 }

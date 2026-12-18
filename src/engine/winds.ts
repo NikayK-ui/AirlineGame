@@ -109,6 +109,8 @@ interface Tropical {
   start: number
   end: number
   drift: { lat: number; lon: number }
+  /** 1 at full strength; lower once it has been over land for a day or more. */
+  weak: number
 }
 /** Weather events on now (from the game's events); the map and the showers draw their own weather for each. */
 let wxEvents: Tropical[] = []
@@ -123,15 +125,25 @@ export function setStorms(events: ActiveEvent[]) {
     if (e.kind !== 'storm' || !e.region) continue
     let seed = 0
     for (let i = 0; i < e.id.length; i++) seed = (seed * 31 + e.id.charCodeAt(i)) | 0
-    list.push({ kind: e.weather ?? 'storm', lat: e.region.lat, lon: e.region.lon, radius: e.region.radius, seed: Math.abs(seed), start: e.startDay, end: e.endDay, drift: e.drift ?? { lat: 0, lon: 0 } })
+    list.push({ kind: e.weather ?? 'storm', lat: e.region.lat, lon: e.region.lon, radius: e.region.radius, seed: Math.abs(seed), start: e.startDay, end: e.endDay, drift: e.drift ?? { lat: 0, lon: 0 }, weak: 1 / (1 + 0.7 * (e.landDays ?? 0)) })
   }
-  const key = list.map((x) => `${x.seed}:${x.lat.toFixed(2)}:${x.lon.toFixed(2)}`).join('|')
+  const key = list.map((x) => `${x.seed}:${x.kind}:${x.lat.toFixed(2)}:${x.lon.toFixed(2)}:${x.radius}`).join('|')
   if (key === tropicalKey) return
   tropicalKey = key
   wxEvents = list
   tropical = list.filter((x) => TROPICAL.has(x.kind))
   cellCache.t = NaN
   showerCache.day = -1
+}
+
+/** Where the tropical storms are at time t (game days), with their radius in degrees: planes fly round them. */
+export function tropicalStormsAt(t: number): { lat: number; lon: number; R: number }[] {
+  return tropical
+    .filter((x) => t >= x.start && t < x.end)
+    .map((x) => {
+      const f = t - Math.floor(t)
+      return { lat: x.lat + x.drift.lat * f, lon: x.lon + x.drift.lon * f, R: (x.radius / 111) * (0.6 + 0.4 * x.weak) }
+    })
 }
 
 /** The clouds of one tropical storm at time t: a clear eye, a ring of towering storms round it and spiral rain bands
@@ -147,7 +159,7 @@ function tropicalCells(x: Tropical, t: number, out: (c: RainCell) => void) {
   const turn = lat < 0 ? 1 : -1 // which way the arms curl going outward
   const spin = turn * -t * 2.5 // the whole storm turns slowly
   const put = (r: number, a: number, size: number, strength: number, id: number) =>
-    out({ lon: ((lon + r * Math.cos(a) * kx + 540) % 360) - 180, lat: lat + r * Math.sin(a), size, strength: strength * grow, seed: x.seed * 101 + id, cb: true })
+    out({ lon: ((lon + r * Math.cos(a) * kx + 540) % 360) - 180, lat: lat + r * Math.sin(a), size, strength: strength * grow * x.weak, seed: x.seed * 101 + id, cb: true })
   // Eyewall: a closed ring of towering storms round a clear eye.
   const wall = R * 0.16
   for (let k = 0; k < 10; k++) put(wall, spin + (k / 10) * 2 * Math.PI, R * 0.045, 0.85, k)

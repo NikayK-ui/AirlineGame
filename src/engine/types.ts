@@ -241,6 +241,7 @@ export interface ActiveEvent {
   factor: number
   weather?: WeatherKind // for storms: what kind of weather
   drift?: { lat: number; lon: number } // degrees per day for tropical storms that travel
+  landDays?: number // days a tropical storm has been over land (it weakens and dies out)
   organizer?: string // an event an airline organised (a 'boom' around one city): the airline's name
 }
 

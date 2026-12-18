@@ -1,6 +1,6 @@
 import { airport } from '../engine/data'
 import { distanceKm, greatCircle } from '../engine/geo'
-import { jetCores, rainCellsAt, type RainCell } from '../engine/winds'
+import { jetCores, rainCellsAt, tropicalStormsAt, type RainCell } from '../engine/winds'
 
 // ---------- the tracks planes fly on the map ----------
 // Only for show: flight times and delays come from the engine. Eastbound flights in the mid-latitudes bend towards the
@@ -96,6 +96,52 @@ function avoidShowers(pts: Pt[], cells: RainCell[], km: number): Pt[] {
   return out
 }
 
+/** A hurricane, typhoon or cyclone is not a shower you can step round: pilots keep well clear of the whole system,
+ *  however long the detour. Flights from or to an airport inside the storm fly in it anyway (most are cancelled). */
+function avoidStorms(pts: Pt[], storms: { lat: number; lon: number; R: number }[]): Pt[] {
+  const n = pts.length - 1
+  let out = pts
+  for (const c of storms) {
+    const R = c.R * 1.35 // eyewall and the inner bands, plus a margin
+    const k = Math.cos((c.lat * Math.PI) / 180)
+    const dist = (p: Pt) => Math.hypot((((p[0] - c.lon + 540) % 360) - 180) * k, p[1] - c.lat)
+    if (dist(out[0]) < c.R || dist(out[n]) < c.R) continue
+    let best = 0
+    for (let i = 1; i <= n; i++) if (dist(out[i]) < dist(out[best])) best = i
+    if (dist(out[best]) >= R) continue
+    // Go round on the side where the track already is.
+    const i0 = Math.max(0, best - 1)
+    const i1 = Math.min(n, best + 1)
+    let tx = (out[i1][0] - out[i0][0]) * k
+    let ty = out[i1][1] - out[i0][1]
+    const tl = Math.hypot(tx, ty) || 1
+    tx /= tl
+    ty /= tl
+    let nx = -ty
+    let ny = tx
+    const vx = (((out[best][0] - c.lon + 540) % 360) - 180) * k
+    const vy = out[best][1] - c.lat
+    if (vx * nx + vy * ny < 0) {
+      nx = -nx
+      ny = -ny
+    }
+    out = out.map((p, i) => {
+      if (i === 0 || i === n) return p
+      const px = (((p[0] - c.lon + 540) % 360) - 180) * k
+      const py = p[1] - c.lat
+      const along = px * tx + py * ty
+      const perp = px * nx + py * ny
+      const reach = R * 1.6 // start turning away well before the storm
+      if (Math.abs(along) >= reach) return p
+      const edge = Math.sqrt(Math.max(0, R * R - Math.min(R, Math.abs(along)) ** 2)) * 0.5 + R * 0.5 * Math.cos(((Math.PI / 2) * Math.abs(along)) / reach)
+      if (perp >= edge) return p
+      const push = edge - perp
+      return [p[0] + (nx * push) / k, p[1] + ny * push] as Pt
+    })
+  }
+  return out
+}
+
 const cache = new Map<string, { at: number; day: number; pts: Pt[] }>()
 let cellCache = { at: 0, cells: [] as RainCell[] }
 
@@ -112,6 +158,7 @@ export function flightTrack(from: string, to: string, day: number, t: number, sh
   const month = Math.min(11, Math.floor(((day % 365) + 365) % 365 / 30.42))
   let pts = greatCircle(a.lat, a.lon, b.lat, b.lon, 80) as Pt[]
   pts = bendForWind(pts, month, km)
+  pts = avoidStorms(pts, tropicalStormsAt(t))
   if (showers) pts = avoidShowers(pts, cellCache.cells, km)
   cache.set(key, { at: now, day, pts })
   return pts
