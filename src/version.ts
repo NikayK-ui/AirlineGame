@@ -1,5 +1,5 @@
 /** The game version players see. Bump the minor number (1.5, 1.6, ...) for big gameplay updates and the patch number (1.4.1, 1.4.2, ...) for small fixes and add a CHANGELOG entry at the top. */
-export const VERSION = '1.6.1.4'
+export const VERSION = '1.6.1.5'
 
 export interface ChangelogEntry {
   version: string
@@ -9,6 +9,12 @@ export interface ChangelogEntry {
 }
 
 export const CHANGELOG: ChangelogEntry[] = [
+  {
+    version: '1.6.1.5',
+    date: '2026-12-18',
+    nl: [{ title: 'Huisstijl', items: ['Kwastverf is een eigen laag (🖌 Kwastverf): schuif hem met ▲▼ boven of onder je strepen. Nieuwe verf begint onder de strepen.'] }],
+    en: [{ title: 'Livery', items: ['Brush paint is its own layer (🖌 Brush paint): move it above or below your stripes with ▲▼. New paint starts under the stripes.'] }],
+  },
   {
     version: '1.6.1.4',
     date: '2026-12-18',

@@ -1,5 +1,37 @@
 # Airline Game: patchnotes
 
+## Versie 1.6.1.5 (2026-12-18)
+
+### Huisstijl
+
+- Kwastverf is een eigen laag (🖌 Kwastverf): schuif hem met ▲▼ boven of onder je strepen. Nieuwe verf begint onder de strepen.
+
+<details><summary>English</summary>
+
+### Livery
+
+- Brush paint is its own layer (🖌 Brush paint): move it above or below your stripes with ▲▼. New paint starts under the stripes.
+
+</details>
+
+## Versie 1.6.1.4 (2026-12-18)
+
+### Passagiers
+
+- Met een normaal product vliegt nu bijna de hele markt op een route; die verdeel je alleen met de concurrenten.
+- Alleen een slecht aanbod (te duur, weinig vluchten, zwak product) laat reizigers thuisblijven.
+- Klassen die je niet aanbiedt (bijvoorbeeld business) blijven wel buiten je bereik.
+
+<details><summary>English</summary>
+
+### Passengers
+
+- With a normal product nearly the whole market on a route now flies; you only share it with your competitors.
+- Only a poor offer (too dear, few flights, weak product) makes travellers stay home.
+- Classes you do not offer (business, for example) stay out of reach.
+
+</details>
+
 ## Versie 1.6.1.3 (2026-12-18)
 
 ### Huisstijl
