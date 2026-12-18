@@ -22,7 +22,7 @@ const LIST = {
   leaseNew: S.leaseNew, leaveAlliance: S.leaveAlliance, openBase: S.openBase, openCargoDivision: S.openCargoDivision, openRoute: S.openRoute,
   renameAlliance: S.renameAlliance, repayLoan: S.repayLoan, saveTemplate: S.saveTemplate, sellPlane: S.sellPlane,
   setAllianceFee: S.setAllianceFee, setAllianceRule: S.setAllianceRule, setCargoPrice: S.setCargoPrice, setConfig: S.setConfig,
-  setMaintThreshold: S.setMaintThreshold, setLivery: S.setLivery, saveDesign: S.saveDesign, deleteDesign: S.deleteDesign, paintSpecial: S.paintSpecial, setSubLivery: S.setSubLivery, setConnectTime: C.setConnectTime, setManualPrice: S.setManualPrice, setMarketingBudget: S.setMarketingBudget, setPrices: S.setPrices, resetPrices: S.resetPrices, setReg: S.setReg, setRegPrefix: S.setRegPrefix, setReserve: S.setReserve,
+  setMaintThreshold: S.setMaintThreshold, setLivery: S.setLivery, saveDesign: S.saveDesign, deleteDesign: S.deleteDesign, paintSpecial: S.paintSpecial, setSubLivery: S.setSubLivery, setConnectTime: C.setConnectTime, setManualPrice: S.setManualPrice, setMarketingBudget: S.setMarketingBudget, setPrices: S.setPrices, resetPrices: S.resetPrices, setReg: S.setReg, setRegPrefix: S.setRegPrefix, setRegSeries: S.setRegSeries, setReserve: S.setReserve,
   setTurnaround: S.setTurnaround, signCodeshare: S.signCodeshare, startCampaign: S.startCampaign, startCheck: S.startCheck,
   startStudy: S.startStudy, startUpgrade: S.startUpgrade, startFacility: F.startFacility, startRetrofit: F.startRetrofit,
   foundSubsidiary: SU.foundSubsidiary, editSubsidiary: SU.editSubsidiary, moveToBrand: SU.moveToBrand, subOrder: SU.subOrder,
@@ -132,6 +132,7 @@ export const setPrices = wrap('setPrices', S.setPrices)
 export const resetPrices = wrap('resetPrices', S.resetPrices)
 export const setReg = wrap('setReg', S.setReg)
 export const setRegPrefix = wrap('setRegPrefix', S.setRegPrefix)
+export const setRegSeries = wrap('setRegSeries', S.setRegSeries)
 export const setReserve = wrap('setReserve', S.setReserve)
 export const setTurnaround = wrap('setTurnaround', S.setTurnaround)
 export const signCodeshare = wrap('signCodeshare', S.signCodeshare)

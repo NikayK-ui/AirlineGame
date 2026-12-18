@@ -21,6 +21,7 @@ import { HelpBar, HelpLayer, HelpList, Tour, restartTour } from './Guide'
 import { Profile, airlineLabel, useProfile } from './Profile'
 import { spectateState } from '../engine/profile'
 import { RequestList } from './JoinRequests'
+import { RegSeries } from './RegSeries'
 
 type Tab = 'profile' | 'chat' | 'overview' | 'dashboard' | 'fleet' | 'templates' | 'routes' | 'market' | 'marketing' | 'cargo' | 'subsidiary' | 'maintenance' | 'airports' | 'competition' | 'rankings' | 'agents' | 'news' | 'finance'
 const TABS: Tab[] = ['overview', 'dashboard', 'fleet', 'templates', 'routes', 'market', 'marketing', 'cargo', 'subsidiary', 'maintenance', 'airports', 'competition', 'rankings', 'agents', 'news', 'finance']
@@ -132,6 +133,7 @@ export function GameScreen() {
                 <button className="plain-btn" onClick={() => act((g) => setRegPrefix(g, prefix))}>{t('menu.savePrefix')}</button>
               </span>
             </label>
+            <RegSeries />
             {online ? (
               <>
                 <div className="mp-box">

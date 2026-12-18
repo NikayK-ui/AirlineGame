@@ -434,6 +434,8 @@ export interface GameState {
   firstPlaneDeal: boolean
   regPrefix: string
   regCounter: number
+  /** Own registration series per fleet family: start letters ("BAA") and how many have been handed out. */
+  regSeries?: Record<string, { start: string; n: number }>
   templates: Template[]
   fuelIndex: number // market fuel price multiplier, wanders around 1
   fuelHistory: number[] // market price per kg, last 365 days

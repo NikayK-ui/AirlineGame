@@ -564,3 +564,10 @@ table.class-table caption { text-align: left; padding: 2px 4px; }
 .ap-strip { fill: #aed58a; opacity: 0.55; }
 :root[data-theme='dark'] .ap-strip { fill: #3a5832; }
 .ap-snow .ap-strip { display: none; }
+
+.reg-series .rs-row { margin-top: 6px; }
+.reg-series .rs-line { display: flex; gap: 6px; align-items: center; }
+.reg-series .rs-line input { width: 64px; flex: none; }
+.reg-series .rs-ex { flex: 1; }
+.reg-series .rs-check { display: flex; flex-direction: row; gap: 6px; align-items: center; margin: 6px 0; }
+.reg-series .rs-check input { width: auto; }

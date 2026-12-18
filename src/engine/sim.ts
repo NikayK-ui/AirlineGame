@@ -83,11 +83,24 @@ function regSuffix(n: int): string {
 }
 type int = number
 
-export function nextReg(s: GameState): string {
-  for (;;) {
-    const reg = s.regPrefix + '-' + regSuffix(s.regCounter++)
+function suffixIndex(letters: string): number {
+  const l = letters.padEnd(3, 'A')
+  return (l.charCodeAt(0) - 65) * 676 + (l.charCodeAt(1) - 65) * 26 + (l.charCodeAt(2) - 65)
+}
+
+/** Next free registration. A type whose family has its own series (see setRegSeries) takes the next one of that series. */
+export function nextReg(s: GameState, typeId?: string): string {
+  const series = typeId ? s.regSeries?.[familyOfType(typeId)] : undefined
+  for (let i = 0; i < 17576; i++) {
+    const reg = s.regPrefix + '-' + (series ? regSuffix((suffixIndex(series.start) + series.n++) % 17576) : regSuffix(s.regCounter++))
     if (!s.planes.some((p) => p.reg === reg)) return reg
   }
+  return s.regPrefix + '-' + regSuffix(s.regCounter++) + (s.planes.length % 10)
+}
+
+/** First registration a family's series hands out, e.g. "N-BAA" (for the settings preview). */
+export function regSeriesExample(s: GameState, letters: string): string {
+  return s.regPrefix + '-' + regSuffix(suffixIndex(letters))
 }
 
 export class GameError extends Error {
@@ -274,7 +287,7 @@ export function makePlane(s: GameState, typeId: string, base: string, builtDay: 
   return {
     id: nid(s, 'p'),
     typeId,
-    reg: nextReg(s),
+    reg: nextReg(s, typeId),
     builtDay,
     owned,
     leaseMonthly: lease,
@@ -586,8 +599,29 @@ export function setReg(s: GameState, planeId: string, reg: string) {
 export function setRegPrefix(s: GameState, prefix: string) {
   prefix = prefix.trim().toUpperCase()
   if (!/^[A-Z0-9]{1,3}$/.test(prefix)) throw new GameError('err.badReg')
-  if (prefix !== s.regPrefix) s.regCounter = 0
+  if (prefix !== s.regPrefix) {
+    s.regCounter = 0
+    for (const series of Object.values(s.regSeries ?? {})) series.n = 0
+  }
   s.regPrefix = prefix
+}
+
+/**
+ * Gives a fleet family its own registration series: planes of that family get prefix + start letters onwards
+ * (start "B" -> N-BAA, N-BAB, ...). Empty letters = back to the shared series. With renumber, the family's planes
+ * already in the fleet get new registrations from the series too (oldest first).
+ */
+export function setRegSeries(s: GameState, family: string, letters: string, renumber = false) {
+  letters = letters.trim().toUpperCase()
+  if (letters && !/^[A-Z]{1,3}$/.test(letters)) throw new GameError('err.badReg')
+  s.regSeries ??= {}
+  if (!letters) delete s.regSeries[family]
+  else if (s.regSeries[family]?.start !== letters.padEnd(3, 'A')) s.regSeries[family] = { start: letters.padEnd(3, 'A'), n: 0 }
+  if (!renumber) return
+  const own = s.planes.filter((p) => familyOfType(p.typeId) === family).sort((a, b) => a.builtDay - b.builtDay || a.id.localeCompare(b.id))
+  for (const p of own) p.reg = ''
+  if (s.regSeries[family]) s.regSeries[family].n = 0
+  for (const p of own) p.reg = nextReg(s, p.typeId)
 }
 
 export function setTurnaround(s: GameState, planeId: string, minutes: number) {
