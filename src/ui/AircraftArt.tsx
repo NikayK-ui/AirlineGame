@@ -28,14 +28,24 @@ export function geometry(type: AircraftType) {
   const x0 = (220 - len) / 2
   const x1 = x0 + len
   const big = l === 'wide' || l === 'jumbo' || l === 'tri' || l === 'superjumbo'
-  const h = l === 'superjumbo' ? 26 : big ? 20 : l === 'super' ? 10 : 15
+  const h = l === 'superjumbo' ? 30 : big ? 20 : l === 'super' ? 10 : 15
   const yc = 50
   const top = yc - h / 2
   const bot = yc + h / 2
   const nose = l === 'super' ? 26 : 14
   const tailUp = l === 'super' ? 26 : big ? 30 : 26
   const tTail = l === 'rear' || (l === 'prop' && has(type, 'ATR', 'Q4', 'Saab 2000', 'Fokker 50', 'F-50', 'Shorts', 'Dornier', 'Il-62', 'J-4', 'Dash 7')) || l === 'highwing'
-  const body = `M ${x0 + nose} ${top} L ${x1 - 26} ${top} L ${x1} ${top - 2} L ${x1 - 4} ${yc + 2} L ${x1 - 30} ${bot} L ${x0 + nose} ${bot} Q ${x0 - 2} ${bot} ${x0} ${yc + 1} Q ${x0 + 2} ${top} ${x0 + nose} ${top} Z`
+  // The 747 has its upper deck as a hump over the front; the A380 is a full double decker with a high, round nose.
+  const humpTop = top - h * 0.42
+  const humpEnd = x0 + len * 0.33
+  const humpJoin = x0 + len * 0.45
+  const rear = `L ${x1 - 26} ${top} L ${x1} ${top - 2} L ${x1 - 4} ${yc + 2} L ${x1 - 30} ${bot} L ${x0 + nose} ${bot}`
+  const body =
+    l === 'jumbo'
+      ? `M ${x0} ${yc + 1} C ${x0} ${top - 1} ${x0 + nose * 0.7} ${humpTop} ${x0 + nose * 2} ${humpTop} L ${humpEnd} ${humpTop} C ${humpEnd + (humpJoin - humpEnd) * 0.6} ${humpTop} ${humpJoin - (humpJoin - humpEnd) * 0.3} ${top} ${humpJoin} ${top} ${rear} Q ${x0 - 2} ${bot} ${x0} ${yc + 1} Z`
+      : l === 'superjumbo'
+        ? `M ${x0} ${yc + 3} C ${x0} ${top + 2} ${x0 + nose * 0.6} ${top} ${x0 + nose * 1.6} ${top} ${rear} Q ${x0 - 1} ${bot} ${x0} ${yc + 3} Z`
+        : `M ${x0 + nose} ${top} ${rear} Q ${x0 - 2} ${bot} ${x0} ${yc + 1} Q ${x0 + 2} ${top} ${x0 + nose} ${top} Z`
   const fin = `M ${x1 - 30} ${top} L ${x1 - 14} ${top - tailUp} L ${x1 - 4} ${top - tailUp} L ${x1 - 2} ${top - 1} Z`
   // The logo sits in the middle of the fin, where it is wide enough; on a tri-jet it goes above the tail engine.
   const hc = l === 'tri' ? 0.72 : 0.44
@@ -44,9 +54,23 @@ export function geometry(type: AircraftType) {
   const tailplaneY = tTail ? top - tailUp + 2 : yc - 1
   const wingX = x0 + len * (l === 'rear' ? 0.48 : 0.4)
   const wingY = l === 'highwing' || (l === 'prop' && has(type, 'ATR', 'Q', 'Fokker', 'F-27', 'F-50', 'An-', 'Y-7', 'MA60', 'Shorts', 'Dornier', 'ATP', 'Dash', 'Twin Otter', 'HS 748')) ? top + 2 : bot - 3
-  const wins: number[] = []
+  // Window rows: y of each row and the x of each window. Upper decks first.
   const step = big ? 5 : 6
-  for (let x = x0 + nose + 8; x < x1 - 36; x += step) wins.push(x)
+  const row = (from: number, to: number) => {
+    const out: number[] = []
+    for (let x = from; x < to; x += step) out.push(x)
+    return out
+  }
+  const winRows: { y: number; xs: number[] }[] =
+    l === 'superjumbo'
+      ? [{ y: top + 4, xs: row(x0 + nose * 1.6 + 4, x1 - 40) }, { y: top + h * 0.45, xs: row(x0 + nose + 6, x1 - 34) }]
+      : l === 'jumbo'
+        ? [{ y: humpTop + 3.5, xs: row(x0 + nose * 2 + 4, humpEnd - 2) }, { y: top + 3.5, xs: row(x0 + nose + 8, x1 - 36) }]
+        : [{ y: top + 3.5, xs: row(x0 + nose + 8, x1 - 36) }]
+  const wins = winRows[winRows.length - 1].xs
+  // Cockpit windows: on the upper deck of the 747, between the decks of the A380.
+  const cockpit =
+    l === 'jumbo' ? { x: x0 + nose * 0.9, y: humpTop + 3 } : l === 'superjumbo' ? { x: x0 + nose * 0.55, y: top + h * 0.3 } : { x: x0 + nose - 6, y: top + 3 }
   const engs: { x: number; y: number; w: number; hh: number }[] = []
   const ew = big || l === 'super' ? 18 : 14
   const eh = big ? 8 : 7
@@ -59,13 +83,19 @@ export function geometry(type: AircraftType) {
   } else if (l === 'super') {
     engs.push({ x: wingX + 26, y: bot + 4, w: ew, hh: eh })
   } else {
+    // With four engines the outer one sits further back and a bit higher (it is further away along the swept wing).
+    if (n === 4) engs.push({ x: wingX + (big ? 26 : 18), y: wingY + (wingY < yc ? -4 : big ? 4 : 6), w: ew, hh: eh })
     engs.push({ x: wingX + 4, y: wingY + (wingY < yc ? -5 : 7), w: ew, hh: eh })
-    if (n === 4) engs.push({ x: wingX + 18, y: wingY + (wingY < yc ? -4 : 6), w: ew, hh: eh })
   }
-  return { l, n, len, x0, x1, big, h, yc, top, bot, nose, tailUp, tTail, body, fin, logo, tailplaneY, wingX, wingY, wins, engs }
+  return { l, n, len, x0, x1, big, h, yc, top, bot, nose, tailUp, tTail, body, fin, logo, tailplaneY, wingX, wingY, wins, winRows, cockpit, engs, humpTop, humpEnd }
 }
 
 export type Geometry = ReturnType<typeof geometry>
+
+/** The box of one engine nacelle in drawing units (the engine paint is stretched over it). */
+export function engineBox(g: Geometry, e: Geometry['engs'][number]) {
+  return g.l === 'prop' ? { x: e.x - 6, y: e.y - 3, w: 14, h: 6 } : { x: e.x - 7, y: e.y - e.hh / 2, w: e.w, h: e.hh }
+}
 
 const FONT: Record<LiveryFont, string> = {
   sans: 'Inter, system-ui, sans-serif',
@@ -156,9 +186,10 @@ export function AircraftArt({ type, color: plain = '#1c7ed6', width = 220, liver
   const id = useId().replace(/:/g, '')
   const clipFin = 'fin' + id
   const clipBody = 'body' + id
+  const clipEng = 'eng' + id
   const svg = useRef<SVGSVGElement>(null)
   const g = geometry(type)
-  const { l, x0, x1, len, top, bot, yc, nose, big, body, fin, tailplaneY, wingX, wingY, wins, engs } = g
+  const { l, x0, x1, len, top, bot, yc, nose, body, fin, tailplaneY, wingX, wingY, engs } = g
   const color = livery ? livery.tail : plain
   const bodyFill = livery ? livery.body : '#f8f9fa'
   const painted = !!livery?.layers
@@ -204,7 +235,6 @@ export function AircraftArt({ type, color: plain = '#1c7ed6', width = 220, liver
       {livery && tailLayers.map(([x, i]) => <Layer key={i} g={g} layer={x} livery={livery} airline={airline} clipFin={clipFin} sel={selected === i} />)}
       <rect x={x1 - 34} y={tailplaneY} width={22} height={3} rx={1.5} fill={color} opacity={0.85} />
       <path d={body} fill={bodyFill} stroke="#adb5bd" strokeWidth={0.8} />
-      {l === 'jumbo' && <path d={`M ${x0 + nose - 2} ${top + 1} Q ${x0 + 30} ${top - 9} ${x0 + len * 0.38} ${top - 8} L ${x0 + len * 0.42} ${top} Z`} fill={bodyFill} stroke="#adb5bd" strokeWidth={0.8} />}
       {livery && painted && (
         <g clipPath={`url(#${clipBody})`}>
           {livery.belly && livery.belly !== livery.body && <rect x={x0 - 2} y={top + g.h * 0.62} width={len + 4} height={g.h} fill={livery.belly} />}
@@ -213,22 +243,32 @@ export function AircraftArt({ type, color: plain = '#1c7ed6', width = 220, liver
         </g>
       )}
       {!painted && <rect x={x0 + nose} y={yc + 1} width={len - nose - 30} height={2.2} fill={livery ? livery.accent : plain} />}
-      {wins.map((x) => (
-        <rect key={x} x={x} y={top + 3.5} width={2.2} height={2.6} rx={0.6} fill="#495057" />
-      ))}
-      {l === 'superjumbo' && wins.map((x) => <rect key={'u' + x} x={x} y={top + 10} width={2.2} height={2.6} rx={0.6} fill="#495057" />)}
-      <path d={`M ${x0 + nose - 6} ${top + 3} L ${x0 + nose + 1} ${top + 3} L ${x0 + nose + 1} ${top + 6} L ${x0 + nose - 8} ${top + 6} Z`} fill="#343a40" />
+      {g.winRows.map((r, k) => r.xs.map((x) => <rect key={k + ':' + x} x={x} y={r.y} width={2.2} height={2.6} rx={0.6} fill="#495057" />))}
+      <path d={`M ${g.cockpit.x} ${g.cockpit.y} L ${g.cockpit.x + 7} ${g.cockpit.y} L ${g.cockpit.x + 7} ${g.cockpit.y + 3} L ${g.cockpit.x - 2} ${g.cockpit.y + 3} Z`} fill="#343a40" />
+      {l === 'superjumbo' && <path d={`M ${x0 + nose * 1.6 + 2} ${top + g.h * 0.33} L ${x1 - 36} ${top + g.h * 0.33}`} stroke="#adb5bd" strokeWidth={0.4} />}
       <path d={l === 'super' ? `M ${wingX - 10} ${bot - 2} L ${wingX + 50} ${bot - 2} L ${wingX + 46} ${bot + 1} L ${wingX - 14} ${bot + 1} Z` : `M ${wingX - 8} ${wingY - 1.5} L ${wingX + 26} ${wingY - 1.5} L ${wingX + 30} ${wingY + 1.5} L ${wingX - 10} ${wingY + 1.5} Z`} fill="#868e96" />
-      {engs.map((e, i) =>
-        l === 'prop' ? (
+      {engs.map((e, i) => {
+        const b = engineBox(g, e)
+        const r = l === 'prop' ? 3 : 3.5
+        return (
           <g key={i}>
-            <rect x={e.x - 6} y={e.y - 3} width={14} height={6} rx={3} fill={engineFill} />
-            <rect x={e.x - 7.5} y={e.y - 9} width={1.5} height={18} rx={0.7} fill="#adb5bd" />
+            <clipPath id={clipEng + i}>
+              <rect x={b.x} y={b.y} width={b.w} height={b.h} rx={r} />
+            </clipPath>
+            <rect x={b.x} y={b.y} width={b.w} height={b.h} rx={r} fill={engineFill} />
+            {livery?.engineBrush && <image href={livery.engineBrush} x={b.x} y={b.y} width={b.w} height={b.h} preserveAspectRatio="none" clipPath={`url(#${clipEng + i})`} />}
+            {l === 'prop' ? (
+              <rect x={e.x - 7.5} y={e.y - 9} width={1.5} height={18} rx={0.7} fill="#adb5bd" />
+            ) : (
+              <>
+                {/* inlet lip at the front and the exhaust cone at the back */}
+                <rect x={b.x - 0.3} y={b.y + 0.4} width={1.4} height={b.h - 0.8} rx={0.7} fill="#ced4da" />
+                <path d={`M ${b.x + b.w - 0.5} ${e.y - b.h * 0.22} L ${b.x + b.w + 2.2} ${e.y} L ${b.x + b.w - 0.5} ${e.y + b.h * 0.22} Z`} fill="#6c757d" />
+              </>
+            )}
           </g>
-        ) : (
-          <rect key={i} x={e.x - 7} y={e.y - 3.5} width={big || l === 'super' ? 18 : 14} height={big ? 8 : 7} rx={3.5} fill={engineFill} />
-        ),
-      )}
+        )
+      })}
       {livery && engineLayers.map(([x, i]) => <Layer key={i} g={g} layer={x} livery={livery} airline={airline} clipFin={clipFin} sel={selected === i} />)}
     </svg>
   )

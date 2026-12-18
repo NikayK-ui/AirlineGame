@@ -338,6 +338,7 @@ export interface Livery {
    *  (a cheatline in the accent colour and the logo on the tail). */
   layers?: LiveryLayer[]
   brush?: string // free-hand paint on the fuselage, a PNG data URL stretched over the fuselage box
+  engineBrush?: string // free-hand paint on the engines, one PNG stretched over every engine nacelle
 }
 
 export type LiveryFont = 'sans' | 'serif' | 'script' | 'mono' | 'display'

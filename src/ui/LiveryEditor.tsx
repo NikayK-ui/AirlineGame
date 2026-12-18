@@ -1,8 +1,8 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { aircraft, AIRCRAFT } from '../engine/data'
-import { BRUSH_MAX_CHARS, MAX_LAYERS, TEMPLATES, TEXT_MAX, classicLayers, template } from '../engine/livery'
+import { BRUSH_MAX_CHARS, ENGINE_BRUSH_MAX_CHARS, MAX_LAYERS, TEMPLATES, TEXT_MAX, classicLayers, template } from '../engine/livery'
 import type { AircraftType, Livery, LiveryFont, LiveryLayer, LiveryShape, LogoPlace } from '../engine/types'
-import { AircraftArt, geometry, type Geometry } from './AircraftArt'
+import { AircraftArt, engineBox, geometry, type Geometry } from './AircraftArt'
 
 type Tool = 'move' | 'brush' | 'erase' | 'fill'
 type Zone = 'body' | 'belly' | 'tail' | 'engine'
@@ -10,6 +10,19 @@ type Zone = 'body' | 'belly' | 'tail' | 'engine'
 /** Brush canvas size: the fuselage box, stretched to every type. */
 const BW = 1000
 const BH = 100
+/** Engine paint canvas: one nacelle, stretched over every engine. */
+const EW = 200
+const EH = 90
+type Box = { x: number; y: number; w: number; h: number }
+
+/** The engine under a point, if any (a little margin makes the small nacelles easier to hit). */
+function engineAt(g: Geometry, x: number, y: number): Box | null {
+  for (const e of g.engs) {
+    const b = engineBox(g, e)
+    if (x >= b.x - 1 && x <= b.x + b.w + 1 && y >= b.y - 1 && y <= b.y + b.h + 1) return b
+  }
+  return null
+}
 
 const FONTS: LiveryFont[] = ['sans', 'serif', 'script', 'mono', 'display']
 
@@ -27,6 +40,7 @@ function findType(part: string): AircraftType {
 function zoneAt(g: Geometry, x: number, y: number): Zone | null {
   for (const e of g.engs) if (x >= e.x - 8 && x <= e.x - 7 + e.w + 1 && Math.abs(y - e.y) <= e.hh / 2 + 1) return 'engine'
   if (y < g.top - 0.5 && x >= g.x1 - 31 && x <= g.x1) return 'tail'
+  if (g.l === 'jumbo' && y < g.top && y >= g.humpTop - 0.5 && x >= g.x0 && x <= g.humpEnd + 8) return 'body'
   if (y >= g.top - 0.5 && y <= g.bot + 0.5 && x >= g.x0 && x <= g.x1) return y > g.top + g.h * 0.62 ? 'belly' : 'body'
   return null
 }
@@ -38,13 +52,13 @@ function moved(layer: LiveryLayer, g: Geometry, dx: number, dy: number): LiveryL
   const fy = dy / g.h
   switch (layer.kind) {
     case 'stripe':
-      return { ...layer, x0: cl(layer.x0 + fx), x1: cl(layer.x1 + fx), y: cl(layer.y + fy, -0.2, 1.2) }
+      return { ...layer, x0: cl(layer.x0 + fx), x1: cl(layer.x1 + fx), y: cl(layer.y + fy, -0.5, 1.2) }
     case 'logo':
-      if (layer.place === 'tail') return { ...layer, x: cl(layer.x + dx / (g.tailUp * 0.8)), y: cl(layer.y + dy / (g.tailUp * 0.8), -0.2, 1.2) }
+      if (layer.place === 'tail') return { ...layer, x: cl(layer.x + dx / (g.tailUp * 0.8)), y: cl(layer.y + dy / (g.tailUp * 0.8), -0.5, 1.2) }
       if (layer.place === 'engine') return layer
-      return { ...layer, x: cl(layer.x + fx), y: cl(layer.y + fy, -0.2, 1.2) }
+      return { ...layer, x: cl(layer.x + fx), y: cl(layer.y + fy, -0.5, 1.2) }
     default:
-      return { ...layer, x: cl(layer.x + fx), y: cl(layer.y + fy, -0.2, 1.2) }
+      return { ...layer, x: cl(layer.x + fx), y: cl(layer.y + fy, -0.5, 1.2) }
   }
 }
 
@@ -78,6 +92,26 @@ export function LiveryEditor({ draft, setDraft, airline, types, t, showToast }: 
   const canvas = useRef<HTMLCanvasElement | null>(null)
   const drag = useRef<{ x: number; y: number } | null>(null)
   const loadedBrush = useRef<string | undefined>(undefined)
+  const engCanvas = useRef<HTMLCanvasElement | null>(null)
+  const loadedEngine = useRef<string | undefined>(undefined)
+  /** What the current stroke paints: the fuselage, or the engine box it started on. */
+  const target = useRef<Box | 'body'>('body')
+
+  useEffect(() => {
+    if (loadedEngine.current === draft.engineBrush && engCanvas.current) return
+    const c = engCanvas.current ?? document.createElement('canvas')
+    c.width = EW
+    c.height = EH
+    engCanvas.current = c
+    const ctx = c.getContext('2d')!
+    ctx.clearRect(0, 0, EW, EH)
+    loadedEngine.current = draft.engineBrush
+    if (draft.engineBrush) {
+      const img = new Image()
+      img.onload = () => ctx.drawImage(img, 0, 0, EW, EH)
+      img.src = draft.engineBrush
+    }
+  }, [draft.engineBrush])
 
   // The brush canvas follows the saved brush picture (also after undo or a template).
   useEffect(() => {
@@ -119,17 +153,22 @@ export function LiveryEditor({ draft, setDraft, airline, types, t, showToast }: 
   }
 
   const dab = (x: number, y: number, last: { x: number; y: number } | null) => {
-    const ctx = canvas.current?.getContext('2d')
+    const tg = target.current
+    const box = tg === 'body' ? { x: g.x0, y: g.top, w: g.len, h: g.h } : tg
+    const [W, H] = tg === 'body' ? [BW, BH] : [EW, EH]
+    const ctx = (tg === 'body' ? canvas.current : engCanvas.current)?.getContext('2d')
     if (!ctx) return
-    const cx = ((x - g.x0) / g.len) * BW
-    const cy = ((y - g.top) / g.h) * BH
-    const sx = BW / g.len
-    const sy = BH / g.h
+    const cx = ((x - box.x) / box.w) * W
+    const cy = ((y - box.y) / box.h) * H
+    // On the small engines the brush is scaled down so a stroke keeps its size on screen.
+    const k = tg === 'body' ? 1 : 0.5
+    const sx = (W / box.w) * k
+    const sy = (H / box.h) * k
     ctx.save()
     ctx.globalCompositeOperation = tool === 'erase' ? 'destination-out' : 'source-over'
     ctx.fillStyle = paint
     // Fill in between pointer events so a fast stroke stays one line.
-    const from = last ? { x: ((last.x - g.x0) / g.len) * BW, y: ((last.y - g.top) / g.h) * BH } : { x: cx, y: cy }
+    const from = last ? { x: ((last.x - box.x) / box.w) * W, y: ((last.y - box.y) / box.h) * H } : { x: cx, y: cy }
     const dist = Math.hypot((cx - from.x) / sx, (cy - from.y) / sy)
     const n = Math.max(1, Math.ceil(dist / (size * 0.25)))
     for (let k = 1; k <= n; k++) {
@@ -143,6 +182,29 @@ export function LiveryEditor({ draft, setDraft, airline, types, t, showToast }: 
   }
   const [, redraw] = useState(0)
   const brushPreview = useRef<string | undefined>(undefined)
+  const commitEngine = () => {
+    const c = engCanvas.current
+    if (!c) return
+    const px = c.getContext('2d')!.getImageData(0, 0, EW, EH).data
+    let any = false
+    for (let i = 3; i < px.length; i += 4 * 3) if (px[i]) { any = true; break }
+    const data = any ? c.toDataURL('image/png') : undefined
+    if (data && data.length > ENGINE_BRUSH_MAX_CHARS) {
+      showToast(t('liv.brushFull'))
+      loadedEngine.current = '__reload__'
+      setDraft((d) => ({ ...d }))
+      return
+    }
+    loadedEngine.current = data
+    enginePreview.current = undefined
+    setDraft((d) => {
+      const out = { ...d }
+      if (data) out.engineBrush = data
+      else delete out.engineBrush
+      return out
+    })
+  }
+  const enginePreview = useRef<string | undefined>(undefined)
   const commitBrush = () => {
     const c = canvas.current
     if (!c) return
@@ -178,6 +240,7 @@ export function LiveryEditor({ draft, setDraft, airline, types, t, showToast }: 
     }
     if (tool === 'brush' || tool === 'erase') {
       if (kind === 'down') {
+        target.current = engineAt(g, x, y) ?? 'body'
         dab(x, y, null)
         drag.current = { x, y }
       } else if (kind === 'move' && drag.current) {
@@ -185,11 +248,13 @@ export function LiveryEditor({ draft, setDraft, airline, types, t, showToast }: 
         drag.current = { x, y }
       } else if (kind === 'up' && drag.current) {
         drag.current = null
-        commitBrush()
+        if (target.current === 'body') commitBrush()
+        else commitEngine()
         return
       }
       // Live preview of the stroke while drawing.
-      brushPreview.current = canvas.current?.toDataURL('image/png')
+      if (target.current === 'body') brushPreview.current = canvas.current?.toDataURL('image/png')
+      else enginePreview.current = engCanvas.current?.toDataURL('image/png')
       redraw((n) => n + 1)
       return
     }
@@ -203,7 +268,10 @@ export function LiveryEditor({ draft, setDraft, airline, types, t, showToast }: 
     } else if (kind === 'up') drag.current = null
   }
 
-  const shown: Livery = brushPreview.current && drag.current ? { ...draft, brush: brushPreview.current } : draft
+  const shown: Livery = !drag.current ? draft
+    : brushPreview.current ? { ...draft, brush: brushPreview.current }
+    : enginePreview.current ? { ...draft, engineBrush: enginePreview.current }
+    : draft
   const cur = sel !== null ? layers[sel] : undefined
   const label = (l: LiveryLayer) => {
     if (l.kind === 'text') return '“' + (l.text || '…') + '”'
@@ -231,6 +299,7 @@ export function LiveryEditor({ draft, setDraft, airline, types, t, showToast }: 
         <label className="inline"><input type="color" value={paint} onChange={(e) => setPaint(e.target.value)} />{t('liv.paint')}</label>
         {(tool === 'brush' || tool === 'erase') && <Slider label={t('liv.brushSize')} value={size} min={0.6} max={10} step={0.2} onChange={setSize} />}
         {draft.brush && <button onClick={() => { loadedBrush.current = '__reload__'; setDraft((d) => { const o = { ...d }; delete o.brush; return o }) }}>{t('liv.clearBrush')}</button>}
+        {draft.engineBrush && <button onClick={() => { loadedEngine.current = '__reload__'; setDraft((d) => { const o = { ...d }; delete o.engineBrush; return o }) }}>{t('liv.clearEngine')}</button>}
       </div>
       <p className="muted small">{t('liv.toolHelp.' + tool)}</p>
 
@@ -286,7 +355,7 @@ export function LiveryEditor({ draft, setDraft, airline, types, t, showToast }: 
             {'color' in cur && <label className="inline"><input type="color" value={cur.color} onChange={(e) => update(sel, { color: e.target.value })} />{t('liv.color')}</label>}
             {cur.kind === 'stripe' && (
               <>
-                <Slider label={t('liv.p.y')} value={cur.y} min={-0.2} max={1.2} onChange={(v) => update(sel, { y: v })} />
+                <Slider label={t('liv.p.y')} value={cur.y} min={-0.5} max={1.2} onChange={(v) => update(sel, { y: v })} />
                 <Slider label={t('liv.p.th')} value={cur.th} min={0.01} max={1.5} onChange={(v) => update(sel, { th: v })} />
                 <Slider label={t('liv.p.curve')} value={cur.curve} min={-1} max={1} onChange={(v) => update(sel, { curve: v })} />
                 <Slider label={t('liv.p.x0')} value={cur.x0} min={-0.1} max={1.1} onChange={(v) => update(sel, { x0: v })} />
@@ -324,16 +393,16 @@ export function LiveryEditor({ draft, setDraft, airline, types, t, showToast }: 
   )
 }
 
-/** The types the editor previews on: the one you fly most, plus a turboprop and a jumbo for contrast. */
+/** The types the editor previews on: the one you fly most, plus a turboprop, a twin, a 747 and an A380 for contrast. */
 export function previewTypes(planes: { typeId: string }[]): AircraftType[] {
   const count = new Map<string, number>()
   for (const p of planes) count.set(p.typeId, (count.get(p.typeId) ?? 0) + 1)
   const top = [...count].sort((a, b) => b[1] - a[1])[0]
   const first = top ? aircraft(top[0]) : findType('737-800')
   const out = [first]
-  for (const part of ['ATR 72', '737-800', '777-300', '747-400']) {
+  for (const part of ['ATR 72', '737-800', '777-300', '747-400', 'A380']) {
     const ty = findType(part)
-    if (!out.some((x) => x.id === ty.id) && out.length < 4) out.push(ty)
+    if (!out.some((x) => x.id === ty.id) && out.length < 6) out.push(ty)
   }
   return out
 }
