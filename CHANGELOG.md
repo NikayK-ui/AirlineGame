@@ -7,7 +7,7 @@
 - Meer reizigers op lange routes: de vraag daalt pas na 5.000 km, en minder hard.
 - Op lange vluchten meer business- en first-reizigers.
 - Richtprijs vanaf 6.000 km: premium 2x, business 5,5x, first 9x economy (tussen 2.000 en 6.000 km loopt het geleidelijk op).
-- Tip: zet je premiumprijzen op lange routes hoger, of klik "Naar richtprijs".
+- Eenmalig: je ticketprijzen op routes boven 4.000 km staan op de nieuwe richtprijs.
 
 <details><summary>English</summary>
 
@@ -16,7 +16,7 @@
 - More travellers on long routes: demand only drops after 5,000 km, and more gently.
 - More business and first class travellers on long flights.
 - Suggested fare from 6,000 km: premium 2x, business 5.5x, first 9x economy (rising gradually between 2,000 and 6,000 km).
-- Tip: raise your premium fares on long routes, or click "To suggested fare".
+- One time: your fares on routes over 4,000 km are set to the new suggested fare.
 
 </details>
 
