@@ -1,5 +1,25 @@
 # Airline Game: patchnotes
 
+## Versie 1.6.1.3 (2026-12-18)
+
+### Orkanen
+
+- Orkanen, tyfoons en cyclonen ontstaan alleen nog aan de kust, niet meer diep in het binnenland.
+- Boven land worden ze zwakker en na twee dagen zijn ze uitgeraasd.
+- Boven ongeveer 41° noord of zuid gaan ze verder als gewone storm.
+- Vliegtuigen vliegen om een orkaan heen in plaats van erdoorheen.
+
+<details><summary>English</summary>
+
+### Hurricanes
+
+- Hurricanes, typhoons and cyclones now only form on the coast, no longer deep inland.
+- Over land they weaken and die out after two days.
+- Beyond about 41° north or south they carry on as an ordinary storm.
+- Planes fly round a hurricane instead of through it.
+
+</details>
+
 ## Versie 1.6.1.2 (2026-12-18)
 
 ### Lange vluchten

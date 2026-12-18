@@ -1,5 +1,5 @@
 /** The game version players see. Bump the minor number (1.5, 1.6, ...) for big gameplay updates and the patch number (1.4.1, 1.4.2, ...) for small fixes and add a CHANGELOG entry at the top. */
-export const VERSION = '1.6.1.2'
+export const VERSION = '1.6.1.3'
 
 export interface ChangelogEntry {
   version: string
@@ -9,6 +9,22 @@ export interface ChangelogEntry {
 }
 
 export const CHANGELOG: ChangelogEntry[] = [
+  {
+    version: '1.6.1.3',
+    date: '2026-12-18',
+    nl: [{ title: 'Orkanen', items: [
+      'Orkanen, tyfoons en cyclonen ontstaan alleen nog aan de kust, niet meer diep in het binnenland.',
+      'Boven land worden ze zwakker en na twee dagen zijn ze uitgeraasd.',
+      'Boven ongeveer 41° noord of zuid gaan ze verder als gewone storm.',
+      'Vliegtuigen vliegen om een orkaan heen in plaats van erdoorheen.',
+    ] }],
+    en: [{ title: 'Hurricanes', items: [
+      'Hurricanes, typhoons and cyclones now only form on the coast, no longer deep inland.',
+      'Over land they weaken and die out after two days.',
+      'Beyond about 41° north or south they carry on as an ordinary storm.',
+      'Planes fly round a hurricane instead of through it.',
+    ] }],
+  },
   {
     version: '1.6.1.2',
     date: '2026-12-18',
