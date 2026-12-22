@@ -1,5 +1,19 @@
 # Airline Game: patchnotes
 
+## Versie 1.6.1.8 (2026-12-22)
+
+### Vracht
+
+- Fix: de tip van de marktonderzoeker bij vrachttoestellen kijkt nu naar de vrachtvraag en de vrachtruimte die je al op de route hebt.
+
+<details><summary>English</summary>
+
+### Cargo
+
+- Fix: the market researcher's tip for freighters now looks at cargo demand and the cargo space you already fly on the route.
+
+</details>
+
 ## Versie 1.6.1.7 (2026-12-22)
 
 ### Vloot en onderhoud
