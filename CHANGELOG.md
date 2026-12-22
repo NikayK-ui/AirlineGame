@@ -1,5 +1,19 @@
 # Airline Game: patchnotes
 
+## Versie 1.6.1.7 (2026-12-22)
+
+### Vloot en onderhoud
+
+- Sorteer je toestellen op inzet, conditie, leeftijd, type of registratie (laagste of hoogste eerst). Je keuze wordt onthouden.
+
+<details><summary>English</summary>
+
+### Fleet and maintenance
+
+- Sort your planes by usage, condition, age, type or registration (lowest or highest first). Your choice is remembered.
+
+</details>
+
 ## Versie 1.6.1.6 (2026-12-18)
 
 ### Levertijd

@@ -184,11 +184,53 @@ function inFilter(p: Plane, f: FleetFilter) {
   return p.status === f
 }
 
+// ---------- sorting planes (Fleet and Maintenance lists) ----------
+
+type PlaneSort = 'reg' | 'useLow' | 'useHigh' | 'condLow' | 'condHigh' | 'ageOld' | 'ageNew' | 'type'
+const PLANE_SORTS: PlaneSort[] = ['reg', 'useLow', 'useHigh', 'condLow', 'condHigh', 'ageOld', 'ageNew', 'type']
+
+/** A sort choice that is remembered on this device per list. */
+function usePlaneSort(key: string, dflt: PlaneSort): [PlaneSort, (v: PlaneSort) => void] {
+  const [v, setV] = useState<PlaneSort>(() => {
+    const saved = localStorage.getItem('airline-game-sort-' + key) as PlaneSort | null
+    return saved && PLANE_SORTS.includes(saved) ? saved : dflt
+  })
+  return [v, (x) => { setV(x); localStorage.setItem('airline-game-sort-' + key, x) }]
+}
+
+function sortPlanes(s: Parameters<typeof planeHoursPerWeek>[0], list: Plane[], by: PlaneSort): Plane[] {
+  const use = new Map(list.map((p) => [p.id, planeHoursPerWeek(s, p)]))
+  const cmp: Record<PlaneSort, (a: Plane, b: Plane) => number> = {
+    reg: () => 0,
+    useLow: (a, b) => use.get(a.id)! - use.get(b.id)!,
+    useHigh: (a, b) => use.get(b.id)! - use.get(a.id)!,
+    condLow: (a, b) => a.condition - b.condition,
+    condHigh: (a, b) => b.condition - a.condition,
+    ageOld: (a, b) => a.builtDay - b.builtDay,
+    ageNew: (a, b) => b.builtDay - a.builtDay,
+    type: (a, b) => aircraft(a.typeId).name.localeCompare(aircraft(b.typeId).name),
+  }
+  return [...list].sort((a, b) => cmp[by](a, b) || a.reg.localeCompare(b.reg, undefined, { numeric: true }))
+}
+
+function PlaneSortSelect({ value, onChange }: { value: PlaneSort; onChange: (v: PlaneSort) => void }) {
+  const { t } = useRunningGame()
+  return (
+    <label className="inline small">
+      {t('fleet.sortBy')}
+      <select value={value} onChange={(e) => onChange(e.target.value as PlaneSort)}>
+        {PLANE_SORTS.map((k) => <option key={k} value={k}>{t('fleet.sort.' + k)}</option>)}
+      </select>
+    </label>
+  )
+}
+
 export function Fleet({ focus, onFocus }: { focus: string | null; onFocus: (id: string | null) => void }) {
   const { s, t, date } = useRunningGame()
   const [filter, setFilter] = useState<FleetFilter>('all')
   const [maker, setMaker] = useState('')
   const [typeId, setTypeId] = useState('')
+  const [sortBy, setSortBy] = usePlaneSort('fleet', 'reg')
   const makers = [...new Set(s.planes.map((p) => aircraft(p.typeId).maker))].sort()
   const typesOfMaker = [...new Set(s.planes.filter((p) => !maker || aircraft(p.typeId).maker === maker).map((p) => p.typeId))]
     .map((id) => aircraft(id)).sort((a, b) => a.name.localeCompare(b.name))
@@ -260,9 +302,10 @@ export function Fleet({ focus, onFocus }: { focus: string | null; onFocus: (id: 
           <option value="">{t('fleet.allTypes')}</option>
           {typesOfMaker.map((a) => <option key={a.id} value={a.id}>{a.name} ({s.planes.filter((p) => p.typeId === a.id).length})</option>)}
         </select>
+        <PlaneSortSelect value={sortBy} onChange={setSortBy} />
       </div>
       <div className="list">
-        {s.planes.filter((p) => inFilter(p, filter) && byType(p)).map((p) => (
+        {sortPlanes(s, s.planes.filter((p) => inFilter(p, filter) && byType(p)), sortBy).map((p) => (
           <PlaneCard key={p.id} p={p} open={focus === p.id} onToggle={() => onFocus(focus === p.id ? null : p.id)} />
         ))}
       </div>
@@ -423,7 +466,8 @@ export function Maintenance() {
   const counts = countByFamily(s)
   const year = yearFrac(s)
   const fams = [...counts.entries()].sort((a, b) => b[1] - a[1])
-  const worn = s.planes.filter((p) => p.status !== 'delivery').sort((a, b) => a.condition - b.condition)
+  const [sortBy, setSortBy] = usePlaneSort('maintenance', 'condLow')
+  const worn = sortPlanes(s, s.planes.filter((p) => p.status !== 'delivery'), sortBy)
   const fixed = (f: string) => { const x = familyFixedPerDay(s, f); return x.maint + x.crew }
   const totalBase = fams.reduce((v, [f]) => v + fixed(f), 0)
   const typesOf = (f: string) => [...new Set(s.planes.filter((p) => p.status !== 'delivery' && familyOfType(p.typeId) === f).map((p) => p.typeId))]
@@ -460,11 +504,15 @@ export function Maintenance() {
         </table>
       )}
       <p className="muted small">{t('mnt.ageNote')}</p>
-      <h4>{t('mnt.condition')}</h4>
+      <div className="row spread">
+        <h4>{t('mnt.condition')}</h4>
+        <PlaneSortSelect value={sortBy} onChange={setSortBy} />
+      </div>
       <div className="list">
         {worn.map((p) => (
           <div key={p.id} className="row">
             <span className="grow"><b>{p.reg}</b> {aircraft(p.typeId).name} <span className="muted small">{planeAgeYears(s, p).toFixed(1)} {t('fleet.years')}</span></span>
+            <span className="muted small">{t('fleet.use')} {pct(planeHoursPerWeek(s, p) / 168)}</span>
             <span className={p.condition < 50 ? 'bad' : ''}>{Math.round(p.condition)}%</span>
             <button disabled={p.status === 'check'} onClick={() => act((g) => startCheck(g, p.id))}>{t('mnt.check', { cost: money(checkCost(s, p)) })}</button>
           </div>
