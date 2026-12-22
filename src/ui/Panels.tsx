@@ -32,7 +32,7 @@ import { AirportSearch } from './AirportSearch'
 import { starParts } from '../engine/stars'
 import { Stars } from './Stars'
 import { useUi } from './uiState'
-import { bellyKg, conversionInfo, flightCargoKg, isFreighter, refCargoRate, routeCargoRate, specialLevel, typeSpecialLevel } from '../engine/cargo'
+import { bellyKg, conversionInfo, fillableCargoWeekly, flightCargoKg, isFreighter, refCargoRate, routeCargoRate, specialLevel, typeSpecialLevel } from '../engine/cargo'
 import { rate, tonnes } from './Cargo'
 import { DemandBox } from './Research'
 import { routeBlockHours, showersOnRoute, snowAtAirport } from '../engine/winds'
@@ -860,7 +860,7 @@ function AssignToRoute({ r }: { r: Route }) {
       {p && <button className="link" onClick={() => setWeekly(max)}>{t('fleet.max', { n: max })}</button>}
       <button className="primary" disabled={!p} onClick={() => p && act((g) => assign(g, p.id, r.id, weekly))}>{t('fleet.assign')}</button>
       {p && study && (() => {
-        const n = fillableWeekly(s, study, r, p.config.cabin, max)
+        const n = isFreighter(p) ? fillableCargoWeekly(s, r, p, max) : fillableWeekly(s, study, r, p.config.cabin, max)
         return (
           <p className="small full">
             🔎 {n > 0 ? t('res.fill', { n, type: aircraft(p.typeId).name }) : t('res.fillNone', { type: aircraft(p.typeId).name })}

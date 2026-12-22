@@ -137,3 +137,32 @@ export function conversionInfo(s: GameState, p: Plane, year: number, ageYears: n
 export function routeCargoRate(s: GameState, r: Route): number {
   return r.cargoPrice ?? refCargoRate(s, r.distance)
 }
+
+/** Most extra weekly flights of plane p on route r for which all cargo space on the route (bellies of passenger
+ *  planes and freighters, own flights only) is still sold out. Same sums as the daily sim, without hub transfers. */
+export function fillableCargoWeekly(s: GameState, r: Route, p: Plane, maxWeekly: number): number {
+  let cap = 0
+  let weekly = 0
+  let special = specialLevel(p) >= 1
+  for (const q of s.planes) {
+    for (const a of q.schedule) {
+      if (a.routeId !== r.id) continue
+      cap += (a.weekly / 7) * flightCargoKg(q, r.distance)
+      weekly += a.weekly
+      if (specialLevel(q) >= 1) special = true
+    }
+  }
+  const per = flightCargoKg(p, r.distance) / 7
+  if (per <= 0) return 0
+  const price = routeCargoRate(s, r)
+  const ref = refCargoRate(s, r.distance)
+  const onTime = weekly > 0 && r.stats?.onTime ? r.stats.onTime : 0.8
+  const dem = cargoDemand(s, r.from, r.to, r.distance) + (special ? specialDemand(s, r.from, r.to, r.distance) : 0)
+  let best = 0
+  for (let n = 1; n <= maxWeekly; n++) {
+    const got = dem * cargoShare(s, price, ref, weekly + n, onTime)
+    if (got >= (cap + n * per) * 0.99) best = n
+    else break
+  }
+  return best
+}
