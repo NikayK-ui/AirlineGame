@@ -1,5 +1,5 @@
 /** The game version players see. Bump the minor number (1.5, 1.6, ...) for big gameplay updates and the patch number (1.4.1, 1.4.2, ...) for small fixes and add a CHANGELOG entry at the top. */
-export const VERSION = '1.6.1.9'
+export const VERSION = '1.6.2'
 
 export interface ChangelogEntry {
   version: string
@@ -9,6 +9,26 @@ export interface ChangelogEntry {
 }
 
 export const CHANGELOG: ChangelogEntry[] = [
+  {
+    version: '1.6.2',
+    date: '2026-12-23',
+    nl: [{ title: 'Vliegvelden in 3D', items: [
+      'Nieuwe, gedetailleerde 3D-modellen voor alle vliegtuigtypes, in je eigen huisstijl.',
+      'Nieuwe terminals met slurven, hangar, brandweerkazerne, hotel, parkeergarage, vrachtloods en voertuigen.',
+      'Mooiere wegen, gras, bomen en lucht, en verlichte ramen in het donker.',
+      'Elk vliegveld heeft nu zijn eigen dorpen en boerderijen in de omgeving.',
+      'Andere maatschappijen vliegen op de plattegrond met types die bij het jaar passen.',
+      'Loopt het niet vlot op je telefoon? Zet in het menu "Plattegrond bij vliegvelden tonen" uit.',
+    ] }],
+    en: [{ title: 'Airports in 3D', items: [
+      'New, detailed 3D models for every aircraft type, in your own livery.',
+      'New terminals with jet bridges, hangar, fire station, hotel, parking garage, cargo shed and vehicles.',
+      'Better roads, grass, trees and sky, and lit windows after dark.',
+      'Every airport now has its own villages and farms around it.',
+      'Other airlines on the airport plan fly types that fit the year.',
+      'Not running smoothly on your phone? Switch off "Show the plan at airports" in the menu.',
+    ] }],
+  },
   {
     version: '1.6.1.9',
     date: '2026-12-23',
