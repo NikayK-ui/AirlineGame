@@ -1,5 +1,19 @@
 # Airline Game: patchnotes
 
+## Versie 1.6.2.2 (2026-12-23)
+
+### Reservetoestellen
+
+- Een vrije reserve neemt nu ook de volgende vlucht over van een toestel dat te laat is, bijvoorbeeld door het weer. Zo werkt de vertraging niet de hele dag door.
+
+<details><summary>English</summary>
+
+### Reserve aircraft
+
+- A free reserve now also takes over the next flight of an aircraft that runs late, for example through weather. The delay no longer carries on all day.
+
+</details>
+
 ## Versie 1.6.2.1 (2026-12-23)
 
 ### Reserveadviseur

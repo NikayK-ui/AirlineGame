@@ -894,6 +894,37 @@ export function pickReserve(s: GameState, p: Plane, free: Plane[]): Plane | null
   return best
 }
 
+/** Share of late flights that are late only because the plane came in late from the flight before. */
+export const KNOCK_ON = 0.45
+/** Hours a day a free reserve can spend on taking over next flights. */
+const RESCUE_HOURS = 16
+
+interface LateFlights { p: Plane; agg: { delayP: number }; late: number; chance: number; hours: number }
+
+/** Free reserves take over the next flight of planes that run late (weather detour, sick crew, a slow turnaround), so
+ *  the delay does not carry on through the day. The first late flight itself stays late. The routes with the most
+ *  trouble go first. Returns the number of flights that now leave on time. */
+export function rescueLate(s: GameState, list: LateFlights[], reserves: Plane[]): number {
+  const left = new Map(reserves.map((r) => [r, RESCUE_HOURS]))
+  let saved = 0
+  for (const x of list.sort((a, b) => b.chance - a.chance)) {
+    if (!left.size) break
+    let need = x.late * KNOCK_ON
+    while (need > 0.001) {
+      const r = pickReserve(s, x.p, [...left.keys()])
+      if (!r) break
+      const n = Math.min(need, left.get(r)! / x.hours)
+      need -= n
+      saved += n
+      x.agg.delayP -= n
+      const rest = left.get(r)! - n * x.hours
+      if (rest > 0.001) left.set(r, rest)
+      else left.delete(r)
+    }
+  }
+  return saved
+}
+
 /** Why a plane cannot fly a route, or null if it can. */
 export function routeProblem(s: GameState, p: Plane, r: Route): string | null {
   const t = aircraft(p.typeId)
@@ -1277,6 +1308,8 @@ export function simulateDay(s: GameState, world = true) {
   let cancelledTotal = 0
   let flightsTotal = 0
   let delayedTotal = 0
+  // Late flights per plane and route, for the reserves that are still free.
+  const lateToday: LateFlights[] = []
   let serviceRep = 0
   let serviceRepN = 0
   let missedTotal = 0
@@ -1385,6 +1418,7 @@ export function simulateDay(s: GameState, world = true) {
       const dp = Math.min(0.95, delayChance(s, fly) * staffDelayFactor(s) + short * (1 - SHORT_CANCEL) + (storm ? WEATHER_IMPACT[weatherOf(storm)].delay * iceGuard(weatherOf(storm)) : 0) + (rain > 0 ? 0.03 + 0.1 * rain : 0) + APPROACH_RAIN_DELAY * Math.min(1, wetField) + SNOW_DELAY * Math.min(1, snow))
       agg.delayP += dp * flown
       delayedTotal += dp * flown
+      if (!covered.has(p.id)) lateToday.push({ p, agg, late: dp * flown, chance: dp, hours: bh + p.turnaround / 60 })
 
       const hours = flown * bh
       const fuel = ft.fuel * hours * (1 + age * 0.005) * fuelPrice * retrofitFuelFactor(fly)
@@ -1404,6 +1438,8 @@ export function simulateDay(s: GameState, world = true) {
       fly.condition = Math.max(0, fly.condition - hours * WEAR_PER_HOUR)
     }
   }
+
+  delayedTotal -= rescueLate(s, lateToday, reservesFree)
 
   // 1. Local passengers: travel only on this route.
   const carried = new Map<string, Cabin>() // per direction per day

@@ -1,5 +1,5 @@
 /** The game version players see. Bump the minor number (1.5, 1.6, ...) for big gameplay updates and the patch number (1.4.1, 1.4.2, ...) for small fixes and add a CHANGELOG entry at the top. */
-export const VERSION = '1.6.2.1'
+export const VERSION = '1.6.2.2'
 
 export interface ChangelogEntry {
   version: string
@@ -9,6 +9,12 @@ export interface ChangelogEntry {
 }
 
 export const CHANGELOG: ChangelogEntry[] = [
+  {
+    version: '1.6.2.2',
+    date: '2026-12-23',
+    nl: [{ title: 'Reservetoestellen', items: ['Een vrije reserve neemt nu ook de volgende vlucht over van een toestel dat te laat is, bijvoorbeeld door het weer. Zo werkt de vertraging niet de hele dag door.'] }],
+    en: [{ title: 'Reserve aircraft', items: ['A free reserve now also takes over the next flight of an aircraft that runs late, for example through weather. The delay no longer carries on all day.'] }],
+  },
   {
     version: '1.6.2.1',
     date: '2026-12-23',
