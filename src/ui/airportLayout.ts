@@ -77,7 +77,7 @@ export interface Layout {
   /** Where the snow ploughs and catering trucks park. */
   vehicles: { p: P; h: number; color: string; kind: 'plough' | 'catering' | 'fuel' | 'tender'; group?: string }[]
   /** Landside: trees (centre, crown radius) and roads. */
-  trees: { p: P; r: number }[]
+  trees: { p: P; r: number; wood?: boolean }[]
   roads: [P, P][]
   /** Airside service lanes from facilities to the taxiways and aprons (vehicles only). */
   service: [P, P][]
@@ -929,7 +929,7 @@ export function buildLayout(iata: string, data: RunwayData | undefined, big: boo
             if (rv() < 0.5) ditches.push([at(uu, vv), at(uu, vv + vw)])
             if (kind === 'wood') {
               for (let a = 6; a < uw - 10; a += 13)
-                for (let b = 6; b < vw - 10; b += 13) if (rv() < 0.8) trees.push({ p: at(uu + 7 + a + rv() * 6, vv + 7 + b + rv() * 6), r: 4 + rv() * 3 })
+                for (let b = 6; b < vw - 10; b += 13) if (rv() < 0.8) trees.push({ p: at(uu + 7 + a + rv() * 6, vv + 7 + b + rv() * 6), r: 4 + rv() * 3, wood: true })
             }
           }
           vv += vw

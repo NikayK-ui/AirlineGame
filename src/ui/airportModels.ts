@@ -271,13 +271,13 @@ export class Bridges {
         return Math.hypot(x.p[0] + g.nose.x * half - g.stand[0], x.p[1] - g.nose.z * half - g.stand[1]) < 6
       })
       let goal = g.rest
-      if (m) {
-        const L = m.v.length * SCALE
-        const skin = m.v.model && SKINS[m.v.model]
-        const k = skin ? L / skin.length : 0
-        const back = 4 + (skin ? skin.door.x * k : L * 0.13)
-        const side = skin ? skin.door.half * k + 0.1 : L * 0.04
-        const sill = skin ? skin.door.sill * k : L * 0.075
+      const skin = m && SKINS[m.v.model]
+      // Propeller planes and low jets are boarded by stairs: a bridge cannot come down that far.
+      if (m && skin && !skin.props && skin.door.sill * SCALE > 2.1) {
+        const k = (m.v.length * SCALE) / skin.length
+        const back = 4 + skin.door.x * k
+        const side = skin.door.half * k + 0.1
+        const sill = skin.door.sill * k
         goal = { p: new V(g.stand[0], sill, -g.stand[1]).addScaledVector(g.nose, -back).addScaledVector(g.left, side), h: g.rest.h }
       }
       const gap = goal.p.distanceTo(g.now.p)

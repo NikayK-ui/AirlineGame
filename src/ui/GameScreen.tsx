@@ -1,3 +1,4 @@
+import { useAirportMapSetting } from './airportMapSetting'
 import { SubsidiaryTab } from './Subsidiary'
 import { LogoBadge } from './Livery'
 import { Dashboard } from './Dashboard'
@@ -69,6 +70,7 @@ export function GameScreen() {
     }),
     [range, focusAirline, spectate],
   )
+  const [airportMap, setAirportMap] = useAirportMapSetting()
   const changeLayout = (l: Layout) => {
     localStorage.setItem('airline-game-layout', l)
     setLayout(l)
@@ -120,6 +122,10 @@ export function GameScreen() {
                 <option value="light">{t('menu.theme.light')}</option>
                 <option value="dark">{t('menu.theme.dark')}</option>
               </select>
+            </label>
+            <label>
+              <span><input type="checkbox" checked={airportMap} onChange={(e) => setAirportMap(e.target.checked)} /> {t('menu.airportMap')}</span>
+              <span className="muted small">{t('menu.airportMap.help')}</span>
             </label>
             <label>
               {t('menu.speed')}: <b>{s.settings.minutesPerDay}</b>

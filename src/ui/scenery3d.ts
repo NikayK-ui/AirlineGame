@@ -130,3 +130,81 @@ export function layGround(m: THREE.Mesh, kind: Surface, tex: THREE.Texture) {
   mat.map = tex
   mat.needsUpdate = true
 }
+
+/** Rows of crops with tractor tracks, or the light and dark lanes of a mower. One tile holds 8 rows. */
+export function fieldTexture(kind: 'rows' | 'mown'): THREE.Texture {
+  const N = 256
+  const c = document.createElement('canvas')
+  c.width = c.height = N
+  const g = c.getContext('2d')!
+  const img = g.createImageData(N, N)
+  const big = noise(21, 5)
+  const fine = noise(22, 64)
+  for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) {
+    const k = (y * N + x) * 4
+    const f = (y / N) * 8
+    const n = big((x / N) * 5, (y / N) * 5) * 0.6 + fine((x / N) * 64, (y / N) * 64) * 0.4
+    let v = 252 - 44 * n
+    if (kind === 'rows') {
+      v -= 34 * Math.pow(Math.abs((f % 1) - 0.5) * 2, 3)
+      if (Math.abs(f - 2.5) < 0.18 || Math.abs(f - 4) < 0.18) v -= 34
+    } else v -= f % 2 < 1 ? 20 : 0
+    img.data[k] = img.data[k + 1] = img.data[k + 2] = v
+    img.data[k + 3] = 255
+  }
+  g.putImageData(img, 0, 0)
+  const t = new THREE.CanvasTexture(c)
+  t.wrapS = t.wrapT = THREE.RepeatWrapping
+  t.colorSpace = THREE.SRGBColorSpace
+  t.anisotropy = 8
+  return t
+}
+
+/** Blades of grass seen from above, for close by. */
+function bladeTexture(): THREE.Texture {
+  const N = 512
+  const c = document.createElement('canvas')
+  c.width = c.height = N
+  const g = c.getContext('2d')!
+  g.fillStyle = '#8a8f7c'
+  g.fillRect(0, 0, N, N)
+  let s = 7
+  const r = () => ((s = (s * 16807) % 2147483647) / 2147483647)
+  g.lineCap = 'round'
+  for (let i = 0; i < 9000; i++) {
+    const x = r() * N
+    const y = r() * N
+    const a = r() * 6.3
+    const L = 5 + r() * 11
+    const v = 95 + (i / 9000) * 110 + r() * 40
+    g.strokeStyle = `rgba(${v * (0.92 + r() * 0.12)},${v},${v * 0.78},0.75)`
+    g.lineWidth = 0.8 + r() * 1.4
+    // Drawn again across the edge, so the tiles join up.
+    for (const dx of x < 16 ? [0, N] : x > N - 16 ? [0, -N] : [0]) for (const dy of y < 16 ? [0, N] : y > N - 16 ? [0, -N] : [0]) {
+      g.beginPath()
+      g.moveTo(x + dx, y + dy)
+      g.lineTo(x + dx + Math.cos(a) * L, y + dy + Math.sin(a) * L)
+      g.stroke()
+    }
+  }
+  const t = new THREE.CanvasTexture(c)
+  t.wrapS = t.wrapT = THREE.RepeatWrapping
+  t.anisotropy = 8
+  return t
+}
+
+/** Gives a ground material (with the `grass` texture on it) blades close by, and patches of drier and richer green far away. */
+export function growGrass(mat: THREE.MeshLambertMaterial, snow: boolean) {
+  const blades = { value: bladeTexture() }
+  mat.addEventListener('dispose', () => blades.value.dispose())
+  mat.onBeforeCompile = (s) => {
+    s.uniforms.blades = blades
+    s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nuniform sampler2D blades;').replace('#include <map_fragment>', `
+      vec3 near1 = texture2D( map, vMapUv ).rgb;
+      float mid1 = texture2D( map, vMapUv * 6.7 + 0.31 ).g;
+      float far1 = texture2D( map, vMapUv * 0.093 + 0.17 ).g;
+      vec3 blade = texture2D( blades, vMapUv * 47.0 ).rgb / 0.56;
+      vec3 patchy = mix( vec3( 1.1, 1.02, 0.9 ), vec3( 0.88, 0.97, 0.92 ), smoothstep( 0.72, 0.9, far1 ) );
+      diffuseColor.rgb *= near1 * mix( 0.8, 1.12, mid1 ) * ${snow ? '1.0' : 'patchy * mix( vec3( 1.0 ), blade, 0.75 )'};`)
+  }
+}

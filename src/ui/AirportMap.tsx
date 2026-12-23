@@ -1,11 +1,13 @@
 import { Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useRunningGame } from '../game'
 import { airport } from '../engine/data'
+import { yearOf } from '../engine/economy'
 import { dayFraction } from '../engine/actions'
 import { activeRunway, buildLayout, type AirportWorks, type Layout, type P, type RunwayData } from './airportLayout'
 import type { GameState } from '../engine/types'
 import { worksOf } from '../engine/sim'
 import { snowAtAirport } from '../engine/winds'
+import { useAirportMapSetting } from './airportMapSetting'
 import { SCALE, freightersAt, gateTrucks, movingAt, surfaceWindFrom, vehiclesAt, visitsAt, type Vehicle, type Visit } from './airportTraffic'
 import { liveryOf, planeLivery } from './Livery'
 import { airportLights, airportPaint, apronMasts, dotsPath, svgPath } from './airportPaint'
@@ -139,8 +141,22 @@ function VehicleShape({ kind }: { kind: Vehicle['kind'] }) {
   )
 }
 
-/** The airport plan: real runways, a made-up terminal, and the planes coming and going at the right time. */
+/** The airport plan, or just a button to open it when the player has switched it off in the menu. */
 export function AirportMap({ iata }: { iata: string }) {
+  const { t } = useRunningGame()
+  const [always] = useAirportMapSetting()
+  const [open, setOpen] = useState('')
+  if (always) return <Plan iata={iata} />
+  return (
+    <>
+      <div className="buttons"><button onClick={() => setOpen(open === iata ? '' : iata)}>🗺 {t(open === iata ? 'apmap.hide' : 'apmap.show')}</button></div>
+      {open === iata && <Plan iata={iata} />}
+    </>
+  )
+}
+
+/** The plan itself: real runways, a made-up terminal, and the planes coming and going at the right time. */
+function Plan({ iata }: { iata: string }) {
   const { s, t } = useRunningGame()
   const works = worksAt(s, iata)
   const layout = useLayout(iata, works)
@@ -175,7 +191,7 @@ export function AirportMap({ iata }: { iata: string }) {
   const vehiclesNow = useCallback(() => live.current.veh(), [])
   const planesNow = useCallback(() => {
     const c = live.current
-    return c.layout ? [...movingAt(c.layout, c.visits, c.s.day + dayFraction(c.s, Date.now()), c.windFrom, c.s.settings.minutesPerDay * 60), ...(c.others ? freightersAt(c.layout, c.freighter) : [])] : []
+    return c.layout ? [...movingAt(c.layout, c.visits, c.s.day + dayFraction(c.s, Date.now()), c.windFrom, c.s.settings.minutesPerDay * 60), ...(c.others ? freightersAt(c.layout, c.freighter, yearOf(c.s), airport(iata).country) : [])] : []
   }, [])
 
   live.current.layout = layout
@@ -217,7 +233,7 @@ export function AirportMap({ iata }: { iata: string }) {
   const focus: [number, number, number, number] = [f0, -g1, f1 - f0, g1 - g0]
   const vb = view ?? focus
   const now = s.day + dayFraction(s, Date.now())
-  const planes = [...movingAt(layout, visits, now, windFrom, s.settings.minutesPerDay * 60), ...(others ? freightersAt(layout, t('apmap.freighter')) : [])]
+  const planes = [...movingAt(layout, visits, now, windFrom, s.settings.minutesPerDay * 60), ...(others ? freightersAt(layout, t('apmap.freighter'), yearOf(s), airport(iata).country) : [])]
   const use = activeRunway(layout, windFrom)
   const rw = layout.runways[use.r]
   // Snow lies on roofs and grass whenever it snows here; the ploughs only come out with a winter service.

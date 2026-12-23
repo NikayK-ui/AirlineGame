@@ -7,8 +7,7 @@ import type { Livery, LiveryLayer } from '../engine/types'
 import { Layer, type Geometry } from './AircraftArt'
 import { LogoShape, pickContrast } from './Livery'
 import { model, type Part } from './models3d'
-
-export type PlaneModel = '737' | '747'
+import planeSkins from '../data/planeSkins.json'
 
 interface Door {
   x: number // front edge, metres from the nose
@@ -19,7 +18,7 @@ interface Door {
 }
 
 /** Where things are on each model, in metres (x from the nose, z up from the widest point of the fuselage).
- *  Lengths match SPECS in scripts/blender/build_planes.py. */
+ *  Written by scripts/blender/build_planes.py. */
 interface Skin {
   length: number
   z0: number // lowest and highest point of the fuselage: the painted picture spans these
@@ -32,35 +31,21 @@ interface Skin {
   engine: { len: number; dia: number }
   /** Front left door for the passenger bridge: middle, sill height above the ground, half width of the fuselage. */
   door: { x: number; sill: number; half: number }
+  /** Has propellers. */
+  props?: boolean
 }
 
-export const SKINS: Record<PlaneModel, Skin> = {
-  '737': {
-    length: 39.5, z0: -2.01, z1: 2, crown: 2,
-    windows: [{ z: 0.62, from: 6.3, to: 31.2, pitch: 0.508, w: 0.26, h: 0.38 }],
-    doors: [
-      { x: 4.55, w: 0.86, z0: -0.45, z1: 1.38 },
-      { x: 31.6, w: 0.78, z0: -0.45, z1: 1.32 },
-      { x: 17.2, w: 0.55, z0: 0.05, z1: 1.02 }, { x: 18.2, w: 0.55, z0: 0.05, z1: 1.02 },
-      { x: 9.2, w: 1.22, z0: -1.55, z1: -0.68, side: 'right' }, { x: 26.2, w: 1.22, z0: -1.5, z1: -0.68, side: 'right' },
-    ],
-    fin: [27, 38.6, 1.55, 9.1], finLogo: { x: 35.3, z: 5.7, height: 7.1 }, engine: { len: 3.31, dia: 2.06 },
-    door: { x: 4.98, sill: 2.9, half: 1.8 },
-  },
-  '747': {
-    length: 70.7, z0: -3.3, z1: 4.55, crown: 3.45,
-    windows: [
-      { z: 0.72, from: 5.4, to: 58.5, pitch: 0.508, w: 0.27, h: 0.4 },
-      { z: 3.02, from: 9.4, to: 24.5, pitch: 0.508, w: 0.27, h: 0.4 },
-    ],
-    doors: [
-      { x: 9.2, w: 1.1, z0: -0.62, z1: 1.36 }, { x: 18.8, w: 1.1, z0: -0.62, z1: 1.36 }, { x: 29.6, w: 1.1, z0: -0.62, z1: 1.36 },
-      { x: 42.5, w: 1.1, z0: -0.62, z1: 1.36 }, { x: 55.6, w: 1.1, z0: -0.62, z1: 1.36 }, { x: 15.6, w: 1, z0: 2.15, z1: 3.75 },
-      { x: 13.4, w: 2.6, z0: -2.75, z1: -1.2, side: 'right' }, { x: 46.5, w: 2.6, z0: -2.75, z1: -1.2, side: 'right' },
-    ],
-    fin: [49.5, 69.9, 2.6, 13.85], finLogo: { x: 63.6, z: 8.7, height: 10.4 }, engine: { len: 4.75, dia: 2.76 },
-    door: { x: 9.75, sill: 4.88, half: 3.2 },
-  },
+export const SKINS = planeSkins as unknown as Record<string, Skin>
+
+/** The same shape as a freighter: no cabin windows, and a big cargo door on the left behind the front door. */
+function asFreighter(s: Skin): Skin {
+  // Ramp loaders and small feeders have no windows to begin with, and load at the back or by hand.
+  if (!s.windows.length) return s
+  const h = s.crown - s.z0
+  const w = Math.min(3.6, h * 0.85)
+  const front = s.doors[0]
+  const x = Math.max(front.x + front.w + h * 0.45, s.length * 0.13)
+  return { ...s, windows: [], doors: [front, ...s.doors.filter((d) => d.side === 'right'), { x, w, z0: front.z0, z1: Math.min(s.crown * 0.86, front.z0 + w * 0.8), side: 'left' }] }
 }
 
 /** Draws React SVG content on a canvas area, stretched to fill it. */
@@ -189,8 +174,7 @@ async function bodyPicture(skin: Skin, l: Livery, airline: string, W: number) {
   return { map: texture(c), glow: texture(glow) }
 }
 
-async function finPicture(skin: Skin, l: Livery, airline: string) {
-  const W = 1024
+async function finPicture(skin: Skin, l: Livery, airline: string, W: number) {
   const [c, g] = canvas(W, W)
   g.fillStyle = l.tail
   g.fillRect(0, 0, W, W)
@@ -210,8 +194,7 @@ async function finPicture(skin: Skin, l: Livery, airline: string) {
   return texture(c)
 }
 
-async function enginePicture(skin: Skin, l: Livery, airline: string) {
-  const W = 512
+async function enginePicture(skin: Skin, l: Livery, airline: string, W: number) {
   const [c, g] = canvas(W, W)
   const { len, dia } = skin.engine
   g.fillStyle = l.engine ?? '#6c757d'
@@ -233,9 +216,11 @@ async function enginePicture(skin: Skin, l: Livery, airline: string) {
 }
 
 /** The painted surfaces of one design on one model. */
-export async function paintPlane(name: PlaneModel, l: Livery, airline: string, own: boolean, night: boolean): Promise<Record<string, THREE.Material>> {
-  const skin = SKINS[name]
-  const [body, tail, engine] = await Promise.all([bodyPicture(skin, l, airline, own ? 4096 : 2048), finPicture(skin, l, airline), enginePicture(skin, l, airline)])
+export async function paintPlane(name: string, l: Livery, airline: string, own: boolean, night: boolean, freighter = false): Promise<Record<string, THREE.Material>> {
+  const skin = freighter ? asFreighter(SKINS[name]) : SKINS[name]
+  // Small planes need fewer pixels, and other airlines' planes are plain.
+  const W = own && skin.length > 30 ? 4096 : 2048
+  const [body, tail, engine] = await Promise.all([bodyPicture(skin, l, airline, W), finPicture(skin, l, airline, own ? 1024 : 256), enginePicture(skin, l, airline, own ? 512 : 256)])
   const std = (p: THREE.MeshStandardMaterialParameters) => new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.3, metalness: 0, ...p })
   return {
     body: std({ map: body.map, ...(night ? { emissiveMap: body.glow, emissive: new THREE.Color('#ffffff'), emissiveIntensity: 1.1 } : {}) }),
@@ -245,15 +230,27 @@ export async function paintPlane(name: PlaneModel, l: Livery, airline: string, o
   }
 }
 
+/** Shows standing blades or, with the engines running, the blur of a turning propeller. */
+export function spinProps(g: THREE.Object3D, running: boolean) {
+  if (g.userData.running === running) return
+  g.userData.running = running
+  g.traverse((o) => {
+    if (o.userData.surface === 'prop') o.visible = !running
+    if (o.userData.surface === 'disc') o.visible = running
+  })
+}
+
 /** A plane 1 unit long, nose along +x, standing on y = 0. */
-export async function planeGroup(name: PlaneModel, mats: Record<string, THREE.Material>): Promise<THREE.Group> {
+export async function planeGroup(name: string, mats: Record<string, THREE.Material>): Promise<THREE.Group> {
   const parts = [...(await model('plane-' + name)).values()].flat() as Part[]
   const g = new THREE.Group()
   for (const p of parts) {
     const m = new THREE.Mesh(p.geo, mats[p.surface])
-    m.castShadow = m.receiveShadow = true
+    m.castShadow = m.receiveShadow = p.surface !== 'disc'
+    m.userData.surface = p.surface
     m.scale.setScalar(1 / SKINS[name].length)
     g.add(m)
   }
+  spinProps(g, false)
   return g
 }

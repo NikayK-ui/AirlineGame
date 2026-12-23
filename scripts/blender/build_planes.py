@@ -7,7 +7,7 @@ x = 0 and the plane pointing to +x in the file. The 737-800 and the 747s are wri
 from their measurements in plane_specs.py. Everything here is our own work: no downloaded models.
 
 Also writes src/data/planeSkins.json: where doors, windows and engines are (for the livery painter in
-src/ui/planePaint.tsx) and which aircraft flies which shape. The files land in scripts/blender/raw;
+src/ui/planePaint.tsx), and src/data/planeShapes.json: the shape and length of every aircraft type. The files land in scripts/blender/raw;
 afterwards run scripts/blender/pack.mjs to shrink them into public/models. ONLY_SKINS=1 skips the models.
 
 UVs: `body` is a side projection (u along the length from the nose, v up), with the left (port) side in the top half
@@ -768,4 +768,5 @@ if __name__ == '__main__':
         export(os.path.join(OUT, f'plane-{name}.glb'))
     # Every run gathers all shapes made so far, so the work can be spread over a few runs at the same time.
     skins = {f[6:-5]: json.load(open(os.path.join(OUT, f))) for f in sorted(os.listdir(OUT)) if f.endswith('.json')}
-    json.dump(dict(skins=skins, types=types), open(os.path.join(data, 'planeSkins.json'), 'w'), separators=(',', ':'))
+    json.dump(skins, open(os.path.join(data, 'planeSkins.json'), 'w'), separators=(',', ':'))
+    json.dump({k: [v, skins[v]['length']] for k, v in types.items() if v in skins}, open(os.path.join(data, 'planeShapes.json'), 'w'), separators=(',', ':'))

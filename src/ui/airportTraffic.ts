@@ -1,10 +1,12 @@
 // Who is at an airport when, and where each plane is on the airport plan. No React here, so it can be tested.
-import { aircraft, airport } from '../engine/data'
-import { sizeOf } from '../engine/cargo'
+import { AIRCRAFT, aircraft, airport } from '../engine/data'
+import { isFreighter, sizeOf } from '../engine/cargo'
+import { yearOf } from '../engine/economy'
 import { forType } from '../engine/livery'
 import { windField } from '../engine/winds'
 import type { AircraftType, GameState, Livery, Plane } from '../engine/types'
-import { engines, has, layout, type Layout as Kind } from './aircraftShape'
+import planeShapes from '../data/planeShapes.json'
+import { engines, layout, type Layout as Kind } from './aircraftShape'
 import { PLANE_SCALE, activeRunway, alongLegs, arrival, departure, legsTime, rng, type Gate, type Layout, type Leg, type P } from './airportLayout'
 
 /** Wind at the airport today (compass direction it comes from): the big flow plus a local daily swing. */
@@ -35,26 +37,56 @@ export interface Visit {
   accent: string
   belly: string
   engine: string
-  /** Detailed 3D model, for the types that have one; the others are drawn as simple shapes. */
-  model?: '737' | '747'
+  /** Which 3D model (see src/data/planeSkins.json). */
+  model: string
+  freighter?: boolean
   /** The full painted design and the name for its logo (your own planes). */
   livery?: Livery
   airline?: string
 }
 
-const JUMBO_LENGTH = 70.7
+const SHAPES = planeShapes as unknown as Record<string, [string, number]>
 
-function modelOf(t: AircraftType): Visit['model'] {
-  if (has(t, '747')) return '747'
-  return has(t, '737') ? '737' : undefined
+/** What a plane of this type looks like: its 3D model, real length and kind. */
+function looks(t: AircraftType) {
+  const [model, length] = SHAPES[t.id]
+  const kind = layout(t)
+  return { model, length, kind, engines: engines(t, kind), big: sizeOf(t) >= 240 }
 }
 
-function planeLength(seats: number) {
-  return 8 + Math.pow(seats, 0.6) * 1.3
+// Aircraft that mostly flew for airlines from their own part of the world.
+const EASTERN = new Set(['Tupolev', 'Ilyushin', 'Yakovlev', 'Antonov', 'Sukhoi'])
+const CHINESE = new Set(['Comac', 'Xian'])
+const EAST = new Set(['RU', 'BY', 'UA', 'KZ', 'UZ', 'TM', 'KG', 'TJ', 'AM', 'AZ', 'GE', 'MD', 'LV', 'LT', 'EE', 'MN', 'KP', 'CU'])
+const EAST_UNTIL_1995 = new Set(['PL', 'CZ', 'SK', 'HU', 'RO', 'BG', 'CN', 'VN'])
+
+const typesNow = new Map<string, AircraftType[]>()
+
+/** The types other airlines from a country would fly in a year: in production, or built in the last 15 years or so. */
+function typesIn(year: number, country: string, cargo: boolean): AircraftType[] {
+  const east = EAST.has(country) || (year < 1995 && EAST_UNTIL_1995.has(country))
+  const cn = country === 'CN'
+  const key = `${year}:${east}:${cn}:${cargo}`
+  let list = typesNow.get(key)
+  if (!list) {
+    const fits = (old: number, any: boolean) => AIRCRAFT.filter((t) => !!t.freighter === cargo && t.speed < 1500 && t.from <= year && (t.until === null || t.until + old >= year)
+      && (any || (EASTERN.has(t.maker) ? east : CHINESE.has(t.maker) ? cn : !east || year >= 1995)))
+    list = fits(cargo ? 25 : 15, false)
+    if (list.length < 4) list = fits(40, true)
+    typesNow.set(key, list)
+  }
+  return list
+}
+
+/** A likely type for about this many seats. */
+function typeFor(list: AircraftType[], seats: number, r: number): AircraftType | undefined {
+  const near = [...list].sort((a, b) => Math.abs(sizeOf(a) - seats) - Math.abs(sizeOf(b) - seats)).slice(0, 6)
+  return near[Math.floor(r * near.length)]
 }
 
 export function visitsAt(s: GameState, iata: string, others: boolean, liveryOf: (p: Plane) => Livery): Visit[] {
   const out: Visit[] = []
+  const year = yearOf(s)
   for (const p of s.planes) {
     if (p.status !== 'active' || p.schedule.length === 0) continue
     for (const d of [s.day - 1, s.day, s.day + 1]) {
@@ -71,16 +103,17 @@ export function visitsAt(s: GameState, iata: string, others: boolean, liveryOf: 
         const frac = (k + half - offset) / trips
         if (frac < 0 || frac >= 1) continue
         out.push({
-          key: p.id + ':' + d + ':' + k, mine: true, at: d + frac, turn: Math.max(25, p.turnaround), length: has(t, '747SP') ? 56.3 : has(t, '747') ? JUMBO_LENGTH : planeLength(sizeOf(t)),
-          body: liv.body, tail: liv.tail, label: `${p.reg} · ${t.name} · ${r.from}–${r.to}`, big: sizeOf(t) >= 240,
-          kind: layout(t), engines: engines(t, layout(t)), accent: liv.accent, belly: liv.belly ?? liv.body, engine: liv.engine ?? '#6c757d',
-          model: modelOf(t), livery: liv, airline: (p.sub && s.subsidiary?.name) || s.settings.airlineName,
+          key: p.id + ':' + d + ':' + k, mine: true, at: d + frac, turn: Math.max(25, p.turnaround), 
+          body: liv.body, tail: liv.tail, label: `${p.reg} · ${t.name} · ${r.from}–${r.to}`,
+          ...looks(t), accent: liv.accent, belly: liv.belly ?? liv.body, engine: liv.engine ?? '#6c757d',
+          freighter: isFreighter(p), livery: liv, airline: (p.sub && s.subsidiary?.name) || s.settings.airlineName,
         })
       }
     }
   }
   if (others) {
     for (const ai of s.ai) {
+      const fleet = typesIn(year, airport(ai.hub).country, false)
       for (const r of ai.routes) {
         if (ai.hub !== iata && r.to !== iata) continue
         const other = ai.hub === iata ? r.to : ai.hub
@@ -90,13 +123,12 @@ export function visitsAt(s: GameState, iata: string, others: boolean, liveryOf: 
           const n = Math.floor(daily) + (rand() < daily % 1 ? 1 : 0)
           for (let k = 0; k < Math.min(n, 12); k++) {
             const seats = ai.tier === 'major' ? 220 + rand() * 180 : ai.tier === 'mid' ? 150 + rand() * 60 : 70 + rand() * 90
-            const kr = rand()
-            const kind: Kind = seats >= 340 && kr < 0.35 ? 'jumbo' : seats >= 240 ? 'wide' : seats < 100 ? (kr < 0.5 ? 'prop' : 'rear') : kr < 0.15 ? 'rear' : 'narrow'
+            const t = typeFor(fleet, seats, rand())
+            if (!t) continue
             out.push({
-              key: ai.id + r.to + d + ':' + k, mine: false, at: d + 0.2 + rand() * 0.75, turn: 40 + rand() * 40, length: kind === 'jumbo' ? JUMBO_LENGTH : planeLength(seats),
-              body: '#ced4da', tail: '#868e96', label: `${ai.name}${ai.player ? ' 👤' : ''} · ${iata}–${other}`, big: seats >= 240,
-              kind, engines: kind === 'jumbo' ? 4 : 2, accent: '#adb5bd', belly: '#ced4da', engine: '#868e96',
-              model: kind === 'jumbo' ? '747' : kind === 'narrow' ? '737' : undefined,
+              key: ai.id + r.to + d + ':' + k, mine: false, at: d + 0.2 + rand() * 0.75, turn: 40 + rand() * 40,
+              body: '#ced4da', tail: '#868e96', label: `${ai.name}${ai.player ? ' 👤' : ''} · ${t.name} · ${iata}–${other}`,
+              ...looks(t), accent: '#adb5bd', belly: '#ced4da', engine: '#868e96',
             })
           }
         }
@@ -232,18 +264,21 @@ export function gateTrucks(planes: Moving[]): Vehicle[] {
 }
 
 /** Freighters of other airlines parked on the cargo stands (a stand is now and then empty). */
-export function freightersAt(l: Layout, label: string): Moving[] {
+export function freightersAt(l: Layout, label: string, year: number, country: string): Moving[] {
   const out: Moving[] = []
+  // Real freighters, not the small feeders: those would look lost on these stands.
+  const fleet = typesIn(year, country, true).filter((t) => SHAPES[t.id][1] > 34)
+  if (!fleet.length) return out
   const TAILS = ['#1864ab', '#c92a2a', '#2b8a3e', '#5f3dc4', '#e67700', '#495057']
   for (const x of l.sites) {
     x.stands?.forEach((st, i) => {
       const r = rng('freighter:' + i + ':' + st.p[0].toFixed(0))
       if (r() < 0.25) return
-      const jumbo = r() < 0.5
+      const t = fleet[Math.floor(r() * fleet.length)]
       const tail = TAILS[Math.floor(r() * TAILS.length)]
       const v: Visit = {
-        key: 'cargo:' + i, mine: false, at: 0, turn: 0, length: jumbo ? JUMBO_LENGTH : 46, body: '#f8f9fa', tail, label, big: true,
-        kind: jumbo ? 'jumbo' : 'wide', engines: jumbo ? 4 : 2, accent: tail, belly: '#dee2e6', engine: '#ced4da', model: jumbo ? '747' : undefined,
+        key: 'cargo:' + i + ':' + t.id, mine: false, at: 0, turn: 0, body: '#f8f9fa', tail, label: `${label} · ${t.name}`,
+        ...looks(t), accent: tail, belly: '#dee2e6', engine: '#ced4da', freighter: true,
       }
       // The stand is where the nose stops: the plane's middle is half its drawn length behind it.
       const back = (v.length * SCALE) / 2 + 4
