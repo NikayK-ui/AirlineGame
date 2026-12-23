@@ -1,6 +1,6 @@
 # Airline Game: patchnotes
 
-## Versie 1.6.3 (2026-12-23)
+## Versie 1.6.2.1 (2026-12-23)
 
 ### Reserveadviseur
 
