@@ -1,4 +1,5 @@
 // Buildings, houses, trees, cars, lamps and service vehicles in 3D, from the kit made by scripts/blender/build_scenery.py.
+import { within } from './countryside'
 import * as THREE from 'three'
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js'
 import { rng, type Layout, type P, type Poly } from './airportLayout'
@@ -9,13 +10,6 @@ import { fieldTexture } from './scenery3d'
 const V = THREE.Vector3
 const UP = new V(0, 1, 0)
 type Mats = Record<string, THREE.Material>
-
-/** Distance from a point to the line between a and b. */
-function away(p: P, [a, b]: readonly [P, P]) {
-  const d: P = [b[0] - a[0], b[1] - a[1]]
-  const t = Math.max(0, Math.min(1, ((p[0] - a[0]) * d[0] + (p[1] - a[1]) * d[1]) / (d[0] ** 2 + d[1] ** 2 || 1)))
-  return Math.hypot(p[0] - a[0] - d[0] * t, p[1] - a[1] - d[1] * t)
-}
 
 function meshes(parts: Part[], mats: Mats): THREE.Group {
   const g = new THREE.Group()
@@ -95,12 +89,16 @@ export function houses(l: Layout, kit: Model, mats: Mats, snow: boolean): THREE.
   const g = new THREE.Group()
   const tiles = { ...mats, tint: new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.85, side: THREE.DoubleSide }) }
   const middle = new THREE.Matrix4().makeTranslation(-5, 0, 4)
-  for (const [k, name] of ['houseA', 'houseB'].entries()) {
-    const list = l.houses.filter((_, i) => i % 2 === k)
-    if (!list.length) continue
-    const at = list.map((h) => new THREE.Matrix4().compose(new V(h.p[0], -0.4, -h.p[1]), new THREE.Quaternion().setFromAxisAngle(UP, (-h.h * Math.PI) / 180), new V(h.w / 10, h.tall / 6, h.d / 8)).multiply(middle))
+  const put = (look: Layout['houses'][number]['look'], name: string, sizeOf: (h: Layout['houses'][number]) => THREE.Vector3, centre: THREE.Matrix4) => {
+    const list = l.houses.filter((h) => h.look === look)
+    if (!list.length) return
+    // The door side of the models looks south; `h` is where it should look.
+    const at = list.map((h) => new THREE.Matrix4().compose(new V(h.p[0], -0.4, -h.p[1]), new THREE.Quaternion().setFromAxisAngle(UP, Math.PI - (h.h * Math.PI) / 180), sizeOf(h)).multiply(centre))
     g.add(...new Copies(kit.get(name)!, tiles, at, false, true, list.map((h) => new THREE.Color(snow ? '#f1f4f7' : h.roof))).meshes)
   }
+  for (const [look, name] of [['white', 'houseA'], ['brick', 'houseB'], ['ochre', 'houseC'], ['wood', 'houseD']] as const) put(look, name, (h) => new V(h.w / 10, h.tall / 6, h.d / 8), middle)
+  put('barn', 'barn', (h) => new V(h.w / 14, h.tall, h.d / 26), new THREE.Matrix4().makeTranslation(-7, 0, 13))
+  put('church', 'church', () => new V(1, 1, 1), new THREE.Matrix4().makeTranslation(-5.5, 0, 15))
   return g
 }
 
@@ -176,14 +174,17 @@ export function lamps(l: Layout, kit: Model, mats: Mats, glow: THREE.Texture | n
   const heads: number[] = []
   const pools: THREE.Matrix4[] = []
   const wide = [...l.taxiways.map((t) => [t, 32] as const), ...l.runways.map((q) => [[q.a, q.b] as [P, P], 70] as const)]
-  l.roads.forEach((road) => {
+  l.roads.forEach((road, n) => {
     const [a, b] = road
+    // Outside the villages the country roads are dark.
+    const country = n >= l.ownRoads
     const L = Math.hypot(b[0] - a[0], b[1] - a[1])
     const u: P = [(b[0] - a[0]) / L, (b[1] - a[1]) / L]
-    for (let d = 24, i = 0; d < L - 12; d += 48, i++) {
+    for (let d = country ? L / 2 : 24, i = country ? n : 0; d < L - 12; d += 48, i++) {
       const s = i % 2 ? 1 : -1
       const p: P = [a[0] + u[0] * d - u[1] * 7.4 * s, a[1] + u[1] * d + u[0] * 7.4 * s]
-      if (wide.some(([seg, room]) => away(p, seg) < room) || l.roads.some((o) => o !== road && away(p, o) < 9)) continue
+      if (wide.some(([seg, room]) => within(p, seg, room)) || l.roads.some((o) => o !== road && within(p, o, 7))) continue
+      if (country && !l.houses.some((h) => Math.abs(h.p[0] - p[0]) + Math.abs(h.p[1] - p[1]) < 48)) continue
       // The arm reaches over the road.
       const arm: P = [u[1] * s, -u[0] * s]
       at.push(new THREE.Matrix4().compose(new V(p[0], -0.4, -p[1]), new THREE.Quaternion().setFromAxisAngle(UP, Math.atan2(arm[1], arm[0])), new V(1, 1, 1)))
@@ -235,6 +236,13 @@ export function line(a: P, b: P, w: number, off = 0): Poly {
 /** Edge lines and a broken centre line on every road, left out where roads meet or cross a taxiway. */
 export function roadLines(roads: [P, P][], width: number, others: [P, P][], taxiways: [P, P][], centre: boolean): Poly[] {
   const out: Poly[] = []
+  // At a crossing the lines stop; a piece that simply runs on from this one in the same direction is no crossing.
+  const same = (p: P, q: P) => Math.abs(p[0] - q[0]) + Math.abs(p[1] - q[1]) < 0.1
+  const room = (o: [P, P], [a, b]: [P, P]) => {
+    if (!same(o[0], b) && !same(o[1], a)) return width * 0.5 + 6
+    const [ex, ey, fx, fy] = [b[0] - a[0], b[1] - a[1], o[1][0] - o[0][0], o[1][1] - o[0][1]]
+    return (ex * fx + ey * fy) / (Math.hypot(ex, ey) * Math.hypot(fx, fy)) > 0.94 ? 0 : width * 0.5 + 6
+  }
   for (const road of roads) {
     const [a, b] = road
     const L = Math.hypot(b[0] - a[0], b[1] - a[1])
@@ -242,7 +250,7 @@ export function roadLines(roads: [P, P][], width: number, others: [P, P][], taxi
     const step = 6
     for (let d = 0; d + step <= L; d += step) {
       const mid = at(d + step / 2)
-      if (others.some((o) => o !== road && away(mid, o) < width * 0.5 + 6) || taxiways.some((t) => away(mid, t) < 19)) continue
+      if (others.some((o) => o !== road && within(mid, o, room(o, road))) || taxiways.some((t) => within(mid, t, 19))) continue
       for (const s of [-1, 1]) out.push(line(at(d), at(d + step), 0.22, s * (width / 2 - 0.6)))
       if (centre && Math.round(d / step) % 2 === 0) out.push(line(at(d + 0.8), at(d + 4.4), 0.2))
     }

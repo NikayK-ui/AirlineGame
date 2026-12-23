@@ -564,11 +564,12 @@ def tank():
 
 # ---------------------------------------------------------------- houses, trees, lamps
 
-def house(name, kind):
+def house(name, kind, wall=None):
     """A house of 10 x 8 m with walls of 6 m, a pitched roof with its ridge along y, windows, door and chimney."""
+    wall = wall or ('brick' if kind else 'render')
     m = Kit().size(10, 8)
     W, D, H = 10, 8, 6
-    m.box((5, 4, H / 2), (W, D, H), 'brick' if kind else 'render')
+    m.box((5, 4, H / 2), (W, D, H), wall)
     top = 4.2
     for x0, x1 in ((-.45, 5), (10.45, 5)):
         q = [[(x0, y, H - .35), (x1, y, H + top)] for y in (-.4, D + .4)]
@@ -578,7 +579,7 @@ def house(name, kind):
             a, b = (x0, y, H - .35), (x1, y, H + top)
             m.add([a, b, (b[0], y, b[2] - .3), (a[0], y, a[2] - .3)], [(0, 1, 2, 3), (3, 2, 1, 0)], 'trim', flat=True)
     for y in (0, D):
-        m.fan([(0, y, H), (W, y, H), (5, y, H + top - .1)], 'brick' if kind else 'render', flip=y > 0)
+        m.fan([(0, y, H), (W, y, H), (5, y, H + top - .1)], wall, flip=y > 0)
     def win(side, s, z, w=1.3, h=1.4):
         m.slab(side, s - w / 2 - .12, s + w / 2 + .12, z - .12, z + h + .12, .07, .1, 'trim')
         m.pane(side, s - w / 2, s + w / 2, z, z + h, .09, 'facade' if rnd.random() < .7 else 'glass')
@@ -598,6 +599,67 @@ def house(name, kind):
     m.box((5, -.5, .1), (1.8, 1, .2), 'concrete')
     m.box((7.6, 5.4, H + 2.9), (.8, .8, 3), 'brick')
     small.append(m.build(name, 30))
+
+
+def gable(m, x0, x1, y0, y1, h, top, wall, over=.4):
+    """Walls with a pitched roof, the ridge along y."""
+    c = (x0 + x1) / 2
+    m.box((c, (y0 + y1) / 2, h / 2), (x1 - x0, y1 - y0, h), wall)
+    drop = over * top / (c - x0)
+    for x in (x0 - over, x1 + over):
+        q = [[(x, y, h - drop), (c, y, h + top)] for y in (y0 - over, y1 + over)]
+        m.grid(q, 'tint', flip=x > c, flat=True)
+        m.grid([[(a, y, z - .2) for a, y, z in row] for row in q], 'trim', flip=x < c, flat=True)
+        for y in (y0 - over, y1 + over):
+            a, b = (x, y, h - drop), (c, y, h + top)
+            m.add([a, b, (b[0], y, b[2] - .3), (a[0], y, a[2] - .3)], [(0, 1, 2, 3), (3, 2, 1, 0)], 'trim', flat=True)
+    for y in (y0, y1):
+        m.fan([(x0, y, h), (x1, y, h), (c, y, h + top - .1)], wall, flip=y > y0)
+
+
+def barn():
+    """A farm shed of 14 x 26 m with big doors in both gables."""
+    m = Kit().size(14, 26)
+    gable(m, 0, 14, 0, 26, 4.6, 4.2, 'planks', .5)
+    for side in ('front', 'back'):
+        m.slab(side, 4.4, 9.6, 0, 4.2, .1, .12, 'trim')
+        for a, b in ((4.6, 6.95), (7.05, 9.4)):
+            m.slab(side, a, b, 0, 4, .16, .1, 'doorwood')
+        m.pane(side, 6.3, 7.7, 5.6, 6.7, .08, 'glass')
+    for side in ('left', 'right'):
+        for k in range(5):
+            m.pane(side, 2.4 + k * 4.8, 4.4 + k * 4.8, 2.7, 3.7, .08, 'glass')
+    small.append(m.build('barn', 30))
+
+
+def church():
+    """A village church of 11 x 30 m: a nave with tall windows and a square tower with a spire at the front."""
+    m = Kit().size(11, 30)
+    gable(m, 0, 11, 6, 30, 7.5, 6.5, 'brick')
+    m.box((5.5, 3, 11), (6, 6, 22), 'brick')
+    for z in (7.4, 14.6, 21.8):
+        m.box((5.5, 3, z), (6.4, 6.4, .45), 'trim')
+    tip = (5.5, 3, 37)
+    base = [(2.1, -.4, 22), (8.9, -.4, 22), (8.9, 6.4, 22), (2.1, 6.4, 22)]
+    for i in range(4):
+        m.add([base[i], base[(i + 1) % 4], tip], [(0, 1, 2)], 'tint', flat=True)
+    m.box((5.5, 3, 37.6), (.14, .14, 2.4), 'frame')
+    m.box((5.5, 3, 37.9), (1.1, .14, .14), 'frame')
+    for x0, x1, y in ((3.7, 7.3, -.05), ):
+        m.box((5.5, y, 1.7), (2.2, .2, 3.4), 'trim')
+        m.box((5.5, y - .06, 1.6), (1.8, .2, 3.1), 'doorwood')
+        m.box((5.5, y, 10.6), (1.1, .16, 3), 'glass')
+        m.box((5.5, y, 18.2), (2.2, .16, 2.8), 'glass')
+    for x in (2.45, 8.55):
+        m.box((x, 3, 18.2), (.16, 2.2, 2.8), 'glass')
+    for side in ('left', 'right'):
+        for k in range(5):
+            y = 9 + k * 4.4
+            s = 30 - y if side == 'left' else y
+            m.slab(side, s - .85, s + .85, 1.8, 6.4, .06, .1, 'trim')
+            m.pane(side, s - .65, s + .65, 2, 6.2, .1)
+            m.slab(side, s + 1.9, s + 2.5, 0, 6.6, .6, .7, 'brick')
+    small.append(m.build('church', 30))
 
 
 def lump(m, c, r, seed, detail, mat='tint', squash=.85):
@@ -837,7 +899,7 @@ def materials():
     C = dict(wall=('#dfe4e8', .6), panel=('#f1f3f5', .5), concrete=('#b9bdc0', .9), deck=('#c4c8cb', .85), trim=('#f4f6f8', .45), frame=('#596169', .5, .3), door=('#cfd6dc', .45, .2),
              shutter=('#9aa3ab', .5, .3), stripe=('#1c5fa8', .5), brick=('#bf7d64', .85), warm=('#d9cbb4', .8), bronze=('#8a6a45', .4, .5), dark=('#1b1e21', .85), inside=('#c9b98f', .9), floor=('#d8d2c0', .6),
              unit=('#ced4da', .5, .3), timber=('#c29a70', .85), timberDark=('#a27a52', .85), tank=('#f2f4f6', .4), tankTruck=('#eef1f4', .25, .1), leaf=('#6f9a55', .7), render=('#efe7da', .85), doorwood=('#3c5a48', .5),
-             bark=('#6a5138', .9), red=('#d42a2a', .32), yellow=('#f5b915', .45), orange=('#f2711c', .45), blue=('#1f78d1', .4), glass=('#10181f', .06, .2), tyre=('#1c1f22', .9), hub=('#c3c9ce', .4, .5), brush=('#3a3f45', .95),
+             ochre=('#d9b98a', .9), planks=('#5b5148', .9), bark=('#6a5138', .9), red=('#d42a2a', .32), yellow=('#f5b915', .45), orange=('#f2711c', .45), blue=('#1f78d1', .4), glass=('#10181f', .06, .2), tyre=('#1c1f22', .9), hub=('#c3c9ce', .4, .5), brush=('#3a3f45', .95),
              lampWhite=('#fdfbf0', .2), lampRed=('#c21f1f', .3), lampOrange=('#ff9a1f', .3))
     C.update(brand=('#1c7ed6', .5), roof=('#8b939b', .9), roofdeck=('#9ba0a4', .9), sign=('#ffffff', .4), tint=('#ffffff', .4), facade=('#9cc4de', .06, .7))
     for k, v in C.items():
@@ -861,6 +923,10 @@ if __name__ == '__main__':
     tank()
     house('houseA', 0)
     house('houseB', 1)
+    house('houseC', 0, 'ochre')
+    house('houseD', 1, 'planks')
+    barn()
+    church()
     tree('treeA', 11, 6)
     tree('treeB', 27, 5)
     wood_tree()

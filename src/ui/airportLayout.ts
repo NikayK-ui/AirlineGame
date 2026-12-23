@@ -1,5 +1,6 @@
 // A schematic airport: the real runways (OurAirports) and a made-up terminal, aprons and taxiways that differ per
 // airport. All in metres around the airport, x to the east and y to the north.
+import { countryside, within } from './countryside'
 
 export type P = [number, number]
 export type Poly = P[]
@@ -86,12 +87,15 @@ export interface Layout {
   /** Ponds and ditches round the field. */
   water: Poly[]
   ditches: [P, P][]
-  /** Fence round the airfield, farmland and woods outside it, and a village along the access road. */
+  /** Fence round the airfield, with farmland, woods and villages outside it. */
   fence: P[]
   /** Mowed runway strips (lighter grass) along each runway. */
   strips: Poly[]
   fields: { poly: Poly; kind: 'grass' | 'crop' | 'wheat' | 'soil' | 'wood' | 'rape' }[]
-  houses: { p: P; h: number; w: number; d: number; tall: number; roof: string }[]
+  /** Houses (door towards `h`), barns and churches of the villages and farms. */
+  houses: { p: P; h: number; w: number; d: number; tall: number; roof: string; look: 'white' | 'brick' | 'ochre' | 'wood' | 'barn' | 'church' }[]
+  /** How many of `roads` belong to the airport itself; the rest are country roads and village streets. */
+  ownRoads: number
   /** Runway extension (metres at the far end) on the main runway. */
   extension?: [P, P]
   bounds: [number, number, number, number] // minX, minY, maxX, maxY
@@ -262,7 +266,7 @@ const add = (p: P, q: P): P => [p[0] + q[0], p[1] + q[1]]
 const sub = (p: P, q: P): P => [p[0] - q[0], p[1] - q[1]]
 const mul = (p: P, k: number): P => [p[0] * k, p[1] * k]
 const dot = (p: P, q: P) => p[0] * q[0] + p[1] * q[1]
-const len = (p: P) => Math.hypot(p[0], p[1])
+const len = (p: P) => Math.sqrt(p[0] * p[0] + p[1] * p[1])
 const lerp = (p: P, q: P, t: number): P => [p[0] + (q[0] - p[0]) * t, p[1] + (q[1] - p[1]) * t]
 export const dist = (p: P, q: P) => len(sub(p, q))
 /** Compass heading (0 = north, 90 = east) of a direction. */
@@ -762,6 +766,7 @@ export function buildLayout(iata: string, data: RunwayData | undefined, big: boo
   const cars: Layout['cars'] = []
   const fence: P[] = []
   const houses: Layout['houses'] = []
+  let ownRoads = 0
   const fields: Layout['fields'] = []
   {
     const t = term
@@ -834,11 +839,12 @@ export function buildLayout(iata: string, data: RunwayData | undefined, big: boo
     const clearOf = (p: P, r: number) =>
       !runways.some((w) => dist(p, closestOnSegment(p, w.a, w.b)) < w.w / 2 + 150) &&
       !taxiways.some(([a, b]) => dist(p, closestOnSegment(p, a, b)) < 40 + r) &&
-      ![...roads, ...service].some(([a, b]) => dist(p, closestOnSegment(p, a, b)) < 10 + r) &&
+      !roads.some((q) => within(p, q, 10 + r)) &&
+      !service.some((q) => within(p, q, 10 + r)) &&
       !solid.some((q) => inPoly(p, q) || q.some((x, i) => dist(p, closestOnSegment(p, x, q[(i + 1) % q.length])) < r + 6)) &&
       !sites.some((x) => inPoly(p, x.poly) || x.poly.some((y, i) => dist(p, closestOnSegment(p, y, x.poly[(i + 1) % x.poly.length])) < r + 6)) &&
       !water.some((q) => inPoly(p, q) || q.some((x, i) => dist(p, closestOnSegment(p, x, q[(i + 1) % q.length])) < r + 4)) &&
-      !ditches.some(([a, b]) => dist(p, closestOnSegment(p, a, b)) < r + 5) &&
+      !ditches.some((q) => within(p, q, r + 5)) &&
       !houses.some((h) => dist(h.p, p) < 9 + r)
     // Water: ditches beside the runways and round the field, and a few ponds, all clear of everything else.
     const rw = rng('water:' + iata)
@@ -880,38 +886,16 @@ export function buildLayout(iata: string, data: RunwayData | undefined, big: boo
       for (let i = 0; i < 4; i++) ditch(c[i], c[(i + 1) % 4])
       // A fence just inside the ditch.
       fence.push(at(u0 + 25, v0 + 25), at(u1 - 25, v0 + 25), at(u1 - 25, v1 - 25), at(u0 + 25, v1 - 25))
-      // The access road runs on out to a village; around the field lie farmland and woods.
-      const ur = park[1] + 35
-      roads[1] = [roads[1][0], at(ur, v1 + 1100)]
+      // The access road runs on to a country road with villages and farms; around them lie farmland and woods.
       const rv = rng('land:' + iata)
-      const streets: [P, P][] = []
-      for (const vs of [v1 + 380, v1 + 760]) {
-        const s0: [P, P] = [at(ur - 330, vs), at(ur + 330, vs)]
-        streets.push(s0)
-        roads.push(s0)
-      }
-      const ROOFS = ['#a5442f', '#8a3b2a', '#4a4f55', '#6b4f3a', '#b85c3c']
-      const lot = (p: P, h: number, street: P) => {
-        if (rv() < 0.12) return
-        houses.push({ p, h, w: 9 + rv() * 4, d: 10 + rv() * 4, tall: 5 + rv() * 3, roof: ROOFS[Math.floor(rv() * ROOFS.length)] })
-        // A tree or two in the back garden, away from the street.
-        const back = mul(sub(p, street), 1 / Math.max(1, dist(p, street)))
-        for (let k = 0; k < 2; k++) if (rv() < 0.5) trees.push({ p: add(p, add(mul(back, 16 + rv() * 10), [(rv() - 0.5) * 10, (rv() - 0.5) * 10] as P)), r: 3 + rv() * 2.5 })
-      }
-      const hN = headingOf(place.N)
-      // Houses face the street on both sides: along the access road, then along the two side streets.
-      for (let v = v1 + 140; v < v1 + 1060; v += 16) {
-        if (streets.some(([a]) => Math.abs(dot(sub(a, place.C), place.N) - v) < 22)) continue
-        for (const side of [-1, 1]) lot(at(ur + side * 20, v), (hN + (side < 0 ? 90 : 270)) % 360, at(ur, v))
-      }
-      for (const [a] of streets) {
-        const vs = dot(sub(a, place.C), place.N)
-        for (let u = ur - 320; u < ur + 320; u += 16) {
-          if (Math.abs(u - ur) < 26) continue
-          for (const side of [-1, 1]) lot(at(u, vs + side * 20), side < 0 ? hN : (hN + 180) % 360, at(u, vs))
-        }
-      }
-      const village = (uu: number, vv: number, uw: number, vw: number) => uu + uw > ur - 380 && uu < ur + 380 && vv + vw > v1 + 60 && vv < v1 + 1120
+      const uv = (p: P): P => [dot(sub(p, place.C), U), dot(sub(p, place.C), place.N)]
+      const land = countryside(iata, [u0, v0, u1, v1], park[1] + 35, roads.map(([a, b]) => [uv(a), uv(b)]))
+      const way = (p: P) => at(p[0], p[1])
+      roads[1] = [roads[1][0], way(land.roads[0][1])]
+      ownRoads = roads.length
+      for (const [a, b] of land.roads.slice(1)) roads.push([way(a), way(b)])
+      for (const { p, face, ...h } of land.houses) houses.push({ ...h, p: way(p), h: headingOf(sub(way(add(p, face)), way(p))) })
+      for (const x of land.trees) trees.push({ p: way(x.p), r: x.r })
       const TYPES: Layout['fields'][number]['kind'][] = ['grass', 'grass', 'grass', 'crop', 'crop', 'wheat', 'soil', 'wood', 'rape']
       const ring = 1600
       let uu = u0 - ring
@@ -922,14 +906,23 @@ export function buildLayout(iata: string, data: RunwayData | undefined, big: boo
           const vw = 180 + rv() * 180
           const inside = uu + uw > u0 - 40 && uu < u1 + 40 && vv + vw > v0 - 40 && vv < v1 + 40
           const q: Poly = [at(uu + 7, vv + 7), at(uu + uw - 7, vv + 7), at(uu + uw - 7, vv + vw - 7), at(uu + 7, vv + vw - 7)]
-          if (!inside && !village(uu, vv, uw, vw) && !roads.some(([a, b]) => polyNearSeg(q, a, b, 14))) {
-            const kind = TYPES[Math.floor(rv() * TYPES.length)]
+          // Country roads run across the fields; where a village stands there is only grass.
+          const built = land.houses.filter(({ p }) => p[0] > uu - 12 && p[0] < uu + uw + 12 && p[1] > vv - 12 && p[1] < vv + vw + 12).length
+          const pickKind = TYPES[Math.floor(rv() * TYPES.length)]
+          const ditched = rv() < 0.5
+          if (!inside && built < 4 && !roads.slice(0, ownRoads).some(([a, b]) => polyNearSeg(q, a, b, 14))) {
+            const kind = built ? 'grass' : pickKind
             fields.push({ poly: q, kind })
             // Ditches between some of the fields, as in a polder.
-            if (rv() < 0.5) ditches.push([at(uu, vv), at(uu, vv + vw)])
+            if (ditched && !land.roads.some(([a, b]) => polyNearSeg([[uu, vv], [uu, vv + vw], [uu + 1, vv + vw]], a, b, 9)) && !land.houses.some((h) => within(h.p, [[uu, vv], [uu, vv + vw]], 20))) ditches.push([at(uu, vv), at(uu, vv + vw)])
             if (kind === 'wood') {
+              const cross = land.roads.filter(([a, b]) => polyNearSeg([[uu, vv], [uu + uw, vv], [uu + uw, vv + vw], [uu, vv + vw]], a, b, 16))
               for (let a = 6; a < uw - 10; a += 13)
-                for (let b = 6; b < vw - 10; b += 13) if (rv() < 0.8) trees.push({ p: at(uu + 7 + a + rv() * 6, vv + 7 + b + rv() * 6), r: 4 + rv() * 3, wood: true })
+                for (let b = 6; b < vw - 10; b += 13) if (rv() < 0.8) {
+                  const p: P = [uu + 7 + a + rv() * 6, vv + 7 + b + rv() * 6]
+                  const r = 4 + rv() * 3
+                  if (!cross.some((q) => within(p, q, 9 + r))) trees.push({ p: way(p), r, wood: true })
+                }
             }
           }
           vv += vw
@@ -1004,7 +997,7 @@ export function buildLayout(iata: string, data: RunwayData | undefined, big: boo
     runways, buildings, aprons, taxiways, lane, gates, style,
     // Tower: the real design at Amsterdam, Atlanta, San Francisco and Singapore, elsewhere one of those four.
     extras: { tower, parking, links, towerStyle: TOWERS[iata] ?? Math.floor(rng('tower:' + iata)() * 4) },
-    sites, vehicles, extension, trees, roads, service, cars, water, ditches, fence, fields, houses,
+    sites, vehicles, extension, trees, roads, service, cars, water, ditches, fence, fields, houses, ownRoads,
     strips: runways.map((r) => { const n: P = [-r.dir[1], r.dir[0]]; const o = r.w / 2 + 140; const e = mul(r.dir, 60); return [add(sub(r.a, e), mul(n, o)), add(add(r.b, e), mul(n, o)), add(add(r.b, e), mul(n, -o)), add(sub(r.a, e), mul(n, -o))] as Poly }),
     bounds: [Math.min(...xs) - 300, Math.min(...ys) - 300, Math.max(...xs) + 300, Math.max(...ys) + 300],
     focus: box([...buildings.flat(), ...parking, ...aprons.flat(), ...sites.filter((x) => x.height > 0).flatMap((x) => x.poly)], 500),

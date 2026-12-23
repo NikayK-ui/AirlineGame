@@ -236,7 +236,7 @@ export default function AirportMap3D({ layout, planes, vehicles, dark: darkTheme
     const FIELD: Record<string, [string, string]> = { grass: ['#a3bd74', '#3a5230'], crop: ['#7da552', '#2f4a26'], wheat: ['#d6bf7c', '#6b5f3a'], soil: ['#a88c6c', '#4f4030'], rape: ['#dccb4c', '#6f6626'], wood: ['#5c7a3e', '#24391d'] }
     for (const [kind, [day, dk]] of Object.entries(FIELD)) {
       const polys = layout.fields.filter((x) => x.kind === kind).map((x) => x.poly)
-      if (polys.length) scene.add(rows(polys, -0.35, snow && kind !== 'wood' ? (dark ? '#9aa4b0' : '#f1f4f7') : dark ? dk : day, kind === 'grass' || kind === 'wood' ? 'mown' : 'rows', kind === 'grass' ? 48 : 24))
+      if (polys.length) scene.add(rows(polys, -0.35, snow ? (dark ? '#9aa4b0' : '#f1f4f7') : dark ? dk : day, kind === 'grass' || kind === 'wood' ? 'mown' : 'rows', kind === 'grass' ? 48 : 24))
     }
     {
       const fm = new THREE.MeshLambertMaterial({ color: '#868e96', transparent: true, opacity: 0.7 })
@@ -320,18 +320,12 @@ export default function AirportMap3D({ layout, planes, vehicles, dark: darkTheme
     }
     scene.add(flat(red, 0.44, '#e03131'), flat(yellow, 0.45, '#f5c211'), flat(white, 0.45, '#ffffff'))
     const vehMeshes: THREE.Group[] = []
-    const corner = new THREE.CylinderGeometry(6, 6, 0.5, 20)
-    const tar = new THREE.MeshLambertMaterial({ color: dark ? '#3a3e43' : '#72716e' })
-    for (const [a, b] of layout.roads) {
-      scene.add(laid(strip(a, b, 12, 0.3, dark ? '#3a3e43' : '#7d7c79'), 'asphalt'))
-      // Round corners where roads end or meet.
-      for (const p of [a, b]) {
-        const m = new THREE.Mesh(corner, tar)
-        m.position.set(p[0], 0.29, -p[1])
-        m.receiveShadow = true
-        scene.add(m)
-      }
-    }
+    const own = layout.roads.slice(0, layout.ownRoads)
+    const tarmac = dark ? '#3a3e43' : '#7d7c79'
+    for (const [a, b] of own) scene.add(laid(strip(a, b, 12, 0.3, tarmac), 'asphalt'))
+    // Country roads and village streets in one piece, with round corners where roads end or meet.
+    const round = (p: P): Poly => Array.from({ length: 16 }, (_, i) => [p[0] + Math.cos((i * Math.PI) / 8) * 6, p[1] + Math.sin((i * Math.PI) / 8) * 6])
+    scene.add(laid(flat([...layout.roads.slice(layout.ownRoads).map(([a, b]) => line(a, b, 12)), ...layout.roads.flatMap(([a, b]) => [round(a), round(b)])], 0.54, tarmac, false), 'asphalt'))
     for (const [a, b] of layout.service) scene.add(laid(strip(a, b, 14, 0.35, dark ? '#5a5f65' : '#d6d3cc'), 'concrete'))
     const roadPaint = dark ? '#a9afb5' : '#f1f3f5'
     scene.add(flat(roadLines(layout.roads, 12, [...layout.roads, ...layout.service], layout.taxiways, true), 0.57, roadPaint))
