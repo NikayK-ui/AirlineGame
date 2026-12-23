@@ -12,7 +12,7 @@ import sys
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from common import Mesh, bake_ao, export, material, reset  # noqa: E402
 
-OUT = os.path.join(os.path.dirname(os.path.abspath(__file__)), '../../public/models')
+OUT = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'raw')  # pack.mjs turns these into public/models
 BAY = 6.0
 pieces = []
 

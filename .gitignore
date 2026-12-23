@@ -25,3 +25,5 @@ dist-ssr
 
 # Cloudflare local state
 .wrangler
+scripts/blender/raw/
+__pycache__/
