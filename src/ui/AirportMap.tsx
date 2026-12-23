@@ -4,6 +4,7 @@ import { airport } from '../engine/data'
 import { dayFraction } from '../engine/actions'
 import { activeRunway, buildLayout, type AirportWorks, type Layout, type P, type RunwayData } from './airportLayout'
 import type { GameState } from '../engine/types'
+import { worksOf } from '../engine/sim'
 import { snowAtAirport } from '../engine/winds'
 import { SCALE, freightersAt, gateTrucks, movingAt, surfaceWindFrom, vehiclesAt, visitsAt, type Vehicle, type Visit } from './airportTraffic'
 import { liveryOf, planeLivery } from './Livery'
@@ -36,7 +37,7 @@ export function worksAt(s: GameState, iata: string): AirportWorks {
   const b = s.bases.find((x) => x.iata === iata)
   const sh = s.sharedWorks?.[iata]
   const building: string[] = [...(sh?.building ?? [])]
-  if (b?.upgrade) building.push(b.upgrade.kind)
+  if (b) building.push(...worksOf(b).map((w) => w.kind))
   for (const p of s.projects ?? []) if (p.iata === iata) building.push(p.kind)
   return {
     runwayBonus: (b?.runwayBonus ?? 0) + (sh?.runwayBonus ?? 0),

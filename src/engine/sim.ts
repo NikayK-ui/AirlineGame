@@ -37,6 +37,7 @@ import { baseProblem, historicActive, noDutyFree, routeRightsProblem, runHistori
 import {
   CLASSES, type ActiveEvent, type AircraftType, type Airport, type Base, type Cabin, type Config, type EventKind, type GameState,
   type AgentKind, type CampaignKind, type EventSize, type LedgerDay, type Livery, type NewsItem, type Plane, type Route, type RouteStats, type Settings, type UpgradeKind,
+  type Upgrade,
 } from './types'
 
 export const SAVE_VERSION = 10
@@ -892,6 +893,15 @@ export function routeProblem(s: GameState, p: Plane, r: Route): string | null {
 }
 
 export function assign(s: GameState, planeId: string, routeId: string, weekly: number) {
+  setFlights(s, planeId, routeId, weekly, false)
+}
+
+/** Another plane takes over existing flights: they keep their slots, also where the airport is over its limit. */
+export function takeOverFlights(s: GameState, planeId: string, routeId: string, weekly: number) {
+  setFlights(s, planeId, routeId, weekly, true)
+}
+
+function setFlights(s: GameState, planeId: string, routeId: string, weekly: number, keepsSlots: boolean) {
   const p = plane(s, planeId)
   const r = s.routes.find((x) => x.id === routeId)
   if (!r) throw new GameError('err.gone')
@@ -908,7 +918,8 @@ export function assign(s: GameState, planeId: string, routeId: string, weekly: n
     else p.schedule.pop()
     throw new GameError('err.noHours')
   }
-  for (const iata of [r.from, r.to]) {
+  // Fewer flights is always allowed, also at an airport over its limit.
+  if (!keepsSlots && weekly > before) for (const iata of [r.from, r.to]) {
     if (slotsUsed(s, iata) > slotsAt(s, airport(iata))) {
       if (existing) existing.weekly = before
       else p.schedule.pop()
@@ -972,10 +983,23 @@ export function gateFactor(s: GameState, iata: string): number {
   return baseOf(s, iata)?.terminal ? 0.25 : 1
 }
 
+/** Works on the runways, as opposed to buildings and services. */
+const isRunwayWork = (kind: UpgradeKind) => kind === 'runway' || kind === 'extraRunway'
+
+/** Everything under construction at a base. */
+export function worksOf(b: Base): Upgrade[] {
+  return [b.upgrade, b.upgrade2].filter((w): w is Upgrade => !!w)
+}
+
+/** The work that keeps this kind from starting: one runway work and one building can run side by side at a base. */
+export function blockingWork(b: Base, kind: UpgradeKind): Upgrade | undefined {
+  return worksOf(b).find((w) => isRunwayWork(w.kind) === isRunwayWork(kind))
+}
+
 export function startUpgrade(s: GameState, iata: string, kind: UpgradeKind) {
   const b = baseOf(s, iata)
   if (!b) throw new GameError('err.needBase')
-  if (b.upgrade) throw new GameError('err.upgradeBusy')
+  if (blockingWork(b, kind)) throw new GameError('err.upgradeBusy')
   const shared = s.sharedWorks?.[iata]
   if ((kind === 'runway' || kind === 'extraRunway' || kind === 'winter') && shared?.building?.includes(kind)) throw new GameError('err.otherBuilding')
   if (kind === 'runway' && runwayBonusAt(s, iata) >= MAX_RUNWAY_BONUS) throw new GameError('err.maxUpgrade')
@@ -989,7 +1013,7 @@ export function startUpgrade(s: GameState, iata: string, kind: UpgradeKind) {
   const cost = upgradeCost(s, kind, iata)
   assertCanSpend(s, cost)
   s.cash -= cost
-  b.upgrade = { kind, readyDay: s.day + upgradeDays(kind) }
+  b[b.upgrade ? 'upgrade2' : 'upgrade'] = { kind, readyDay: s.day + upgradeDays(kind) }
   news(s, 'news.upgradeStarted', { iata })
 }
 
@@ -1150,15 +1174,17 @@ export function simulateDay(s: GameState, world = true) {
   stepProjects(s)
   stepLeases(s)
   for (const b of s.bases) {
-    if (b.upgrade && s.day >= b.upgrade.readyDay) {
-      if (b.upgrade.kind === 'runway') b.runwayBonus += 500
-      else if (b.upgrade.kind === 'terminal') b.terminal = true
-      else if (b.upgrade.kind === 'hub') b.hub = true
-      else if (b.upgrade.kind === 'lounge') b.lounge = (b.lounge ?? 0) + 1
-      else if (b.upgrade.kind === 'winter') b.winter = true
+    for (const slot of ['upgrade', 'upgrade2'] as const) {
+      const work = b[slot]
+      if (!work || s.day < work.readyDay) continue
+      if (work.kind === 'runway') b.runwayBonus += 500
+      else if (work.kind === 'terminal') b.terminal = true
+      else if (work.kind === 'hub') b.hub = true
+      else if (work.kind === 'lounge') b.lounge = (b.lounge ?? 0) + 1
+      else if (work.kind === 'winter') b.winter = true
       else b.extraRunways += 1
       news(s, 'news.upgradeDone', { iata: b.iata })
-      b.upgrade = null
+      b[slot] = null
     }
   }
 

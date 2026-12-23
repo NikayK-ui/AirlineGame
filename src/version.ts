@@ -1,5 +1,5 @@
 /** The game version players see. Bump the minor number (1.5, 1.6, ...) for big gameplay updates and the patch number (1.4.1, 1.4.2, ...) for small fixes and add a CHANGELOG entry at the top. */
-export const VERSION = '1.6.1.8'
+export const VERSION = '1.6.1.9'
 
 export interface ChangelogEntry {
   version: string
@@ -9,6 +9,12 @@ export interface ChangelogEntry {
 }
 
 export const CHANGELOG: ChangelogEntry[] = [
+  {
+    version: '1.6.1.9',
+    date: '2026-12-23',
+    nl: [{ title: 'Vliegvelden', items: ['Je kunt nu een extra baan bouwen (of een baan verlengen) terwijl je hub, terminal, lounge of winterdienst in aanbouw is, en andersom.', 'Slots per vliegveld volgen nu de echte drukte: Atlanta gaat van 1.500 naar 8.700 per week, Savannah naar 600. Vluchten die je al hebt, blijven gewoon vliegen.'] }],
+    en: [{ title: 'Airports', items: ['You can now build an extra runway (or extend one) while your hub, terminal, lounge or winter service is under construction, and the other way round.', 'Slots per airport now follow real traffic: Atlanta goes from 1,500 to 8,700 a week, Savannah to 600. Flights you already have keep flying.'] }],
+  },
   {
     version: '1.6.1.8',
     date: '2026-12-22',

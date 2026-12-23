@@ -25,3 +25,34 @@ export const AIRPORT_PAX: Record<string, number> = {
   KRT: 3, YIA: 3, DSS: 2.5, ZNZ: 2, ABJ: 2, EBB: 2, LUN: 2, ILO: 2, KIN: 2, MBA: 1.5, JRO: 1, KGL: 1, HRE: 1,
   SJO: 5, HAV: 5, UIO: 5, VNO: 5, GDN: 5, NUE: 4, TRD: 4, WRO: 4, ZAG: 3, BLL: 3, TLL: 3, LEJ: 2, RTM: 2,
 }
+
+/**
+ * Yearly take-offs plus landings (thousands, around 2019). The top 30 are ACI figures; the others are rounded
+ * estimates. Only used for the slots an airport has.
+ */
+const AIRPORT_MOVEMENTS: Record<string, number> = {
+  ORD: 920, ATL: 904, DFW: 720, LAX: 691, DEN: 632, PEK: 594, CLT: 578, LAS: 553, AMS: 516, FRA: 514, PVG: 512, CAN: 491,
+  CDG: 483, IAH: 478, LHR: 478, DEL: 466, MEX: 460, SFO: 458, HND: 458, JFK: 456, YYZ: 453, SEA: 450, EWR: 446, PHX: 439,
+  HKG: 430, BOS: 427, MAD: 426, MUC: 417, MIA: 417, MSP: 406, DTW: 397, PHL: 390, LGA: 373, MCO: 358, SLC: 345, FLL: 331, HNL: 327,
+  CGK: 450, ICN: 404, KUL: 400, SVO: 387, SIN: 382, BKK: 380, DXB: 373, SZX: 370, CTU: 367, KMG: 357, SYD: 348, XIY: 345,
+  BCN: 344, BOG: 335, YVR: 330, IST: 330, CKG: 318, FCO: 310, BOM: 305, IAD: 300, DCA: 298, GRU: 290, HGH: 290, LGW: 283,
+  VIE: 281, MNL: 280, ZRH: 275, SHA: 273, TPE: 265, CPH: 264, NRT: 264, BWI: 262, SGN: 260, OSL: 250, DME: 240, JED: 240,
+  MEL: 240, YYC: 240, DUB: 238, SAW: 235, YUL: 235, PDX: 235, BNA: 235, BRU: 234, MXP: 234, ARN: 233, MDW: 232, DOH: 230,
+  BLR: 230, SAN: 230, DUS: 225, ATH: 225, LIS: 220, RUH: 220, ORY: 218, PMI: 217, TPA: 215, JNB: 215, BNE: 215, AYT: 210,
+  AUS: 210, MAN: 203, STN: 200, HEL: 195, STL: 195, AKL: 178,
+  // Cargo hubs: far more flights than their passengers suggest.
+  MEM: 220, SDF: 170, ANC: 190, CVG: 150, IND: 160, LEJ: 80, LUX: 95,
+  // Large airports without passenger numbers above.
+  CGO: 215, HAK: 165, SYX: 125, URC: 175, KWE: 165, SHE: 145, DLC: 155, HRB: 145, TNA: 130, NNG: 115, FOC: 110, KHN: 110,
+  CGQ: 100, TYN: 105, NGB: 90, WNZ: 90, LHW: 115, KWL: 80, YNT: 70, PKX: 260, TFU: 260, GMP: 145, ITM: 138, KHH: 60, SDJ: 55,
+  KOJ: 65, THR: 130, MHD: 75, IKA: 60, ESB: 95, ADB: 85, KTM: 100, SHJ: 95, LHE: 45, ISB: 45, RGN: 65, BEY: 72, AMM: 78, MED: 60,
+  CMH: 125, CLE: 110, PIT: 145, MCI: 120, RDU: 220, JAX: 100, RSW: 90, SAT: 155, SMF: 130, SJC: 170, OAK: 200, SNA: 180, ONT: 95,
+  MKE: 110, BUF: 85, PBI: 140, RNO: 95, YEG: 120, YOW: 130, YWG: 120, YHZ: 80, WLG: 95, CCS: 80, MVD: 30, SDQ: 45, PUJ: 60,
+  LAD: 60, KJA: 30, UFA: 35, MSQ: 48, SVG: 70, BFS: 60, RIC: 100, NLU: 60,
+}
+
+/** Take-offs a week an airport really handles (0 where unknown): from its movements, else from its passengers. */
+export function realDepartures(iata: string): number {
+  const mov = AIRPORT_MOVEMENTS[iata] ?? ((AIRPORT_PAX[iata] ?? 0) * 1000) / 120
+  return (mov * 1000) / 2 / 52
+}

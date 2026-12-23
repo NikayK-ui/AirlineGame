@@ -1,7 +1,7 @@
 import { AIRCRAFT, AIRPORTS, airport, availableNew } from './data'
 import { NEW_COSTS, NEW_PRICES } from './balance'
 import { distanceKm } from './geo'
-import { AIRPORT_PAX } from './airportTraffic'
+import { AIRPORT_PAX, realDepartures } from './airportTraffic'
 import { CLASSES, type AircraftType, type Airport, type Cabin, type Catering, type ClassKey, type ClassProduct, type Config, type GameState, type Ife, type PriceLevel, type SaleItem, type ShopItem } from './types'
 
 /** Approximate US consumer price index relative to 2020 (=1). */
@@ -591,8 +591,9 @@ export function runwayOf(a: Airport): number {
   return a.runway ?? (a.size === 'L' ? 3500 : 2400)
 }
 
+/** Slots a week: what the airport really handles, with a minimum so small airports still have room to grow. */
 export function weeklySlots(a: Airport): number {
-  return a.size === 'L' ? 1500 : 250
+  return Math.max(a.size === 'L' ? 600 : 250, Math.round(realDepartures(a.iata) / 50) * 50)
 }
 
 export function blockHours(t: AircraftType, distance: number): number {
