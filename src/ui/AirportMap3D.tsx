@@ -669,7 +669,13 @@ export default function AirportMap3D({ layout, planes, vehicles, dark: darkTheme
     sc.far = 6000
     // Shadows cover what you look at: the closer you are, the sharper they get.
     let shadowSize = 0
-    const aimSun = () => {
+    const follow = () => {
+      // Far away the near plane moves out too, or the thin ground layers flicker through each other.
+      const near = Math.max(1, camera.position.distanceTo(controls.target) * 0.05)
+      if (Math.abs(near - camera.near) > camera.near * 0.2) {
+        camera.near = near
+        camera.updateProjectionMatrix()
+      }
       const want = Math.min(size, Math.max(90, camera.position.distanceTo(controls.target) * 1.1))
       if (Math.abs(want - shadowSize) > shadowSize * 0.15) {
         shadowSize = want
@@ -681,7 +687,7 @@ export default function AirportMap3D({ layout, planes, vehicles, dark: darkTheme
       sun.target.position.set(controls.target.x, 0, controls.target.z)
       sun.position.copy(sun.target.position).add(new THREE.Vector3(1500, 2200, 1100))
     }
-    aimSun()
+    follow()
     scene.add(sun, sun.target)
 
     const [x0, y0, x1, y1] = layout.bounds
@@ -890,7 +896,7 @@ export default function AirportMap3D({ layout, planes, vehicles, dark: darkTheme
       })
       for (let i = vs.length; i < vehMeshes.length; i++) vehMeshes[i].visible = false
       controls.update()
-      aimSun()
+      follow()
       renderer.render(scene, camera)
     }
     raf = requestAnimationFrame(frame)
