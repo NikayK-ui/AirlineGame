@@ -3,9 +3,14 @@ import { useEffect, useRef } from 'react'
 import * as THREE from 'three'
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js'
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js'
+import type { Livery } from '../engine/types'
 import type { Layout, P, Poly } from './airportLayout'
 import { airportLights, airportPaint, apronMasts, type RunwayNumber } from './airportPaint'
 import { SCALE, type Moving, type Vehicle, type Visit } from './airportTraffic'
+import { Bridges, facadeMaterial, groundEquipment, mainBuilding, terminalGroup, wallHeight } from './airportModels'
+import { finishes, model } from './models3d'
+import { paintPlane, planeGroup } from './planePaint'
+import { groundTexture, horizonColor, layGround, skyTexture, type Surface } from './scenery3d'
 
 
 function strip(a: P, b: P, width: number, y: number, color: string) {
@@ -18,34 +23,11 @@ function strip(a: P, b: P, width: number, y: number, color: string) {
   return m
 }
 
-/** Glass facade: blue panes with light frames, one floor (4 m) and one bay (3 m) per tile. */
-function facadeTexture(dark: boolean): THREE.Texture {
-  const c = document.createElement('canvas')
-  c.width = 64
-  c.height = 64
-  const g = c.getContext('2d')!
-  g.fillStyle = dark ? '#c9d6e3' : '#e9eef3'
-  g.fillRect(0, 0, 64, 64)
-  const grad = g.createLinearGradient(0, 0, 0, 64)
-  grad.addColorStop(0, dark ? '#ffd56b' : '#4dabf7')
-  grad.addColorStop(1, dark ? '#f59f00' : '#1971c2')
-  g.fillStyle = grad
-  g.fillRect(4, 6, 56, 50)
-  g.fillStyle = dark ? '#c9d6e3' : '#e9eef3'
-  g.fillRect(30, 6, 4, 50)
-  const t = new THREE.CanvasTexture(c)
-  t.wrapS = t.wrapT = THREE.RepeatWrapping
-  t.repeat.set(1 / 9, 1 / 5.5)
-  t.colorSpace = THREE.SRGBColorSpace
-  return t
-}
-
-function slab(poly: Poly, height: number, color: string, y = 0, walls?: THREE.Material) {
+function slab(poly: Poly, height: number, color: string, y = 0) {
   const shape = new THREE.Shape(poly.map((p) => new THREE.Vector2(p[0], p[1])))
   const g = new THREE.ExtrudeGeometry(shape, { depth: height, bevelEnabled: false })
   g.rotateX(-Math.PI / 2)
-  const roof = new THREE.MeshLambertMaterial({ color })
-  const m = new THREE.Mesh(g, walls ? [roof, walls] : roof)
+  const m = new THREE.Mesh(g, new THREE.MeshLambertMaterial({ color }))
   m.position.y = y
   m.castShadow = height > 2
   m.receiveShadow = true
@@ -75,22 +57,6 @@ function flat(polys: Poly[], y: number, color: string) {
   g.computeVertexNormals()
   const m = new THREE.Mesh(g, new THREE.MeshLambertMaterial({ color, side: THREE.DoubleSide }))
   m.receiveShadow = true
-  return m
-}
-
-/** Blocks (rooftop units) as one mesh, each standing on its own base height. */
-function blocks(list: { poly: Poly; base: number; h: number }[], color: string) {
-  if (!list.length) return null
-  const geos = list.map((x) => {
-    const g = new THREE.ExtrudeGeometry(new THREE.Shape(x.poly.map((p) => new THREE.Vector2(p[0], p[1]))), { depth: x.h, bevelEnabled: false })
-    g.rotateX(-Math.PI / 2)
-    g.translate(0, x.base, 0)
-    return g
-  })
-  const merged = mergeGeometries(geos)
-  geos.forEach((g) => g.dispose())
-  const m = new THREE.Mesh(merged, new THREE.MeshLambertMaterial({ color }))
-  m.castShadow = true
   return m
 }
 
@@ -669,8 +635,18 @@ export default function AirportMap3D({ layout, planes, vehicles, dark: darkTheme
     renderer.shadowMap.enabled = true
     el.appendChild(renderer.domElement)
     const scene = new THREE.Scene()
-    scene.background = new THREE.Color(night ? '#070d18' : dark ? '#16222e' : '#bfe3ff')
-    scene.fog = new THREE.Fog(scene.background, 6000, 16000)
+    const skyTex = skyTexture(night, dark)
+    scene.background = skyTex
+    scene.environment = skyTex
+    scene.environmentIntensity = night ? 1.2 : 0.75
+    scene.fog = new THREE.Fog(horizonColor(night, dark), 5000, 16000)
+    renderer.toneMapping = THREE.NeutralToneMapping
+    let gone = false
+    const ground3: Record<Surface, THREE.Texture> = { grass: groundTexture('grass'), concrete: groundTexture('concrete'), asphalt: groundTexture('asphalt') }
+    const laid = (m: THREE.Mesh, kind: Surface) => {
+      layGround(m, kind, ground3[kind])
+      return m
+    }
     const [f0, g0, f1, g1] = layout.focus
     const centre = new THREE.Vector3((f0 + f1) / 2, 0, -(g0 + g1) / 2)
     const size = Math.max(f1 - f0, g1 - g0)
@@ -683,26 +659,37 @@ export default function AirportMap3D({ layout, planes, vehicles, dark: darkTheme
     controls.maxDistance = 14000
     controls.update()
 
-    scene.add(new THREE.HemisphereLight(dark ? '#8aa' : '#ffffff', dark ? '#223' : '#7a8f5a', night ? 0.55 : dark ? 1.2 : 1.6))
-    const sun = new THREE.DirectionalLight(night ? '#9fb4d8' : '#ffffff', night ? 0.25 : dark ? 0.6 : 1.6)
-    sun.position.set(centre.x + 2000, 3000, centre.z + 1500)
-    sun.target.position.copy(centre)
+    scene.add(new THREE.HemisphereLight(dark ? '#8aa' : '#f4f7fb', dark ? '#223' : '#8f9378', night ? 1.1 : dark ? 1.2 : 1.35))
+    const sun = new THREE.DirectionalLight(night ? '#9fb4d8' : '#fff1dc', night ? 0.5 : dark ? 0.6 : 2.1)
     sun.castShadow = true
     sun.shadow.mapSize.set(2048, 2048)
-    sun.shadow.bias = -0.0004
-    sun.shadow.normalBias = 1.5
+    sun.shadow.bias = -0.0003
     const sc = sun.shadow.camera
-    sc.left = sc.bottom = -size
-    sc.right = sc.top = size
-    sc.far = 9000
+    sc.near = 500
+    sc.far = 6000
+    // Shadows cover what you look at: the closer you are, the sharper they get.
+    let shadowSize = 0
+    const aimSun = () => {
+      const want = Math.min(size, Math.max(90, camera.position.distanceTo(controls.target) * 1.1))
+      if (Math.abs(want - shadowSize) > shadowSize * 0.15) {
+        shadowSize = want
+        sc.left = sc.bottom = -want
+        sc.right = sc.top = want
+        sc.updateProjectionMatrix()
+        sun.shadow.normalBias = want / 700
+      }
+      sun.target.position.set(controls.target.x, 0, controls.target.z)
+      sun.position.copy(sun.target.position).add(new THREE.Vector3(1500, 2200, 1100))
+    }
+    aimSun()
     scene.add(sun, sun.target)
 
     const [x0, y0, x1, y1] = layout.bounds
-    const ground = new THREE.Mesh(new THREE.PlaneGeometry((x1 - x0) * 3, (y1 - y0) * 3), new THREE.MeshLambertMaterial({ color: snow ? (dark ? '#8f99a5' : '#eef2f5') : dark ? '#2c4426' : '#8fbf6a' }))
+    const ground = new THREE.Mesh(new THREE.PlaneGeometry(80000, 80000), new THREE.MeshLambertMaterial({ color: snow ? (dark ? '#8f99a5' : '#eef2f5') : dark ? '#2c4426' : '#8fbf6a' }))
     ground.rotation.x = -Math.PI / 2
     ground.position.set((x0 + x1) / 2, -0.5, -(y0 + y1) / 2)
     ground.receiveShadow = true
-    scene.add(ground)
+    scene.add(laid(ground, 'grass'))
     // Farmland and woods round the field, the fence, and the village along the access road.
     const FIELD: Record<string, [string, string]> = { grass: ['#a9cf86', '#34502c'], crop: ['#7fb35a', '#2d4a24'], wheat: ['#dcc684', '#6b5f3a'], soil: ['#a88a66', '#4f4030'], rape: ['#e6d64e', '#6f6626'], wood: ['#3f7a34', '#1f3d1a'] }
     for (const [kind, [day, dk]] of Object.entries(FIELD)) {
@@ -722,7 +709,7 @@ export default function AirportMap3D({ layout, planes, vehicles, dark: darkTheme
       }
     }
     scene.add(housesMesh(layout.houses, snow, night))
-    if (!snow) scene.add(flat(layout.strips, -0.4, dark ? '#33502b' : '#96c56f'))
+    if (!snow) scene.add(laid(flat(layout.strips, -0.4, dark ? '#33502b' : '#96c56f'), 'grass'))
     // Ponds and ditches, a little above the grass; frozen over when it snows.
     const waterColor = snow ? '#cfe0ee' : dark ? '#24476b' : '#4f93c9'
     if (layout.water.length) {
@@ -739,39 +726,23 @@ export default function AirportMap3D({ layout, planes, vehicles, dark: darkTheme
       scene.add(wm)
     }
     for (const [a, b] of layout.ditches) scene.add(strip(a, b, 5, -0.45, waterColor))
-    for (const a of layout.aprons) scene.add(slab(a, 0.4, dark ? '#5a5f65' : '#c5c8cc'))
-    scene.add(slab(layout.extras.parking, 0.4, dark ? '#3e4247' : '#b9bcc0'))
+    for (const a of layout.aprons) scene.add(laid(slab(a, 0.4, dark ? '#5a5f65' : '#d6d3cc'), 'concrete'))
+    scene.add(laid(slab(layout.extras.parking, 0.4, dark ? '#3e4247' : '#8d9298'), 'asphalt'))
     // Asphalt taxiways with a yellow centre line.
     for (const [a, b] of layout.taxiways) {
-      scene.add(strip(a, b, 30, 0.5, dark ? '#2b2f33' : '#454a50'))
+      scene.add(laid(strip(a, b, 30, 0.5, dark ? '#2b2f33' : '#565c63'), 'asphalt'))
       scene.add(strip(a, b, 1.4, 1.0, '#ffd43b'))
     }
-    // Apron paint per gate: red safety box, yellow lead-in line, white stop bar; and the passenger bridge.
-    const bridgeSide = new THREE.MeshLambertMaterial({ color: '#adb5bd' })
-    const bridgeMat = [bridgeSide, bridgeSide, new THREE.MeshLambertMaterial({ color: '#40464c' }), bridgeSide, bridgeSide, bridgeSide]
+    // Apron paint per gate: red safety box, yellow lead-in line, white stop bar.
     for (const g of layout.gates) {
-      if (g.box) for (let i = 0; i < 4; i++) scene.add(strip(g.box[i], g.box[(i + 1) % 4], 0.6, 0.9, "#f03e3e"))
-      if (g.lead) scene.add(strip(g.lead[0], g.lead[1], 1.2, 0.95, '#ffd43b'))
-      if (g.stop) scene.add(strip(g.stop[0], g.stop[1], 1.5, 0.95, '#ffffff'))
-      if (g.bridge) {
-        const [p0, p1, p2, p3] = g.bridge
-        const from: P = [(p0[0] + p1[0]) / 2, (p0[1] + p1[1]) / 2]
-        const to: P = [(p2[0] + p3[0]) / 2, (p2[1] + p3[1]) / 2]
-        const len = Math.hypot(to[0] - from[0], to[1] - from[1])
-        const br = new THREE.Mesh(new THREE.BoxGeometry(len, 3.5, 4.5), bridgeMat)
-        br.position.set((from[0] + to[0]) / 2, 5, -(from[1] + to[1]) / 2)
-        br.rotation.y = Math.atan2(to[1] - from[1], to[0] - from[0])
-        br.castShadow = true
-        scene.add(br)
-        const leg = new THREE.Mesh(new THREE.CylinderGeometry(0.6, 0.6, 4, 6), bridgeSide)
-        leg.position.set(to[0] - (to[0] - from[0]) * 0.15, 2, -(to[1] - (to[1] - from[1]) * 0.15))
-        scene.add(leg)
-      }
+      if (g.box) for (let i = 0; i < 4; i++) scene.add(strip(g.box[i], g.box[(i + 1) % 4], 0.45, 0.9, "#e03131"))
+      if (g.lead) scene.add(strip(g.lead[0], g.lead[1], 0.7, 0.95, '#ffd43b'))
+      if (g.stop) scene.add(strip(g.stop[0], g.stop[1], 0.9, 0.95, '#ffffff'))
     }
     // Runways with precision markings, blast pads and hold short bars.
     const paint = airportPaint(layout)
     scene.add(flat(paint.pads, 0.55, dark ? '#3c4045' : '#5d6268'))
-    layout.runways.forEach((r, i) => scene.add(strip(r.a, r.b, r.w * 1.25, 0.6, i === activeRunway ? '#2f3337' : '#43484d')))
+    layout.runways.forEach((r, i) => scene.add(laid(strip(r.a, r.b, r.w * 1.25, 0.6, i === activeRunway ? '#3a3f44' : '#4b5157'), 'asphalt')))
     if (layout.extension) {
       const w = layout.runways.find((r) => r.b === layout.extension![1])?.w ?? 45
       scene.add(strip(layout.extension[0], layout.extension[1], w * 1.25, 0.62, '#25292d'))
@@ -779,27 +750,7 @@ export default function AirportMap3D({ layout, planes, vehicles, dark: darkTheme
     scene.add(flat(paint.white, 1.0, '#f1f3f5'))
     scene.add(flat(paint.yellow, 1.3, '#fcc419'))
     for (const n of paint.numbers) scene.add(numberMesh(n, 1.05))
-    // Buildings: glass facades, dark roofs with roof windows and units on top.
-    const facade = new THREE.MeshLambertMaterial({ map: facadeTexture(dark), ...(dark ? { emissive: new THREE.Color('#3d2a00') } : {}) })
-    const heightOf = (i: number) => (i === layout.buildings.length - 1 && layout.style !== 'linear' && layout.style !== 'u' ? 32 : 16)
-    const roofColor = snow ? '#e9eef2' : dark ? '#2f3439' : '#40464c'
     const snowRoof = '#eef2f5'
-    layout.buildings.forEach((b, i) => scene.add(slab(b, heightOf(i), roofColor, 0, facade)))
-    scene.add(flat(paint.skylights.map((x) => x.poly), 0, snow ? '#f1f4f7' : '#aeb8c2'))
-    const sky = scene.children[scene.children.length - 1] as THREE.Mesh
-    // Roof windows sit on each roof: lift the vertices to their building's height.
-    {
-      const pos = sky.geometry.getAttribute('position') as THREE.BufferAttribute
-      let k = 0
-      for (const x of paint.skylights) {
-        const tris = (x.poly.length - 2) * 3
-        for (let j = 0; j < tris; j++) pos.setY(k++, heightOf(x.b) + 0.15)
-      }
-      pos.needsUpdate = true
-      sky.geometry.computeBoundingSphere()
-    }
-    const units = blocks(paint.units.map((x) => ({ poly: x.poly, base: heightOf(x.b), h: x.h })), snow ? '#e9eef2' : '#b5bcc3')
-    if (units) scene.add(units)
     for (const [a, b] of layout.extras.links) scene.add(strip(a, b, 10, 6, '#adb5bd'))
     // Upgrades: own terminal roof, lounge, hangar, winter depot, de-icing pad, kitchen; sand-coloured building site when under way.
     const worksMat = new THREE.MeshLambertMaterial({ color: '#c8a56a', transparent: true, opacity: 0.85 })
@@ -830,7 +781,10 @@ export default function AirportMap3D({ layout, planes, vehicles, dark: darkTheme
           scene.add(strip(st.p, [st.p[0] - d[0] * 120, st.p[1] - d[1] * 120], 1.2, 0.95, '#ffd43b'))
         }
       }
-      else scene.add(slab(x.poly, x.kind === 'ownTerminal' || x.kind === 'lounge' ? 1.5 : h, color, x.kind === 'ownTerminal' ? 16 : x.kind === 'lounge' ? 32 : 0.4))
+      else if (x.kind === 'lounge') {
+        // On top of the curved roof of the main hall.
+        scene.add(slab(x.poly, 17, color, wallHeight(layout, mainBuilding(layout))))
+      } else scene.add(slab(x.poly, x.kind === 'ownTerminal' ? 1.5 : h, color, x.kind === 'ownTerminal' ? 17 : 0.4))
     }
     const vehMeshes: THREE.Group[] = []
     for (const [a, b] of layout.roads) scene.add(strip(a, b, 12, 0.3, dark ? '#3a3e43' : '#6c7177'))
@@ -867,8 +821,31 @@ export default function AirportMap3D({ layout, planes, vehicles, dark: darkTheme
     }
     scene.add(towerMesh(layout.extras.tower, layout.extras.towerStyle, dark))
 
+    // Terminal, passenger bridges and ground equipment from the model kit, as soon as it is loaded.
+    const mats: Record<string, THREE.Material> = { ...finishes(), facade: facadeMaterial(night) }
+    let bridges: Bridges | null = null
+    model('airport-kit').then((kit) => {
+      if (gone) return
+      bridges = new Bridges(layout, kit, mats)
+      bridges.update(planes(), true)
+      scene.add(terminalGroup(layout, paint, kit, mats, snow, dark), bridges.group, groundEquipment(layout, kit, mats))
+    }).catch(() => {})
+
     // Planes: one mesh per visible visit, reused between frames.
     const meshes = new Map<string, THREE.Group>()
+    // One set of painted surfaces per design and model, shared by all planes that fly it.
+    const painted = new Map<string, Promise<Record<string, THREE.Material>>>()
+    const makePlane = (v: Visit) => {
+      if (!v.model) return planeMesh(v)
+      const g = new THREE.Group()
+      const look: Livery = v.livery ?? { body: v.body, tail: v.tail, accent: v.accent, belly: v.belly, engine: v.engine, symbol: 'none' }
+      const key = v.model + (v.airline ?? '') + JSON.stringify(look)
+      let paints = painted.get(key)
+      if (!paints) painted.set(key, (paints = paintPlane(v.model, look, v.airline ?? '', v.mine, night)))
+      const name = v.model
+      paints.then((p) => planeGroup(name, { ...mats, ...p })).then((m) => { if (!gone) g.add(m) }).catch(() => { if (!gone) g.add(planeMesh(v)) })
+      return g
+    }
     let raf = 0
     let last = 0
     const frame = (ts: number) => {
@@ -876,16 +853,19 @@ export default function AirportMap3D({ layout, planes, vehicles, dark: darkTheme
       if (ts - last < 50) return
       last = ts
       const seen = new Set<string>()
-      for (const m of planes()) {
+      const now = planes()
+      bridges?.update(now)
+      for (const m of now) {
         seen.add(m.v.key)
         let g = meshes.get(m.v.key)
         if (!g) {
-          g = planeMesh(m.v)
+          g = makePlane(m.v)
           meshes.set(m.v.key, g)
           scene.add(g)
         }
         g.scale.setScalar(m.v.length * SCALE)
-        g.position.set(m.p[0], m.alt, -m.p[1])
+        // Wheels on the surface: the apron lies lower than the taxiways and runways.
+        g.position.set(m.p[0], m.alt + (m.state === 'gate' ? 0.42 : 0.85), -m.p[1])
         g.rotation.y = ((90 - m.h) * Math.PI) / 180
         g.visible = m.alpha > 0.02
       }
@@ -910,6 +890,7 @@ export default function AirportMap3D({ layout, planes, vehicles, dark: darkTheme
       })
       for (let i = vs.length; i < vehMeshes.length; i++) vehMeshes[i].visible = false
       controls.update()
+      aimSun()
       renderer.render(scene, camera)
     }
     raf = requestAnimationFrame(frame)
@@ -920,6 +901,7 @@ export default function AirportMap3D({ layout, planes, vehicles, dark: darkTheme
     })
     ro.observe(el)
     return () => {
+      gone = true
       cancelAnimationFrame(raf)
       ro.disconnect()
       controls.dispose()
@@ -928,10 +910,12 @@ export default function AirportMap3D({ layout, planes, vehicles, dark: darkTheme
         m.geometry?.dispose()
         const mat = m.material as THREE.Material | THREE.Material[] | undefined
         for (const x of Array.isArray(mat) ? mat : mat ? [mat] : []) {
-          ;(x as THREE.MeshLambertMaterial).map?.dispose()
+          ;(x as THREE.MeshStandardMaterial).map?.dispose()
+          ;(x as THREE.MeshStandardMaterial).emissiveMap?.dispose()
           x.dispose()
         }
       })
+      skyTex.dispose()
       renderer.dispose()
       el.removeChild(renderer.domElement)
     }

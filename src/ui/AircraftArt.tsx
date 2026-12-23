@@ -106,8 +106,8 @@ const FONT: Record<LiveryFont, string> = {
   display: 'Impact, "Arial Black", sans-serif',
 }
 
-/** One painted layer, in drawing units. */
-function Layer({ g, layer, livery, airline, clipFin, sel }: { g: Geometry; layer: LiveryLayer; livery: Livery; airline: string; clipFin: string; sel: boolean }) {
+/** One painted layer, in drawing units. Also used to paint the 3D models. */
+export function Layer({ g, layer, livery, airline, clipFin, sel }: { g: Geometry; layer: LiveryLayer; livery: Livery; airline: string; clipFin: string; sel: boolean }) {
   const X = (v: number) => g.x0 + v * g.len
   const Y = (v: number) => g.top + v * g.h
   const outline = sel ? { stroke: '#ff00aa', strokeWidth: 0.6, strokeDasharray: '1.5 1' } : {}

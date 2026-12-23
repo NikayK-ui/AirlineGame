@@ -3,8 +3,8 @@ import { aircraft, airport } from '../engine/data'
 import { sizeOf } from '../engine/cargo'
 import { forType } from '../engine/livery'
 import { windField } from '../engine/winds'
-import type { GameState, Livery, Plane } from '../engine/types'
-import { engines, layout, type Layout as Kind } from './aircraftShape'
+import type { AircraftType, GameState, Livery, Plane } from '../engine/types'
+import { engines, has, layout, type Layout as Kind } from './aircraftShape'
 import { PLANE_SCALE, activeRunway, alongLegs, arrival, departure, legsTime, rng, type Gate, type Layout, type Leg, type P } from './airportLayout'
 
 /** Wind at the airport today (compass direction it comes from): the big flow plus a local daily swing. */
@@ -35,6 +35,18 @@ export interface Visit {
   accent: string
   belly: string
   engine: string
+  /** Detailed 3D model, for the types that have one; the others are drawn as simple shapes. */
+  model?: '737' | '747'
+  /** The full painted design and the name for its logo (your own planes). */
+  livery?: Livery
+  airline?: string
+}
+
+const JUMBO_LENGTH = 70.7
+
+function modelOf(t: AircraftType): Visit['model'] {
+  if (has(t, '747')) return '747'
+  return has(t, '737') ? '737' : undefined
 }
 
 function planeLength(seats: number) {
@@ -59,9 +71,10 @@ export function visitsAt(s: GameState, iata: string, others: boolean, liveryOf: 
         const frac = (k + half - offset) / trips
         if (frac < 0 || frac >= 1) continue
         out.push({
-          key: p.id + ':' + d + ':' + k, mine: true, at: d + frac, turn: Math.max(25, p.turnaround), length: planeLength(sizeOf(t)),
+          key: p.id + ':' + d + ':' + k, mine: true, at: d + frac, turn: Math.max(25, p.turnaround), length: has(t, '747SP') ? 56.3 : has(t, '747') ? JUMBO_LENGTH : planeLength(sizeOf(t)),
           body: liv.body, tail: liv.tail, label: `${p.reg} · ${t.name} · ${r.from}–${r.to}`, big: sizeOf(t) >= 240,
           kind: layout(t), engines: engines(t, layout(t)), accent: liv.accent, belly: liv.belly ?? liv.body, engine: liv.engine ?? '#6c757d',
+          model: modelOf(t), livery: liv, airline: (p.sub && s.subsidiary?.name) || s.settings.airlineName,
         })
       }
     }
@@ -80,9 +93,10 @@ export function visitsAt(s: GameState, iata: string, others: boolean, liveryOf: 
             const kr = rand()
             const kind: Kind = seats >= 340 && kr < 0.35 ? 'jumbo' : seats >= 240 ? 'wide' : seats < 100 ? (kr < 0.5 ? 'prop' : 'rear') : kr < 0.15 ? 'rear' : 'narrow'
             out.push({
-              key: ai.id + r.to + d + ':' + k, mine: false, at: d + 0.2 + rand() * 0.75, turn: 40 + rand() * 40, length: planeLength(seats),
+              key: ai.id + r.to + d + ':' + k, mine: false, at: d + 0.2 + rand() * 0.75, turn: 40 + rand() * 40, length: kind === 'jumbo' ? JUMBO_LENGTH : planeLength(seats),
               body: '#ced4da', tail: '#868e96', label: `${ai.name}${ai.player ? ' 👤' : ''} · ${iata}–${other}`, big: seats >= 240,
               kind, engines: kind === 'jumbo' ? 4 : 2, accent: '#adb5bd', belly: '#ced4da', engine: '#868e96',
+              model: kind === 'jumbo' ? '747' : kind === 'narrow' ? '737' : undefined,
             })
           }
         }
@@ -228,8 +242,8 @@ export function freightersAt(l: Layout, label: string): Moving[] {
       const jumbo = r() < 0.5
       const tail = TAILS[Math.floor(r() * TAILS.length)]
       const v: Visit = {
-        key: 'cargo:' + i, mine: false, at: 0, turn: 0, length: jumbo ? 54 : 46, body: '#f8f9fa', tail, label, big: true,
-        kind: jumbo ? 'jumbo' : 'wide', engines: jumbo ? 4 : 2, accent: tail, belly: '#dee2e6', engine: '#ced4da',
+        key: 'cargo:' + i, mine: false, at: 0, turn: 0, length: jumbo ? JUMBO_LENGTH : 46, body: '#f8f9fa', tail, label, big: true,
+        kind: jumbo ? 'jumbo' : 'wide', engines: jumbo ? 4 : 2, accent: tail, belly: '#dee2e6', engine: '#ced4da', model: jumbo ? '747' : undefined,
       }
       // The stand is where the nose stops: the plane's middle is half its drawn length behind it.
       const back = (v.length * SCALE) / 2 + 4

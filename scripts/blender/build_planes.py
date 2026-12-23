@@ -371,7 +371,7 @@ class Plane:
         le, c, z, th = self.wing_at(y)
         _, _, zl = self.wing_top(y, .3)
         w = r * .17
-        stations = [(x0 + half * .3, zc + r * .93, zc + r * .985), (x0 + half * .65, zc + r * .8, max(zc + r * 1.18, z - .1)), (le + c * .06, zc + r * .55, z + .02), (le + c * .45, zc + r * .5, zl + .1), (le + c * .72, zl - r * .12, zl + .06)]
+        stations = [(x0 + half * .3, zc + r * .93, zc + r * .985), (x0 + half * .65, zc + r * .8, max(zc + r * 1.18, z - .1)), (le + c * .05, zc + r * .72, z + .02), (le + c * .3, zl - r * .3, zl + .1), (le + c * .52, zl - r * .04, zl + .06)]
         P = []
         for i, (x, b, tt) in enumerate(stations):
             ww = w * (.35, 1, 1, .8, .1)[i]
