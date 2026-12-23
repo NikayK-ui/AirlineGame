@@ -5,12 +5,14 @@
 ### Vliegvelden
 
 - Je kunt nu een extra baan bouwen (of een baan verlengen) terwijl je hub, terminal, lounge of winterdienst in aanbouw is, en andersom.
+- Slots per vliegveld volgen nu de echte drukte: Atlanta gaat van 1.500 naar 8.700 per week, Savannah naar 600. Vluchten die je al hebt, blijven gewoon vliegen.
 
 <details><summary>English</summary>
 
 ### Airports
 
 - You can now build an extra runway (or extend one) while your hub, terminal, lounge or winter service is under construction, and the other way round.
+- Slots per airport now follow real traffic: Atlanta goes from 1,500 to 8,700 a week, Savannah to 600. Flights you already have keep flying.
 
 </details>
 

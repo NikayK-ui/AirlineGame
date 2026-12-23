@@ -1,6 +1,6 @@
 import { aircraft } from './data'
 import { DAYS_PER_YEAR, newPrice, yearFrac } from './economy'
-import { GameError, assign, buyNew, leaseNew, maxExtraWeekly, planeAgeYears, routeProblem, sellPlane } from './sim'
+import { GameError, takeOverFlights, buyNew, leaseNew, maxExtraWeekly, planeAgeYears, routeProblem, sellPlane } from './sim'
 import type { GameState, Plane } from './types'
 
 // ---------- lease contracts and fleet renewal ----------
@@ -139,7 +139,7 @@ export function handOver(s: GameState, p: Plane) {
       continue
     }
     try {
-      assign(s, p.id, r.id, n)
+      takeOverFlights(s, p.id, r.id, n)
       if (n < a.weekly) missed++
     } catch {
       missed++

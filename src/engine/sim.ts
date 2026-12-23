@@ -893,6 +893,15 @@ export function routeProblem(s: GameState, p: Plane, r: Route): string | null {
 }
 
 export function assign(s: GameState, planeId: string, routeId: string, weekly: number) {
+  setFlights(s, planeId, routeId, weekly, false)
+}
+
+/** Another plane takes over existing flights: they keep their slots, also where the airport is over its limit. */
+export function takeOverFlights(s: GameState, planeId: string, routeId: string, weekly: number) {
+  setFlights(s, planeId, routeId, weekly, true)
+}
+
+function setFlights(s: GameState, planeId: string, routeId: string, weekly: number, keepsSlots: boolean) {
   const p = plane(s, planeId)
   const r = s.routes.find((x) => x.id === routeId)
   if (!r) throw new GameError('err.gone')
@@ -909,7 +918,8 @@ export function assign(s: GameState, planeId: string, routeId: string, weekly: n
     else p.schedule.pop()
     throw new GameError('err.noHours')
   }
-  for (const iata of [r.from, r.to]) {
+  // Fewer flights is always allowed, also at an airport over its limit.
+  if (!keepsSlots && weekly > before) for (const iata of [r.from, r.to]) {
     if (slotsUsed(s, iata) > slotsAt(s, airport(iata))) {
       if (existing) existing.weekly = before
       else p.schedule.pop()
