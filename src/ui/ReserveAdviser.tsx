@@ -43,7 +43,7 @@ function Advice() {
           <h5>{a.base}{a.sub && s.subsidiary ? ' · ' + s.subsidiary.name : ''}</h5>
           <table className="fin">
             <thead>
-              <tr><th>{t('adv.type')}</th><th>{t('adv.flying')}</th><th>{t('adv.have')}</th><th>{t('adv.advised')}</th></tr>
+              <tr><th>{t('adv.type')}</th><th className="num">{t('adv.flying')}</th><th className="num">{t('adv.have')}</th><th className="num">{t('adv.advised')}</th></tr>
             </thead>
             <tbody>
               {a.lines.map((l) => (

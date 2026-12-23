@@ -173,6 +173,7 @@ table.agenda { width: 100%; border-collapse: collapse; }
 table.agenda td { padding: 4px; border-bottom: 1px solid var(--line); }
 table.fin th { text-align: left; font-size: 12px; color: var(--muted); padding: 4px; }
 table.fin td + td { text-align: right; }
+table.fin th.num { text-align: right; }
 .seg.wrap { flex-wrap: wrap; margin: 8px 0; }
 .seg.dark { border-color: rgba(255, 255, 255, 0.2); }
 .seg.dark button { border-radius: 0; padding: 6px 9px; }
