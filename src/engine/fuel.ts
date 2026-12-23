@@ -1,12 +1,17 @@
 import { fuelPricePerKg, money2020 } from './economy'
 import { fuelCrisisSoon } from './rules'
-import type { AgentKind, FuelContract, GameState } from './types'
+import type { AgentKind, FuelContract, FuelRule, GameState } from './types'
 
 // ---------- fuel market ----------
 
 /** Market price of jet fuel per kg today, in current-year dollars. */
 export function marketFuelPrice(s: GameState): number {
   return fuelPricePerKg(s)
+}
+
+/** The long-term price per kg the market always drifts back to. */
+export function normalFuelPrice(s: GameState): number {
+  return money2020(s, 0.85)
 }
 
 /** Moves the fuel price a little every day (mean-reverting random walk). */
@@ -109,30 +114,47 @@ export function agentSalaryPerDay(s: GameState): number {
   return v
 }
 
+const FUEL_TARGET = [0.3, 0.6, 0.8]
+const FUEL_MONTHS = [3, 6, 12]
+/** The fuel buyer only signs when the contract price, premium included, is at most this part of the normal price.
+ *  (An average of the past year is no yardstick: after a dear year it makes an ordinary price look like a bargain.) */
+const FUEL_BARGAIN = [1, 0.97, 0.95]
+
+/** The market price per kg up to which a fuel buyer of this level buys by itself. */
+export function agentBuyBelow(s: GameState, level: number): number {
+  return (normalFuelPrice(s) * FUEL_BARGAIN[level - 1] * marketFuelPrice(s)) / contractPrice(s, FUEL_MONTHS[level - 1])
+}
+
+/** The player's own rule for the best fuel buyer, or its starting values when never set. */
+export function fuelRule(s: GameState): FuelRule {
+  return s.fuelRule ?? { on: false, below: Math.round(agentBuyBelow(s, 3) * 1000) / 1000, share: FUEL_TARGET[2] }
+}
+
+export function setFuelRule(s: GameState, on: boolean, below: number, share: number) {
+  if (!Number.isFinite(below) || !Number.isFinite(share)) return
+  s.fuelRule = { on: !!on, below: Math.max(0.001, Math.min(100, below)), share: Math.max(0.1, Math.min(1, Math.round(share * 10) / 10)) }
+}
+
+/** Share of the use to fix today. Nobody buys during a crisis. Level 3 also tops up right before a historic crisis and
+ *  can follow the player's own price limit. */
+function shareToBuy(s: GameState, level: number, hedged: number): number {
+  const target = FUEL_TARGET[level - 1]
+  const rule = level === 3 ? fuelRule(s) : null
+  if (level === 3 && fuelCrisisSoon(s, 45)) return Math.max(target, rule?.on ? rule.share : 0) - hedged
+  if (s.events.some((e) => e.kind === 'fuelCrisis')) return 0
+  const market = marketFuelPrice(s)
+  if (rule?.on) return market < rule.below ? rule.share - hedged : 0
+  if (market > agentBuyBelow(s, level)) return 0
+  // Levels 2 and 3 buy in steps, level 1 all at once.
+  return level === 1 ? target - hedged : Math.min(0.2, target - hedged)
+}
+
 /** Daily work of the fuel buyer. Returns contracts it signed. */
 export function runFuelAgent(s: GameState, newId: () => string): FuelContract[] {
   const a = s.agents.fuel
   if (!a) return []
-  const target = [0.3, 0.6, 0.8][a.level - 1]
-  const months = [3, 6, 12][a.level - 1]
-  const hedged = hedgedShare(s)
-  if (hedged >= target - 0.001) return []
-  const market = marketFuelPrice(s)
-  const hist = s.fuelHistory
-  const avg = hist.length ? hist.reduce((v, x) => v + x, 0) / hist.length : market
-  const crisisNow = s.events.some((e) => e.kind === 'fuelCrisis')
-  let buy = 0
-  if (a.level === 1) buy = target - hedged
-  else {
-    // Buy on dips: the price tends to drift back to its average, so a dip locked in for months pays off.
-    const cheap = market <= avg * (a.level === 3 ? 0.96 : 0.98) && !crisisNow
-    const warned = a.level === 3 && fuelCrisisSoon(s, 45)
-    if (warned) buy = target - hedged
-    else if (a.level === 2 && hedged < 0.2) buy = 0.2 - hedged
-    else if (cheap) buy = Math.min(0.2, target - hedged)
-  }
-  buy = Math.floor(buy * 10 + 1e-6) / 10
+  const buy = Math.floor(shareToBuy(s, a.level, hedgedShare(s)) * 10 + 1e-6) / 10
   if (buy < 0.1) return []
-  const c = signContract(s, buy, months, newId(), true)
+  const c = signContract(s, buy, FUEL_MONTHS[a.level - 1], newId(), true)
   return c ? [c] : []
 }

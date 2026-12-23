@@ -1,11 +1,12 @@
 import { useState } from 'react'
 import { useRunningGame } from '../game'
 import { ResearchPanel } from './Research'
-import { setMaintThreshold, setMarketingBudget } from '../engine/actions'
+import { setFuelRule, setMaintThreshold, setMarketingBudget } from '../engine/actions'
 import { DEFAULT_BUDGET, marketingRoom } from '../engine/marketing'
 import { money2020 } from '../engine/economy'
-import { AGENTS, agentMonthly, CONTRACT_MONTHS, contractPrice, hedgedShare, marketFuelPrice } from '../engine/fuel'
+import { AGENTS, agentBuyBelow, agentMonthly, CONTRACT_MONTHS, contractPrice, fuelRule, hedgedShare, marketFuelPrice } from '../engine/fuel'
 import { buyFuelContract, deliveredCount, fireAgent, hireAgent } from '../engine/actions'
+import { NumInput } from './NumInput'
 
 const pct = (v: number) => Math.round(v * 100) + '%'
 
@@ -50,6 +51,7 @@ export function Agents() {
                 {cur && <button className="danger" onClick={() => act((g) => fireAgent(g, d.kind))}>{t('agent.fire')}</button>}
                 {d.kind === 'research' && <ResearchPanel />}
                 {d.kind === 'maintenance' && cur && <MaintThreshold />}
+                {d.kind === 'fuel' && cur?.level === 3 && <FuelBuyerRule />}
                 {d.kind === 'price' && cur && <PriceAgentInfo />}
                 {d.kind === 'marketing' && cur && <MarketingBudget />}
               </>
@@ -134,6 +136,37 @@ function FuelChart({ values }: { values: number[] }) {
     <svg viewBox={`0 0 ${w} ${h}`} className="chart" preserveAspectRatio="none">
       <path d={d} fill="none" stroke="#f08c00" strokeWidth={1.5} vectorEffect="non-scaling-stroke" />
     </svg>
+  )
+}
+
+/** The level 3 fuel buyer: its own judgement, or the player's price limit and share. */
+export function FuelBuyerRule() {
+  const { s, t, money, act } = useRunningGame()
+  const r = fuelRule(s)
+  return (
+    <div className="card inset">
+      <p className="small">{t('fuel.market', { p: money(marketFuelPrice(s) * 1000) })}</p>
+      <label className="inline">
+        <input type="checkbox" checked={r.on} onChange={(e) => { const on = e.target.checked; act((g) => setFuelRule(g, on, r.below, r.share)) }} /> {t('fuelRule.own')}
+      </label>
+      {r.on ? (
+        <div className="row wrap">
+          <label className="inline">
+            {t('fuelRule.below')}
+            <NumInput value={Math.round(r.below * 1000)} min={1} max={100_000} step={5} style={{ width: 90 }} onChange={(v) => act((g) => setFuelRule(g, true, v / 1000, r.share))} />
+          </label>
+          <label className="inline">
+            {t('fuelRule.share')}
+            <select value={r.share} onChange={(e) => { const v = Number(e.target.value); act((g) => setFuelRule(g, true, r.below, v)) }}>
+              {[0.1, 0.2, 0.3, 0.4, 0.5, 0.6, 0.7, 0.8, 0.9, 1].map((v) => <option key={v} value={v}>{pct(v)}</option>)}
+            </select>
+          </label>
+        </div>
+      ) : (
+        <p className="small">{t('fuelRule.auto', { p: money(agentBuyBelow(s, 3) * 1000) })}</p>
+      )}
+      <p className="muted small">{t(s.settings.historicEvents ? 'fuelRule.help' : 'fuelRule.helpNoHistory')}</p>
+    </div>
   )
 }
 

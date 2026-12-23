@@ -319,6 +319,13 @@ export interface Settings {
 
 export type TrafficRights = 'realistic' | 'loose' | 'off'
 
+/** Own buying rule for the level 3 fuel buyer: fix `share` of the use when the market price per kg is under `below`. */
+export interface FuelRule {
+  on: boolean
+  below: number
+  share: number
+}
+
 export interface FuelContract {
   id: string
   startDay: number
@@ -475,6 +482,7 @@ export interface GameState {
   fuelIndex: number // market fuel price multiplier, wanders around 1
   fuelHistory: number[] // market price per kg, last 365 days
   fuelContracts: FuelContract[]
+  fuelRule?: FuelRule
   agents: Partial<Record<AgentKind, Agent>>
   livery?: Livery
   /** Saved livery designs (free to keep, cost money only when painted on planes). */

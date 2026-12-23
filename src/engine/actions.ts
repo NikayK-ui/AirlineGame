@@ -1,5 +1,6 @@
 import * as C from './connections'
 import * as S from './sim'
+import * as FU from './fuel'
 import * as F from './facilities'
 import * as FL from './fleet'
 import * as SU from './subsidiary'
@@ -23,7 +24,7 @@ const LIST = {
   leaseNew: S.leaseNew, leaveAlliance: S.leaveAlliance, openBase: S.openBase, openCargoDivision: S.openCargoDivision, openRoute: S.openRoute,
   renameAlliance: S.renameAlliance, repayLoan: S.repayLoan, saveTemplate: S.saveTemplate, sellPlane: S.sellPlane,
   setAllianceFee: S.setAllianceFee, setAllianceRule: S.setAllianceRule, setCargoPrice: S.setCargoPrice, setConfig: S.setConfig,
-  setMaintThreshold: S.setMaintThreshold, setLivery: S.setLivery, saveDesign: S.saveDesign, deleteDesign: S.deleteDesign, paintSpecial: S.paintSpecial, setSubLivery: S.setSubLivery, setConnectTime: C.setConnectTime, setManualPrice: S.setManualPrice, setMarketingBudget: S.setMarketingBudget, setPrices: S.setPrices, resetPrices: S.resetPrices, setReg: S.setReg, setRegPrefix: S.setRegPrefix, setRegSeries: S.setRegSeries, setReserve: S.setReserve,
+  setMaintThreshold: S.setMaintThreshold, setFuelRule: FU.setFuelRule, setLivery: S.setLivery, saveDesign: S.saveDesign, deleteDesign: S.deleteDesign, paintSpecial: S.paintSpecial, setSubLivery: S.setSubLivery, setConnectTime: C.setConnectTime, setManualPrice: S.setManualPrice, setMarketingBudget: S.setMarketingBudget, setPrices: S.setPrices, resetPrices: S.resetPrices, setReg: S.setReg, setRegPrefix: S.setRegPrefix, setRegSeries: S.setRegSeries, setReserve: S.setReserve,
   setTurnaround: S.setTurnaround, signCodeshare: S.signCodeshare, startCampaign: S.startCampaign, startCheck: S.startCheck,
   startStudy: S.startStudy, startUpgrade: S.startUpgrade, startFacility: F.startFacility, startRetrofit: F.startRetrofit,
   foundSubsidiary: SU.foundSubsidiary, editSubsidiary: SU.editSubsidiary, moveToBrand: SU.moveToBrand, subOrder: SU.subOrder,
@@ -123,6 +124,7 @@ export const setAllianceFee = wrap('setAllianceFee', S.setAllianceFee)
 export const setAllianceRule = wrap('setAllianceRule', S.setAllianceRule)
 export const setCargoPrice = wrap('setCargoPrice', S.setCargoPrice)
 export const setConfig = wrap('setConfig', S.setConfig)
+export const setFuelRule = wrap('setFuelRule', FU.setFuelRule)
 export const setMaintThreshold = wrap('setMaintThreshold', S.setMaintThreshold)
 export const setLivery = wrap('setLivery', S.setLivery)
 export const saveDesign = wrap('saveDesign', S.saveDesign)

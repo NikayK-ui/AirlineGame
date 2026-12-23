@@ -1,5 +1,5 @@
 /** The game version players see. Bump the minor number (1.5, 1.6, ...) for big gameplay updates and the patch number (1.4.1, 1.4.2, ...) for small fixes and add a CHANGELOG entry at the top. */
-export const VERSION = '1.6.2.2'
+export const VERSION = '1.6.2.3'
 
 export interface ChangelogEntry {
   version: string
@@ -9,6 +9,20 @@ export interface ChangelogEntry {
 }
 
 export const CHANGELOG: ChangelogEntry[] = [
+  {
+    version: '1.6.2.3',
+    date: '2026-12-23',
+    nl: [{ title: 'Brandstofinkoper', items: [
+      'Alle niveaus kijken nu naar de normale prijs en tellen de opslag mee. Dat geeft minder verlies.',
+      'Niveau 3 heeft een nieuw vinkje bij Agents: stel zelf in onder welke prijs hij inkoopt en hoeveel procent van je verbruik hij vastlegt.',
+      'Niveau 3 vult nog steeds aan vlak voor een historische oliecrisis.',
+    ] }],
+    en: [{ title: 'Fuel buyer', items: [
+      'All levels now look at the normal price and count the premium. That means fewer losses.',
+      'Level 3 has a new checkbox under Agents: set the price below which it buys and what share of your fuel use it fixes.',
+      'Level 3 still tops up right before a historic oil crisis.',
+    ] }],
+  },
   {
     version: '1.6.2.2',
     date: '2026-12-23',

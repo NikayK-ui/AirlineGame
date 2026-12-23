@@ -1,5 +1,23 @@
 # Airline Game: patchnotes
 
+## Versie 1.6.2.3 (2026-12-23)
+
+### Brandstofinkoper
+
+- Alle niveaus kijken nu naar de normale prijs en tellen de opslag mee. Dat geeft minder verlies.
+- Niveau 3 heeft een nieuw vinkje bij Agents: stel zelf in onder welke prijs hij inkoopt en hoeveel procent van je verbruik hij vastlegt.
+- Niveau 3 vult nog steeds aan vlak voor een historische oliecrisis.
+
+<details><summary>English</summary>
+
+### Fuel buyer
+
+- All levels now look at the normal price and count the premium. That means fewer losses.
+- Level 3 has a new checkbox under Agents: set the price below which it buys and what share of your fuel use it fixes.
+- Level 3 still tops up right before a historic oil crisis.
+
+</details>
+
 ## Versie 1.6.2.2 (2026-12-23)
 
 ### Reservetoestellen

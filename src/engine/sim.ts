@@ -2183,6 +2183,7 @@ function rescaleMoney(s: GameState, f: number) {
     c.price *= f
     c.result *= f
   }
+  if (s.fuelRule) s.fuelRule.below *= f
   s.fuelHistory = s.fuelHistory.map((v) => v * f)
   for (const c of s.campaigns) c.cost *= f
   for (const ai of s.ai) {
