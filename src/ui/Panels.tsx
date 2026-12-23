@@ -28,6 +28,7 @@ import { BaseFacilities, Investments, PlaneRetrofits } from './Facilities'
 import { SubBadge } from './Subsidiary'
 import { LeasesEnding, PlaneContract, ReplaceTool } from './FleetRenewal'
 import { FuelPanel, MaintThreshold } from './Agents'
+import { ReserveAdviser } from './ReserveAdviser'
 import { AirportSearch } from './AirportSearch'
 import { starParts } from '../engine/stars'
 import { Stars } from './Stars'
@@ -285,6 +286,7 @@ export function Fleet({ focus, onFocus }: { focus: string | null; onFocus: (id: 
           </div>
         )}
         <p className="muted small">{t('fleet.reserveHelp')}</p>
+        <ReserveAdviser />
       </div>
       <div className="seg wrap">
         {(['all', 'active', 'reserve', 'delivery', 'service'] as FleetFilter[]).map((f) => (

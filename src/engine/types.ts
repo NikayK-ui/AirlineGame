@@ -115,7 +115,7 @@ export interface Plane {
   /** Fleet renewal: the old plane this new one will replace on delivery, and the other way round. */
   replaces?: string
   replacedBy?: string
-  /** A reserve that went to the hangar becomes a reserve again afterwards. */
+  /** A reserve that went to the hangar or to heavy maintenance becomes a reserve again afterwards. */
   backToReserve?: boolean
   /** Flies for the subsidiary. */
   sub?: boolean
@@ -426,6 +426,8 @@ export interface GameState {
   /** Fleet families the crews are trained for (a new family costs a one-off entry fee). */
   families?: string[]
   menuNotice?: boolean
+  /** Day the reserve adviser was bought (one-off). */
+  reserveAdviser?: number
   /** Fares on long routes were reset once to the 1.6.1.2 suggested fares. */
   longHaulReset?: boolean
   /** Second brand of your own airline (late game). */

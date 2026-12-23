@@ -654,14 +654,25 @@ export function setReserve(s: GameState, planeId: string, reserve: boolean) {
   }
 }
 
+/** Days a plane is away for heavy maintenance (shorter at your own maintenance base). */
+export const CHECK_DAYS = 7
+/** Condition points a plane loses per flight hour. */
+export const WEAR_PER_HOUR = 0.012
+
+/** Chance per day that a plane in service breaks down. */
+export function breakdownChance(age: number, condition: number): number {
+  return 0.0015 * (1 + age / 8) * (1.6 - condition / 100)
+}
+
 export function startCheck(s: GameState, planeId: string) {
   const p = plane(s, planeId)
   if (p.status !== 'active' && p.status !== 'reserve') throw new GameError('err.notActive')
   const cost = checkCost(s, p)
   assertCanSpend(s, cost)
   s.cash -= cost
+  if (p.status === 'reserve') p.backToReserve = true
   p.status = 'check'
-  p.statusUntil = s.day + (baseOf(s, p.base)?.mro ? MRO_CHECK_DAYS : 7)
+  p.statusUntil = s.day + (baseOf(s, p.base)?.mro ? MRO_CHECK_DAYS : CHECK_DAYS)
 }
 
 export function checkCost(s: GameState, p: Plane): number {
@@ -1167,7 +1178,8 @@ export function simulateDay(s: GameState, world = true) {
       const delivered = p.status === 'delivery'
       if (delivered) news(s, 'news.delivered', { type: aircraft(p.typeId).name, reg: p.reg })
       if (p.status === 'check') p.condition = Math.max(p.condition, 95 - planeAgeYears(s, p))
-      p.status = 'active'
+      p.status = p.backToReserve ? 'reserve' : 'active'
+      delete p.backToReserve
       if (delivered) handOver(s, p)
     }
   }
@@ -1196,9 +1208,7 @@ export function simulateDay(s: GameState, world = true) {
   const brokenToday: string[] = []
   for (const p of s.planes) {
     if (p.status !== 'active' || p.schedule.length === 0) continue
-    const age = planeAgeYears(s, p)
-    const chance = 0.0015 * (1 + age / 8) * (1.6 - p.condition / 100)
-    if (rng(s) < chance) {
+    if (rng(s) < breakdownChance(planeAgeYears(s, p), p.condition)) {
       p.status = 'broken'
       p.statusUntil = s.day + 1 + Math.floor(rng(s) * 3)
       brokenToday.push(p.reg)
@@ -1209,8 +1219,11 @@ export function simulateDay(s: GameState, world = true) {
     const p = s.planes.find((x) => x.reg === brokenToday[0])!
     news(s, 'news.broken', { reg: p.reg, type: aircraft(p.typeId).name })
   } else if (brokenToday.length > 1) news(s, 'news.brokenMany', { n: brokenToday.length, regs: brokenToday.slice(0, 5).join(', ') + (brokenToday.length > 5 ? ', …' : '') })
-  // Broken planes first, then planes in the hangar for a retrofit (planned, so a spare can stand in).
-  const out = [...s.planes.filter((p) => p.status === 'broken'), ...s.planes.filter((p) => p.status === 'retrofit')]
+  // The maintenance manager works before the reserves are handed out, so a plane it sends away today is covered at once.
+  runMaintAgent(s)
+  for (let i = reservesFree.length - 1; i >= 0; i--) if (reservesFree[i].status !== 'reserve') reservesFree.splice(i, 1)
+  // Broken planes first, then planes in heavy maintenance or in the hangar for a retrofit (planned, so a spare can stand in).
+  const out = (['broken', 'check', 'retrofit'] as const).flatMap((st) => s.planes.filter((p) => p.status === st))
   for (const p of out) {
     if (p.schedule.length === 0) continue
     const sub = pickReserve(s, p, reservesFree)
@@ -1225,7 +1238,6 @@ export function simulateDay(s: GameState, world = true) {
     for (const n of stepAI(s, () => rng(s))) news(s, n.key, n.params, n.scope)
   }
   for (const st of stepResearch(s, () => rng(s))) news(s, 'news.studyDone', { from: st.from, to: st.to })
-  runMaintAgent(s)
   for (const c of runFuelAgent(s, () => nid(s, 'f'))) {
     news(s, 'news.fuelAgent', { pct: Math.round(c.share * 100), months: Math.round((c.endDay - c.startDay) / 30.4) })
   }
@@ -1389,7 +1401,7 @@ export function simulateDay(s: GameState, world = true) {
       L.fees += fees
       L.gates += gates
       agg.cost += fuel + maint + crew + fees + gates
-      fly.condition = Math.max(0, fly.condition - hours * 0.012)
+      fly.condition = Math.max(0, fly.condition - hours * WEAR_PER_HOUR)
     }
   }
 

@@ -1,5 +1,5 @@
 /** The game version players see. Bump the minor number (1.5, 1.6, ...) for big gameplay updates and the patch number (1.4.1, 1.4.2, ...) for small fixes and add a CHANGELOG entry at the top. */
-export const VERSION = '1.6.2'
+export const VERSION = '1.6.3'
 
 export interface ChangelogEntry {
   version: string
@@ -9,6 +9,20 @@ export interface ChangelogEntry {
 }
 
 export const CHANGELOG: ChangelogEntry[] = [
+  {
+    version: '1.6.3',
+    date: '2026-12-23',
+    nl: [{ title: 'Reserveadviseur', items: [
+      'Nieuw bij Vloot: koop voor €100.000 (eenmalig) een reserveadviseur. Die zegt per basis en vliegtuigtype hoeveel reserves je nodig hebt.',
+      'Reservetoestellen vallen nu ook in bij groot onderhoud, niet alleen bij een defect.',
+      'Een reserve die zelf in groot onderhoud is geweest, wordt daarna weer reserve.',
+    ] }],
+    en: [{ title: 'Reserve adviser', items: [
+      'New under Fleet: buy a reserve adviser for €100,000 (one-off). It tells you per base and aircraft type how many reserves you need.',
+      'Reserve aircraft now also step in during heavy maintenance, not only after a breakdown.',
+      'A reserve that has been in heavy maintenance itself becomes a reserve again afterwards.',
+    ] }],
+  },
   {
     version: '1.6.2',
     date: '2026-12-23',

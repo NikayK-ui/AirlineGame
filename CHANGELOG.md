@@ -1,5 +1,23 @@
 # Airline Game: patchnotes
 
+## Versie 1.6.3 (2026-12-23)
+
+### Reserveadviseur
+
+- Nieuw bij Vloot: koop voor €100.000 (eenmalig) een reserveadviseur. Die zegt per basis en vliegtuigtype hoeveel reserves je nodig hebt.
+- Reservetoestellen vallen nu ook in bij groot onderhoud, niet alleen bij een defect.
+- Een reserve die zelf in groot onderhoud is geweest, wordt daarna weer reserve.
+
+<details><summary>English</summary>
+
+### Reserve adviser
+
+- New under Fleet: buy a reserve adviser for €100,000 (one-off). It tells you per base and aircraft type how many reserves you need.
+- Reserve aircraft now also step in during heavy maintenance, not only after a breakdown.
+- A reserve that has been in heavy maintenance itself becomes a reserve again afterwards.
+
+</details>
+
 ## Versie 1.6.2 (2026-12-23)
 
 ### Vliegvelden in 3D
