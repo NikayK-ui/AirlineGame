@@ -14,6 +14,6 @@ for (const f of readdirSync(from).filter((x) => x.endsWith('.glb') && (!only || 
   const doc = await io.read(`${from}/${f}`)
   doc.setLogger(new Logger(Logger.Verbosity.WARN))
   doc.getRoot().listAnimations().forEach((a) => a.dispose())
-  await doc.transform(dedup(), weld(), prune({ keepAttributes: true }), meshopt({ encoder: MeshoptEncoder, level: 'high', quantizePosition: 14, quantizeNormal: 8, quantizeTexcoord: 14, quantizeColor: 8 }))
+  await doc.transform(dedup({ keepUniqueNames: true }), weld(), prune({ keepAttributes: true }), meshopt({ encoder: MeshoptEncoder, level: 'high', quantizePosition: 14, quantizeNormal: 8, quantizeTexcoord: 14, quantizeColor: 8 }))
   await io.write(`${to}/${f}`, doc)
 }
