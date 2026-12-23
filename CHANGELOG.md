@@ -4,7 +4,7 @@
 
 ### Reserveadviseur
 
-- Nieuw bij Vloot: koop voor €100.000 (eenmalig) een reserveadviseur. Die zegt per basis en vliegtuigtype hoeveel reserves je nodig hebt.
+- Nieuw bij Vloot: vraag de reserveadviseur voor €100.000 hoeveel reserves je nodig hebt, per basis en vliegtuigtype. Het advies geldt voor je vloot van dat moment.
 - Reservetoestellen vallen nu ook in bij groot onderhoud, niet alleen bij een defect.
 - Een reserve die zelf in groot onderhoud is geweest, wordt daarna weer reserve.
 
@@ -12,7 +12,7 @@
 
 ### Reserve adviser
 
-- New under Fleet: buy a reserve adviser for €100,000 (one-off). It tells you per base and aircraft type how many reserves you need.
+- New under Fleet: ask the reserve adviser for €100,000 how many reserves you need, per base and aircraft type. The advice is for your fleet at that moment.
 - Reserve aircraft now also step in during heavy maintenance, not only after a breakdown.
 - A reserve that has been in heavy maintenance itself becomes a reserve again afterwards.
 

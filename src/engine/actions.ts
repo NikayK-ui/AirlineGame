@@ -29,7 +29,7 @@ const LIST = {
   foundSubsidiary: SU.foundSubsidiary, editSubsidiary: SU.editSubsidiary, moveToBrand: SU.moveToBrand, subOrder: SU.subOrder,
   signCleaning: CF.signCleaning, endCleaning: CF.endCleaning,
   setSalary: ST.setSalary, setReserveCrew: ST.setReserveCrew, giveBonus: ST.giveBonus,
-  buyReserveAdviser: RS.buyReserveAdviser,
+  buyReserveAdvice: RS.buyReserveAdvice,
   buyOutLease: FL.buyOutLease, extendLease: FL.extendLease, setLeaseAutoExtend: FL.setLeaseAutoExtend, replacePlanes: FL.replacePlanes, cancelReplace: FL.cancelReplace,
 }
 
@@ -85,9 +85,8 @@ export const replacePlanes = wrap('replacePlanes', FL.replacePlanes)
 export const cancelReplace = wrap('cancelReplace', FL.cancelReplace)
 export { BONUS_COOLDOWN, RESERVE_DEFAULT, RESERVE_MAX, SALARY_FACTOR, STRIKE_WARN_BELOW, bonusCost, bonusProblem, crewShortage, satisfactionParts, shortageAt, staffView } from './staff'
 export type { SalaryLevel } from './staff'
-export { ADVISER_COST, ADVISER_TARGET, reserveAdvice } from './reserves'
-export type { ReserveAdvice } from './reserves'
-export const buyReserveAdviser = wrap('buyReserveAdviser', RS.buyReserveAdviser)
+export { ADVISER_COST } from './reserves'
+export const buyReserveAdvice = wrap('buyReserveAdvice', RS.buyReserveAdvice)
 export const setSalary = wrap('setSalary', ST.setSalary)
 export { CLEAN_LEVELS, CLEAN_SCORE, RENEW_DAYS, TERM_FACTOR, cleaningAt, cleaningExitCost, cleaningMonthly, cleanLevelAt, legroomLevel, spareSpace } from './comfort'
 export const signCleaning = wrap('signCleaning', CF.signCleaning)

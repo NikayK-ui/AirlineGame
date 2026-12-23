@@ -393,6 +393,26 @@ export interface Subsidiary {
   livery?: Livery
 }
 
+/** One aircraft type in a reserve advice. */
+export interface ReserveLine {
+  typeId: string
+  freighter: boolean
+  flying: number // planes with a timetable
+  have: number // reserves on the day of the advice
+  advised: number
+  covered: boolean // with the advice, most lost flights of this type are caught (maybe by a reserve of another type)
+}
+
+/** Reserve advice for one base. */
+export interface ReserveAdvice {
+  base: string
+  sub: boolean // planes of the subsidiary only replace each other
+  lines: ReserveLine[]
+  lost: number // share of the flights that would be lost without any reserve
+  now: number // share of those flights caught by the reserves on the day of the advice
+  then: number // share caught when the advice is followed
+}
+
 /** Staff: salary level, reserve crew and satisfaction (0..100). */
 export interface Staff {
   salary: 'low' | 'market' | 'high'
@@ -426,8 +446,8 @@ export interface GameState {
   /** Fleet families the crews are trained for (a new family costs a one-off entry fee). */
   families?: string[]
   menuNotice?: boolean
-  /** Day the reserve adviser was bought (one-off). */
-  reserveAdviser?: number
+  /** The last advice bought from the reserve adviser, for the fleet of that day. */
+  reserveReport?: { day: number; bases: ReserveAdvice[] }
   /** Fares on long routes were reset once to the 1.6.1.2 suggested fares. */
   longHaulReset?: boolean
   /** Second brand of your own airline (late game). */

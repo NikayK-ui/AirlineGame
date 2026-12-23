@@ -4,10 +4,11 @@ import { MRO_CHECK_DAYS } from './facilities'
 import { newPrice, yearFrac } from './economy'
 import { routeBlockHours } from './winds'
 import { CHECK_DAYS, GameError, MAINT_AT_ONCE, WEAR_PER_HOUR, baseOf, breakdownChance, pickReserve, planeAgeYears, routeProblem } from './sim'
-import { CLASSES, type GameState, type Plane } from './types'
+import { CLASSES, type GameState, type Plane, type ReserveAdvice } from './types'
 
 // ---------- reserve adviser ----------
-// A one-off purchase. For every base it works out how many planes are out on a normal day (breakdowns and heavy
+// Paid per advice: the player pays for one report on the fleet as it is today, and pays again for a new one.
+// For every base it works out how many planes are out on a normal day (breakdowns and heavy
 // maintenance) and which reserves, per aircraft type, catch most of those flights. It replays many days with the same
 // rules the game uses to send in a reserve (pickReserve), so one reserve may serve several types.
 // Weather, strikes, sick crew and ordinary delays are not something a reserve plane can solve.
@@ -27,30 +28,17 @@ const FIT_MIN = 0.7
 const FIT_MAX = 1.7
 const BREAKDOWN_DAYS = 2 // average of 1, 2 or 3 days
 
-export function buyReserveAdviser(s: GameState) {
-  if (s.reserveAdviser !== undefined) return
+/** Buys a report on today's fleet; it replaces the previous one. */
+export function buyReserveAdvice(s: GameState) {
   if (s.financeState === 'administration' || s.financeState === 'bankrupt') throw new GameError('err.administration')
   if (s.cash < ADVISER_COST) throw new GameError('err.noCash')
+  const bases = reserveAdvice(s)
+  if (!bases.length) throw new GameError('adv.noFleet')
+  // A second click on the same day with nothing changed would buy the very same report: do not charge for that.
+  const old = s.reserveReport
+  if (old && old.day === s.day && JSON.stringify(old.bases) === JSON.stringify(bases)) return
   s.cash -= ADVISER_COST
-  s.reserveAdviser = s.day
-}
-
-export interface ReserveLine {
-  typeId: string
-  freighter: boolean
-  flying: number // planes with a timetable
-  have: number // reserves now
-  advised: number
-  covered: boolean // with the advice, most lost flights of this type are caught (maybe by a reserve of another type)
-}
-
-export interface ReserveAdvice {
-  base: string
-  sub: boolean // planes of the subsidiary only replace each other
-  lines: ReserveLine[]
-  lost: number // share of the flights that would be lost without any reserve
-  now: number // share of those flights caught by the reserves you have
-  then: number // share caught when you follow the advice
+  s.reserveReport = { day: s.day, bases }
 }
 
 /** Chance that a plane is broken, and that it is in heavy maintenance, on any day. */
