@@ -17,7 +17,7 @@ import {
   companyValue, delayChance, deliveryPace, isSmallAircraft, isWidebody, lineBusyUntil, orderSchedule, productionLine, effectiveRunway, firstPlaneCap, gateFactor, firstDealMaxSeats, LEASE_PREPAY_MONTHS, leasePrepay,
   isOver, leaseMonthly, leaseNew, subOrder, subReady, ledgerCosts, ledgerIncome, orderTotal, maxExtraWeekly, minTurnaround, openBase, openRoute, planeAgeYears,
   convertPlane, staffCount, planeHoursPerWeek, repayLoan, setCargoPrice, routeProblem, sellPlane, setPrices, resetPrices, setManualPrice, setReg, setReserve,
-  pickReserve, setConnectTime, setTurnaround, slotsAt, slotsUsed, startCheck, startUpgrade, upgradeCost,
+  pickReserve, setConnectTime, setTurnaround, slotsAt, slotsUsed, startCheck, startUpgrade, blockingWork, upgradeCost, worksOf,
 } from '../engine/actions'
 import { CLASSES, type AircraftType, type LedgerDay, type Plane, type Route } from '../engine/types'
 import { AircraftPhoto } from './AircraftPhoto'
@@ -1118,6 +1118,7 @@ function WinterCard({ iata }: { iata: string }) {
   const b = baseOf(s, iata)
   if (!b) return null
   const snow = snowAtAirport(s, iata)
+  const work = blockingWork(b, 'winter')
   return (
     <div className="card inset">
       <h4>{t('winter.title')}</h4>
@@ -1127,10 +1128,10 @@ function WinterCard({ iata }: { iata: string }) {
         <p>{t('winter.other', { name: s.sharedWorks[iata].winter!, pct: Math.round((1 - WINTER_LEFT) * 100) })}</p>
       ) : s.sharedWorks?.[iata]?.building?.includes('winter') ? (
         <p className="muted">{t('winter.otherBuilding')}</p>
-      ) : b.upgrade?.kind === 'winter' ? (
-        <p>{t('ap.upgradeBusy', { date: date(b.upgrade.readyDay) })}</p>
+      ) : work?.kind === 'winter' ? (
+        <p>{t('ap.upgradeBusy', { date: date(work.readyDay) })}</p>
       ) : (
-        <button disabled={!!b.upgrade} onClick={() => act((g) => startUpgrade(g, iata, 'winter'))}>
+        <button disabled={!!work} onClick={() => act((g) => startUpgrade(g, iata, 'winter'))}>
           {t('winter.build', { cost: money(upgradeCost(s, 'winter', iata)), yearly: money(winterYearly(s, iata)), months: Math.round(WINTER_DAYS / 30.4) })}
         </button>
       )}
@@ -1144,6 +1145,8 @@ function AirportCard({ iata }: { iata: string }) {
   const { s, t, money, date, act } = useRunningGame()
   const a = airport(iata)
   const b = baseOf(s, iata)
+  const runwayWork = b && blockingWork(b, 'extraRunway')
+  const buildingWork = b && blockingWork(b, 'hub')
   const baseRights = b ? null : baseProblem(s, iata)
   return (
     <div className="card">
@@ -1160,23 +1163,25 @@ function AirportCard({ iata }: { iata: string }) {
       {b ? (
         <>
           <p className="good">{t('ap.isBase')}</p>
-          {b.upgrade ? (
-            <p>{t('ap.upgradeBusy', { date: date(b.upgrade.readyDay) })}</p>
-          ) : (
+          {worksOf(b).map((w) => (
+            <p key={w.kind}>🚧 {t('ap.work.' + w.kind)}: {t('ap.workReady', { date: date(w.readyDay) })}</p>
+          ))}
+          {!(runwayWork && (buildingWork || b.terminal)) && (
             <div className="buttons">
-              <button onClick={() => act((g) => startUpgrade(g, iata, 'runway'))}>{t('ap.upgradeRunway', { cost: money(upgradeCost(s, 'runway', iata)) })}</button>
-              <button onClick={() => act((g) => startUpgrade(g, iata, 'extraRunway'))}>{t('ap.upgradeExtra', { cost: money(upgradeCost(s, 'extraRunway', iata)) })}</button>
-              {!b.terminal && <button onClick={() => act((g) => startUpgrade(g, iata, 'terminal'))}>{t('ap.upgradeTerminal', { cost: money(upgradeCost(s, 'terminal', iata)) })}</button>}
+              {!runwayWork && <button onClick={() => act((g) => startUpgrade(g, iata, 'runway'))}>{t('ap.upgradeRunway', { cost: money(upgradeCost(s, 'runway', iata)) })}</button>}
+              {!runwayWork && <button onClick={() => act((g) => startUpgrade(g, iata, 'extraRunway'))}>{t('ap.upgradeExtra', { cost: money(upgradeCost(s, 'extraRunway', iata)) })}</button>}
+              {!b.terminal && !buildingWork && <button onClick={() => act((g) => startUpgrade(g, iata, 'terminal'))}>{t('ap.upgradeTerminal', { cost: money(upgradeCost(s, 'terminal', iata)) })}</button>}
             </div>
           )}
+          <p className="muted small">{t('ap.worksHelp')}</p>
           <div className="card inset">
             <h4>{t('ap.hub')}</h4>
             {b.hub ? (
               <p className="good">{t('ap.isHub')}</p>
-            ) : b.upgrade?.kind === 'hub' ? null : deliveredCount(s) < HUB_MIN_PLANES ? (
+            ) : buildingWork?.kind === 'hub' ? null : deliveredCount(s) < HUB_MIN_PLANES ? (
               <p className="muted">{t('ap.hubNeed', { n: HUB_MIN_PLANES, have: deliveredCount(s) })}</p>
             ) : (
-              <button className="primary" disabled={!!b.upgrade} onClick={() => act((g) => startUpgrade(g, iata, 'hub'))}>{t('ap.buildHub', { cost: money(upgradeCost(s, 'hub', iata)) })}</button>
+              <button className="primary" disabled={!!buildingWork} onClick={() => act((g) => startUpgrade(g, iata, 'hub'))}>{t('ap.buildHub', { cost: money(upgradeCost(s, 'hub', iata)) })}</button>
             )}
             <p className="muted small">{t('ap.hubHelp')}</p>
             {b.hub && (
@@ -1194,8 +1199,8 @@ function AirportCard({ iata }: { iata: string }) {
           <div className="card inset">
             <h4>{t('ap.lounge')}</h4>
             <p>{(b.lounge ?? 0) > 0 ? t('ap.loungeLevel.' + b.lounge) : t('ap.noLounge')}</p>
-            {(b.lounge ?? 0) < 3 && b.upgrade?.kind !== 'lounge' && (
-              <button disabled={!!b.upgrade} onClick={() => act((g) => startUpgrade(g, iata, 'lounge'))}>
+            {(b.lounge ?? 0) < 3 && buildingWork?.kind !== 'lounge' && (
+              <button disabled={!!buildingWork} onClick={() => act((g) => startUpgrade(g, iata, 'lounge'))}>
                 {t((b.lounge ?? 0) > 0 ? 'ap.loungeUp' : 'ap.loungeBuild', { size: t('ap.loungeSize.' + ((b.lounge ?? 0) + 1)), cost: money(upgradeCost(s, 'lounge', iata)) })}
               </button>
             )}

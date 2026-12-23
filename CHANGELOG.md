@@ -1,5 +1,19 @@
 # Airline Game: patchnotes
 
+## Versie 1.6.1.9 (2026-12-23)
+
+### Vliegvelden
+
+- Je kunt nu een extra baan bouwen (of een baan verlengen) terwijl je hub, terminal, lounge of winterdienst in aanbouw is, en andersom.
+
+<details><summary>English</summary>
+
+### Airports
+
+- You can now build an extra runway (or extend one) while your hub, terminal, lounge or winter service is under construction, and the other way round.
+
+</details>
+
 ## Versie 1.6.1.8 (2026-12-22)
 
 ### Vracht

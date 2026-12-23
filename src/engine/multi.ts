@@ -1,7 +1,7 @@
 import { airport } from './data'
 import { refFare, startCash, yearOf } from './economy'
 import { ACTIONS } from './actions'
-import { GameError, closeRoute, resetLongHaulOnce, pruneWeatherNews, hireAgent, newGame, sellPlane, simulateDay, worldDay } from './sim'
+import { GameError, closeRoute, resetLongHaulOnce, pruneWeatherNews, hireAgent, newGame, sellPlane, simulateDay, worldDay, worksOf } from './sim'
 import { stepFuelMarket } from './fuel'
 import { addBaseRival, stepAI } from './ai'
 import { realNameClash } from './realAirlines'
@@ -168,14 +168,14 @@ function sharedWorksFor(w: World, uid: string): Record<string, SharedWorks> {
   for (const o of Object.values(w.players)) {
     if (o.uid === uid || o.state.financeState === 'bankrupt') continue
     for (const b of o.state.bases) {
-      const busy = b.upgrade && (b.upgrade.kind === 'runway' || b.upgrade.kind === 'extraRunway' || b.upgrade.kind === 'winter') ? b.upgrade.kind : null
-      if (!b.runwayBonus && !b.extraRunways && !b.winter && !busy) continue
+      const busy = worksOf(b).map((x) => x.kind).filter((k) => k === 'runway' || k === 'extraRunway' || k === 'winter')
+      if (!b.runwayBonus && !b.extraRunways && !b.winter && !busy.length) continue
       const x = (out[b.iata] ??= { runwayBonus: 0, extraRunways: 0 })
       x.runwayBonus += b.runwayBonus
       x.extraRunways += b.extraRunways
       if (b.extraRunways) x.runwayOwner = o.state.settings.airlineName
       if (b.winter) x.winter = o.state.settings.airlineName
-      if (busy) (x.building ??= []).push(busy)
+      if (busy.length) (x.building ??= []).push(...busy)
     }
   }
   return out

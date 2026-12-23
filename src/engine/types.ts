@@ -211,7 +211,9 @@ export interface Base {
   lounge?: number // 0..3
   /** Minimum connection time at a hub, minutes (default 60). */
   connectTime?: 45 | 60 | 90
-  upgrade: null | { kind: UpgradeKind; readyDay: number }
+  upgrade: null | Upgrade
+  /** Second construction site: runway works and buildings can run at the same time (see worksOf in sim.ts). */
+  upgrade2?: null | Upgrade
   /** Own maintenance base (MRO) and own catering kitchen: big late-game investments. */
   mro?: boolean
   kitchen?: boolean
@@ -220,6 +222,11 @@ export interface Base {
   /** Earned from other airlines by the winter service, in total. */
   winterEarned?: number
   cleaning?: CleaningContract
+}
+
+export interface Upgrade {
+  kind: UpgradeKind
+  readyDay: number
 }
 
 export type UpgradeKind = 'runway' | 'extraRunway' | 'terminal' | 'hub' | 'lounge' | 'winter'
