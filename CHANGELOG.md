@@ -1,5 +1,21 @@
 # Airline Game: patchnotes
 
+## Versie 1.6.3.1 (2026-12-24)
+
+### Online spelen
+
+- Het spel gebruikt online veel minder data: je krijgt alleen nog wat er veranderd is, niet steeds je hele spel.
+- Je spel controleert zelf of het gelijk loopt met de server en herstelt zich als dat niet zo is.
+
+<details><summary>English</summary>
+
+### Playing online
+
+- The game uses far less data online: you only get what changed, not your whole game every time.
+- Your game checks by itself that it matches the server, and repairs itself when it does not.
+
+</details>
+
 ## Versie 1.6.3 (2026-12-24)
 
 ### Menu en lijsten

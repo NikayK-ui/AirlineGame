@@ -134,7 +134,7 @@ export const decideRequest = (world: string, uid: string, accept: boolean) =>
   call<{ ok: true; requests: JoinRequest[] }>('/api/requests/decide', { world, uid, accept })
 
 export function wsUrl(worldId: string): string {
-  return SERVER_URL.replace(/^http/, 'ws') + `/api/worlds/${worldId}/ws?token=${encodeURIComponent(getToken())}`
+  return SERVER_URL.replace(/^http/, 'ws') + `/api/worlds/${worldId}/ws?sync=1&token=${encodeURIComponent(getToken())}`
 }
 
 export interface ChatMessage {

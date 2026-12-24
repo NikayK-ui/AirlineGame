@@ -4,6 +4,7 @@ import { DEFAULT_LANG, formatDate, formatMoney, translate, type Lang } from './i
 import { awayReport, type AwayReport } from './engine/away'
 import { GameError, MAX_CATCH_UP, catchUp, daysBehind, migrate, newGame, simulateDay } from './engine/sim'
 import { record } from './engine/actions'
+import { applyChange, checksum, type Json } from './engine/sync'
 import type { GameState, Settings } from './engine/types'
 import { setLastWorld, wsUrl, type ChatMessage, type JoinRequest, type OnlineWorld } from './online'
 
@@ -91,6 +92,9 @@ const STEPS_FROM = 2
 const REPORT_FROM = 5
 /** How long one step may take (ms), so the page keeps responding. */
 const STEP_MS = 40
+/** Online: how often the page tells it is still there, and on which of those it also checks that its game is the same as the server's. */
+const PING_MS = 60_000
+const CHECK_EVERY = 10
 /** Online: the last game day you saw, per world and airline. */
 const seenDayKey = (world: string, player: string) => 'airline-game-seen-day-' + world + '-' + player
 
@@ -205,6 +209,21 @@ export function GameProvider({ children }: { children: ReactNode }) {
     let timer: ReturnType<typeof setTimeout> | undefined
     let ping: ReturnType<typeof setInterval> | undefined
     let opened = false
+    // The game exactly as the server last sent it, without the clock. Your own clicks change ref.current, never this.
+    let base: Json = null
+    let sum = 0
+    const show = (at: number, world: OnlineWorld) => {
+      const g = migrate({ ...(structuredClone(base) as unknown as GameState), lastTickAt: at })
+      ref.current = g
+      setOnline(world)
+      if (g) {
+        const key = seenDayKey(worldId, g.playerId ?? '')
+        const missed = g.day - Number(localStorage.getItem(key) ?? g.day)
+        if (missed >= REPORT_FROM) setReport(awayReport(g, missed))
+        localStorage.setItem(key, String(g.day))
+      }
+      bump()
+    }
     const connect = () => {
       setConn('connecting')
       const ws = new WebSocket(wsUrl(worldId))
@@ -213,21 +232,35 @@ export function GameProvider({ children }: { children: ReactNode }) {
         retry = 0
         opened = true
         setConn('open')
-        ping = setInterval(() => ws.readyState === WebSocket.OPEN && ws.send(JSON.stringify({ t: 'ping' })), 60_000)
+        let pings = 0
+        ping = setInterval(() => {
+          if (ws.readyState !== WebSocket.OPEN) return
+          const check = ++pings % CHECK_EVERY === 0 && base !== null
+          ws.send(JSON.stringify(check ? { t: 'ping', sum } : { t: 'ping' }))
+        }, PING_MS)
       }
       ws.onmessage = (e) => {
         const m = JSON.parse(e.data as string)
         if (m.t === 'state') {
-          const g = migrate(m.s)
-          ref.current = g
-          setOnline(m.world)
-          if (g) {
-            const key = seenDayKey(worldId, g.playerId ?? '')
-            const missed = g.day - Number(localStorage.getItem(key) ?? g.day)
-            if (missed >= REPORT_FROM) setReport(awayReport(g, missed))
-            localStorage.setItem(key, String(g.day))
+          const { lastTickAt, ...rest } = m.s
+          base = rest
+          sum = m.sum
+          show(lastTickAt, m.world)
+        } else if (m.t === 'patch') {
+          // Only what changed. If the result is not what the server has, ask for the whole game.
+          try {
+            const next = m.c === undefined ? base : applyChange(base, m.c)
+            if (checksum(next) !== m.sum) throw new Error('sync: checksum')
+            base = next
+            sum = m.sum
+          } catch (err) {
+            console.warn(err)
+            ws.send(JSON.stringify({ t: 'sync' }))
+            return
           }
-          bump()
+          show(m.at, m.world)
+        } else if (m.t === 'at') {
+          if (ref.current) ref.current.lastTickAt = m.at
         } else if (m.t === 'profile') {
           setProfiles((p) => ({ ...p, [m.uid]: m.p }))
         } else if (m.t === 'chatlog') {

@@ -1,5 +1,5 @@
 /** The game version players see. Bump the minor number (1.5, 1.6, ...) for big gameplay updates and the patch number (1.4.1, 1.4.2, ...) for small fixes and add a CHANGELOG entry at the top. */
-export const VERSION = '1.6.3'
+export const VERSION = '1.6.3.1'
 
 export interface ChangelogEntry {
   version: string
@@ -9,6 +9,22 @@ export interface ChangelogEntry {
 }
 
 export const CHANGELOG: ChangelogEntry[] = [
+  {
+    version: '1.6.3.1',
+    date: '2026-12-24',
+    nl: [
+      { title: 'Online spelen', items: [
+        'Het spel gebruikt online veel minder data: je krijgt alleen nog wat er veranderd is, niet steeds je hele spel.',
+        'Je spel controleert zelf of het gelijk loopt met de server en herstelt zich als dat niet zo is.',
+      ] },
+    ],
+    en: [
+      { title: 'Playing online', items: [
+        'The game uses far less data online: you only get what changed, not your whole game every time.',
+        'Your game checks by itself that it matches the server, and repairs itself when it does not.',
+      ] },
+    ],
+  },
   {
     version: '1.6.3',
     date: '2026-12-24',

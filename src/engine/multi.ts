@@ -236,10 +236,15 @@ export function detach(w: World, uid: string) {
 
 /** A player's state with the world attached, as a plain copy for sending to that player. */
 export function playerView(w: World, uid: string): GameState {
+  return JSON.parse(playerViewText(w, uid)) as GameState
+}
+
+/** The same as JSON text. */
+export function playerViewText(w: World, uid: string): string {
   const g = attach(w, uid)
-  const copy = JSON.parse(JSON.stringify(g)) as GameState
+  const text = JSON.stringify(g)
   detach(w, uid)
-  return copy
+  return text
 }
 
 /** Another player's airline as anyone may see it (profile and watching along on the map). */
@@ -346,6 +351,11 @@ export function tickWorld(w: World, now = Date.now(), maxDays = 60): number {
   }
   if (n >= maxDays) host.lastTickAt = now
   return n
+}
+
+/** Is there at least one game day to simulate now? */
+export function dayDue(w: World, now = Date.now()): boolean {
+  return !w.host.paused && now >= nextTickAt(w)
 }
 
 export function nextTickAt(w: World): number {

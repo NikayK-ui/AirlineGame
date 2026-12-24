@@ -5,6 +5,7 @@ import { DurableObject } from 'cloudflare:workers'
 import * as M from '../../src/engine/multi'
 import * as A from '../../src/engine/admin'
 import { GameError } from '../../src/engine/sim'
+import { checksum, diff, type Json } from '../../src/engine/sync'
 import { realNameClash } from '../../src/engine/realAirlines'
 import type { Settings } from '../../src/engine/types'
 
@@ -277,6 +278,22 @@ export class Accounts extends DurableObject<Env> {
 
 const BACKUP_EVERY_MS = 24 * 3600 * 1000
 
+/** What a live connection remembers, also while the world sleeps: whether the page can handle changes only (pages from
+ *  before that always get the whole game), and the checksum of the game it has. */
+interface Conn {
+  sync: boolean
+  sum?: number
+}
+
+/** Each connected player's game as it was before a change, as JSON text. */
+type Before = Map<string, string>
+
+/** A player's game without the clock: that is sent apart, because it moves without anything else changing. */
+function withoutClock(text: string): { view: { [k: string]: Json }; at: number } {
+  const { lastTickAt, ...view } = JSON.parse(text) as { [k: string]: Json }
+  return { view, at: lastTickAt as number }
+}
+
 export class WorldRoom extends DurableObject<Env> {
   world: M.World | null = null
 
@@ -327,7 +344,8 @@ export class WorldRoom extends DurableObject<Env> {
   async join(uid: string, user: string, airlineName: string, homeIata: string) {
     const w = await this.load()
     if (!w) throw new ApiError('mp.noWorld', 404)
-    M.tickWorld(w)
+    await this.tick(w)
+    const before = this.before(w)
     try {
       M.joinWorld(w, uid, user, airlineName, homeIata)
     } catch (e) {
@@ -335,7 +353,7 @@ export class WorldRoom extends DurableObject<Env> {
       throw e
     }
     await this.save()
-    this.broadcast()
+    this.broadcast(before)
   }
 
   /** Would this player be let in now (room, base, airline name)? Checked before a request goes to the founder. */
@@ -396,7 +414,7 @@ export class WorldRoom extends DurableObject<Env> {
   async adminInfo() {
     const w = await this.load()
     if (!w) return null
-    M.tickWorld(w)
+    await this.tick(w)
     return { day: w.host.day, startYear: w.host.settings.startYear, paused: w.host.paused, minutesPerDay: w.host.settings.minutesPerDay, players: A.adminPlayers(w) }
   }
 
@@ -404,7 +422,8 @@ export class WorldRoom extends DurableObject<Env> {
   async admin(kind: string, args: { uid?: string; amount?: number; typeId?: string; count?: number; base?: string; on?: boolean }) {
     const w = await this.load()
     if (!w) throw new ApiError('mp.noWorld', 404)
-    M.tickWorld(w)
+    await this.tick(w)
+    const before = this.before(w)
     try {
       if (kind === 'money') A.adminGiveMoney(w, args.uid ?? '', Number(args.amount))
       else if (kind === 'planes') A.adminGivePlanes(w, args.uid ?? '', String(args.typeId ?? ''), Number(args.count ?? 1), args.base)
@@ -424,7 +443,7 @@ export class WorldRoom extends DurableObject<Env> {
     await this.save()
     await this.schedule()
     if (kind === 'remove') for (const ws of this.ctx.getWebSockets(args.uid ?? '')) ws.close(4003, 'removed')
-    this.broadcast()
+    this.broadcast(before)
     this.sendPlayers()
   }
 
@@ -439,35 +458,90 @@ export class WorldRoom extends DurableObject<Env> {
   async alarm() {
     const w = await this.load()
     if (!w) return
-    const n = M.tickWorld(w)
-    if (n > 0) {
-      await this.save()
-      this.broadcast()
-    }
+    await this.tick(w)
     await this.schedule()
   }
 
-  /** Sends every connected player their own view of the world. */
-  private broadcast(only?: string) {
-    const w = this.world
-    if (!w) return
+  /** Simulates the days that are due and tells everyone. Returns how many days passed. */
+  private async tick(w: M.World): Promise<number> {
+    const before = M.dayDue(w) ? this.before(w) : undefined
+    const n = M.tickWorld(w)
+    if (n > 0) {
+      await this.save()
+      this.broadcast(before)
+    }
+    return n
+  }
+
+  /** The games of the connected players as they are now. Take this before a change, to send only the difference after it. */
+  private before(w: M.World): Before {
+    const out: Before = new Map()
     for (const ws of this.ctx.getWebSockets()) {
       const [uid] = this.ctx.getTags(ws)
-      if (only && uid !== only) continue
-      if (!w.players[uid]) continue
-      try {
-        ws.send(JSON.stringify(this.stateMessage(w, uid)))
-      } catch {
-        /* closed */
+      if (w.players[uid] && !out.has(uid) && this.conn(ws).sync) out.set(uid, M.playerViewText(w, uid))
+    }
+    return out
+  }
+
+  private conn(ws: WebSocket): Conn {
+    return (ws.deserializeAttachment() as Conn | null) ?? { sync: false }
+  }
+
+  /** Sends every connected player (or only one) what changed in their own view of the world. */
+  private broadcast(before?: Before, only?: string) {
+    const w = this.world
+    if (!w) return
+    const byPlayer = new Map<string, WebSocket[]>()
+    for (const ws of this.ctx.getWebSockets()) {
+      const [uid] = this.ctx.getTags(ws)
+      if ((only && uid !== only) || !w.players[uid]) continue
+      byPlayer.set(uid, [...(byPlayer.get(uid) ?? []), ws])
+    }
+    for (const [uid, sockets] of byPlayer) {
+      const text = M.playerViewText(w, uid)
+      if (!sockets.some((ws) => this.conn(ws).sync)) {
+        for (const ws of sockets) this.sendWhole(ws, w, uid, text)
+        continue
+      }
+      const { view, at } = withoutClock(text)
+      const sum = checksum(view)
+      const old = before?.has(uid) ? withoutClock(before.get(uid)!).view : undefined
+      const oldSum = old && checksum(old)
+      let patch: string | undefined
+      for (const ws of sockets) {
+        const c = this.conn(ws)
+        // The whole game when this page has something else than we think: an older version, or a change it never got.
+        if (!c.sync || c.sum === undefined || (c.sum !== sum && c.sum !== oldSum)) {
+          this.sendWhole(ws, w, uid, text, sum)
+          continue
+        }
+        const world = this.worldInfo(w, uid)
+        const msg = c.sum === sum ? JSON.stringify({ t: 'patch', sum, at, world }) : (patch ??= JSON.stringify({ t: 'patch', c: diff(old!, view), sum, at, world }))
+        if (msg.length > text.length) this.sendWhole(ws, w, uid, text, sum)
+        else if (this.send(ws, msg)) ws.serializeAttachment({ sync: true, sum } satisfies Conn)
       }
     }
   }
 
-  private stateMessage(w: M.World, uid: string) {
-    return {
-      t: 'state',
-      s: M.playerView(w, uid),
-      world: { id: w.id, name: w.name, admin: w.admin === uid, invite: w.admin === uid ? w.invite : undefined, players: this.playerList(w) },
+  /** The whole game: when a page connects, for older pages, and when a page turns out to be out of step. */
+  private sendWhole(ws: WebSocket, w: M.World, uid: string, text = M.playerViewText(w, uid), sum?: number) {
+    const c = this.conn(ws)
+    if (c.sync) sum ??= checksum(withoutClock(text).view)
+    // The game is already JSON text, so it goes in as it is.
+    if (this.send(ws, `{"t":"state","sum":${sum ?? 0},"world":${JSON.stringify(this.worldInfo(w, uid))},"s":${text}}`) && c.sync) ws.serializeAttachment({ sync: true, sum } satisfies Conn)
+  }
+
+  private send(ws: WebSocket, msg: string): boolean {
+    try {
+      ws.send(msg)
+      return true
+    } catch {
+      return false // closed
+    }
+  }
+
+  private worldInfo(w: M.World, uid: string) {
+    return { id: w.id, name: w.name, admin: w.admin === uid, invite: w.admin === uid ? w.invite : undefined, players: this.playerList(w),
     }
   }
 
@@ -539,9 +613,10 @@ export class WorldRoom extends DurableObject<Env> {
     if (!w || !w.players[uid]) return new Response('not in world', { status: 403 })
     const pair = new WebSocketPair()
     this.ctx.acceptWebSocket(pair[1], [uid])
+    pair[1].serializeAttachment({ sync: new URL(req.url).searchParams.get('sync') === '1' } satisfies Conn)
     w.players[uid].lastSeen = Date.now()
-    M.tickWorld(w)
-    pair[1].send(JSON.stringify(this.stateMessage(w, uid)))
+    // A due day already sends this page everything; otherwise it gets the game here.
+    if (!(await this.tick(w))) this.sendWhole(pair[1], w, uid)
     pair[1].send(JSON.stringify({ t: 'chatlog', msgs: (await this.loadChat()).slice(-100) }))
     if (w.admin === uid) {
       const accounts = this.env.ACCOUNTS.get(this.env.ACCOUNTS.idFromName('accounts'))
@@ -556,7 +631,7 @@ export class WorldRoom extends DurableObject<Env> {
     const [uid] = this.ctx.getTags(ws)
     const w = await this.load()
     if (!w || !w.players[uid]) return
-    let msg: { t: string; id?: number; calls?: { name: string; args: unknown[] }[]; on?: boolean; minutes?: number }
+    let msg: { t: string; id?: number; calls?: { name: string; args: unknown[] }[]; on?: boolean; minutes?: number; sum?: number }
     try {
       msg = JSON.parse(typeof message === 'string' ? message : new TextDecoder().decode(message))
     } catch {
@@ -574,7 +649,21 @@ export class WorldRoom extends DurableObject<Env> {
       ws.send(JSON.stringify({ t: 'profile', uid: who, p }))
       return
     }
-    const ticked = M.tickWorld(w)
+    const ticked = await this.tick(w)
+    if (msg.t === 'sync') {
+      // The page noticed that its game no longer matches.
+      this.sendWhole(ws, w, uid)
+      return
+    }
+    if (msg.t === 'ping' && this.conn(ws).sync) {
+      // Nothing to send but the clock. Now and then the page adds its checksum, to be sure both have the same game.
+      await this.save([uid]) // lastSeen
+      if (ticked > 0) await this.schedule()
+      else if (msg.sum !== undefined && msg.sum !== checksum(withoutClock(M.playerViewText(w, uid)).view)) this.sendWhole(ws, w, uid)
+      else this.send(ws, JSON.stringify({ t: 'at', at: w.host.lastTickAt }))
+      return
+    }
+    const before = this.before(w)
     let err: { key: string; params?: Record<string, string | number> } | null = null
     try {
       if (msg.t === 'act') {
@@ -592,12 +681,13 @@ export class WorldRoom extends DurableObject<Env> {
       else err = { key: 'mp.serverError', params: { msg: String(e) } }
     }
     if (msg.id !== undefined) ws.send(JSON.stringify({ t: 'ack', id: msg.id, err }))
-    const everyone = ticked > 0 || msg.t === 'pause' || msg.t === 'speed' || (msg.t === 'act' && !err)
+    const everyone = msg.t === 'pause' || msg.t === 'speed' || (msg.t === 'act' && !err)
     await this.save(everyone ? undefined : [uid])
     if (msg.t === 'pause' || msg.t === 'speed' || ticked > 0) await this.schedule()
     // Your own actions change what others see (competition, slots, used market), so everyone gets a fresh view.
-    if (everyone) this.broadcast()
-    else this.broadcast(uid)
+    // After a refused action you get your real game back.
+    if (everyone) this.broadcast(before)
+    else this.broadcast(before, uid)
   }
 
   async webSocketClose(ws: WebSocket, code: number) {
