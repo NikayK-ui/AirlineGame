@@ -1,5 +1,5 @@
 /** The game version players see. Bump the minor number (1.5, 1.6, ...) for big gameplay updates and the patch number (1.4.1, 1.4.2, ...) for small fixes and add a CHANGELOG entry at the top. */
-export const VERSION = '1.6.2.3'
+export const VERSION = '1.6.3'
 
 export interface ChangelogEntry {
   version: string
@@ -9,6 +9,46 @@ export interface ChangelogEntry {
 }
 
 export const CHANGELOG: ChangelogEntry[] = [
+  {
+    version: '1.6.3',
+    date: '2026-12-24',
+    nl: [
+      { title: 'Menu en lijsten', items: [
+        'Vijf hoofdgroepen in plaats van 16 tabbladen: Overzicht, Vloot, Netwerk, Markt en Bedrijf.',
+        'Vliegtuig indelen: zoek op registratie of type en zie meteen welke toestellen passen en hoeveel uur ze vrij hebben.',
+        'Een route kiezen bij een vliegtuig werkt nu op dezelfde manier.',
+        'Overzicht heeft een takenlijst met een knop naar de plek waar je het oplost.',
+        'Verkopen, teruggeven en een route sluiten vragen om een tweede klik.',
+      ] },
+      { title: 'Sneller', items: [
+        'Een speldag wordt bij een grote vloot ongeveer drie keer zo snel berekend.',
+        'Was je weg? Dan zie je een voortgangsbalk en daarna een kort verslag.',
+      ] },
+      { title: 'Cijfers', items: [
+        'Omzet telt nu alles mee, ook vracht en verkoop aan boord. Omzet min kosten is de winst.',
+        'Bij Routes zie je wat er na de routewinst nog afgaat, zoals lease, kantoor en belasting.',
+        'Markt, stoelen en bezetting per klasse staan samen in één tabel.',
+      ] },
+    ],
+    en: [
+      { title: 'Menu and lists', items: [
+        'Five main groups instead of 16 tabs: Overview, Fleet, Network, Market and Company.',
+        'Assigning an aircraft: search by registration or type and see at once which aircraft fit and how many hours they have free.',
+        'Choosing a route for an aircraft now works the same way.',
+        'Overview has a to-do list with a button to the place where you can fix it.',
+        'Selling or returning an aircraft and closing a route ask for a second click.',
+      ] },
+      { title: 'Faster', items: [
+        'With a large fleet, a game day is calculated about three times as fast.',
+        'Been away? You see a progress bar and then a short report.',
+      ] },
+      { title: 'Numbers', items: [
+        'Revenue now counts everything, including cargo and on-board sales. Revenue minus costs is the profit.',
+        'Routes shows what still comes off the route profit, such as leases, office and tax.',
+        'Market, seats and load per class are together in one table.',
+      ] },
+    ],
+  },
   {
     version: '1.6.2.3',
     date: '2026-12-23',

@@ -6,7 +6,17 @@ export interface RangeCircle {
   label: string
 }
 
+/** A place in the game to jump to. */
+export interface GoTo {
+  tab: 'finance' | 'airports' | 'routes'
+  airport?: string
+  route?: string
+  /** Part of the tab to scroll to (the element with id "section-..."). */
+  section?: string
+}
+
 export interface UiState {
+  goTo: (to: GoTo) => void
   range: RangeCircle | null
   setRange: (r: RangeCircle | null) => void
   openTemplate: (typeId: string, templateId?: string) => void
@@ -19,7 +29,7 @@ export interface UiState {
   setSpectate: (key: string | null) => void
 }
 
-export const UiContext = createContext<UiState>({ range: null, setRange: () => {}, openTemplate: () => {}, focusAirline: null, setFocusAirline: () => {}, openProfile: () => {}, spectate: null, setSpectate: () => {} })
+export const UiContext = createContext<UiState>({ goTo: () => {}, range: null, setRange: () => {}, openTemplate: () => {}, focusAirline: null, setFocusAirline: () => {}, openProfile: () => {}, spectate: null, setSpectate: () => {} })
 
 export function useUi() {
   return useContext(UiContext)

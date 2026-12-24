@@ -1,5 +1,49 @@
 # Airline Game: patchnotes
 
+## Versie 1.6.3 (2026-12-24)
+
+### Menu en lijsten
+
+- Vijf hoofdgroepen in plaats van 16 tabbladen: Overzicht, Vloot, Netwerk, Markt en Bedrijf.
+- Vliegtuig indelen: zoek op registratie of type en zie meteen welke toestellen passen en hoeveel uur ze vrij hebben.
+- Een route kiezen bij een vliegtuig werkt nu op dezelfde manier.
+- Overzicht heeft een takenlijst met een knop naar de plek waar je het oplost.
+- Verkopen, teruggeven en een route sluiten vragen om een tweede klik.
+
+### Sneller
+
+- Een speldag wordt bij een grote vloot ongeveer drie keer zo snel berekend.
+- Was je weg? Dan zie je een voortgangsbalk en daarna een kort verslag.
+
+### Cijfers
+
+- Omzet telt nu alles mee, ook vracht en verkoop aan boord. Omzet min kosten is de winst.
+- Bij Routes zie je wat er na de routewinst nog afgaat, zoals lease, kantoor en belasting.
+- Markt, stoelen en bezetting per klasse staan samen in één tabel.
+
+<details><summary>English</summary>
+
+### Menu and lists
+
+- Five main groups instead of 16 tabs: Overview, Fleet, Network, Market and Company.
+- Assigning an aircraft: search by registration or type and see at once which aircraft fit and how many hours they have free.
+- Choosing a route for an aircraft now works the same way.
+- Overview has a to-do list with a button to the place where you can fix it.
+- Selling or returning an aircraft and closing a route ask for a second click.
+
+### Faster
+
+- With a large fleet, a game day is calculated about three times as fast.
+- Been away? You see a progress bar and then a short report.
+
+### Numbers
+
+- Revenue now counts everything, including cargo and on-board sales. Revenue minus costs is the profit.
+- Routes shows what still comes off the route profit, such as leases, office and tax.
+- Market, seats and load per class are together in one table.
+
+</details>
+
 ## Versie 1.6.2.3 (2026-12-23)
 
 ### Brandstofinkoper

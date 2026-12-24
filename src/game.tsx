@@ -1,7 +1,8 @@
 import type { PublicAirline } from './engine/profile'
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { DEFAULT_LANG, formatDate, formatMoney, translate, type Lang } from './i18n'
-import { GameError, catchUp, migrate, newGame, simulateDay } from './engine/sim'
+import { awayReport, type AwayReport } from './engine/away'
+import { GameError, MAX_CATCH_UP, catchUp, daysBehind, migrate, newGame, simulateDay } from './engine/sim'
 import { record } from './engine/actions'
 import type { GameState, Settings } from './engine/types'
 import { setLastWorld, wsUrl, type ChatMessage, type JoinRequest, type OnlineWorld } from './online'
@@ -73,6 +74,26 @@ const THEME_KEY = 'airline-game-theme'
 
 const GameContext = createContext<Ctx | null>(null)
 
+/** Making up for the days you were away, and the report afterwards. Kept apart from the game itself, so that the
+ *  progress bar can move without redrawing the whole game. */
+interface Away {
+  /** Set while the missed days are being simulated. first: the game was only just opened. */
+  progress: { done: number; total: number; first: boolean } | null
+  report: AwayReport | null
+  closeReport: () => void
+}
+
+const AwayContext = createContext<Away>({ progress: null, report: null, closeReport: () => {} })
+
+/** From this many missed days on, they are simulated in small steps with a progress bar. */
+const STEPS_FROM = 2
+/** From this many missed days on, you get a report. */
+const REPORT_FROM = 5
+/** How long one step may take (ms), so the page keeps responding. */
+const STEP_MS = 40
+/** Online: the last game day you saw, per world and airline. */
+const seenDayKey = (world: string, player: string) => 'airline-game-seen-day-' + world + '-' + player
+
 export function GameProvider({ children }: { children: ReactNode }) {
   // The page always opens on the start menu, so you pick which game to play.
   const [worldId, setWorldId] = useState('')
@@ -110,19 +131,64 @@ export function GameProvider({ children }: { children: ReactNode }) {
     if (ref.current && !worldId) localStorage.setItem(SAVE_KEY, JSON.stringify(ref.current))
   }, [worldId])
 
+  const [progress, setProgress] = useState<Away['progress']>(null)
+  const [report, setReport] = useState<AwayReport | null>(null)
+  const stepping = useRef(false)
+
+  /** Solo: simulates the missed days bit by bit. Returns false when there are too few to bother. */
+  const catchUpInSteps = useCallback((first: boolean): boolean => {
+    const s = ref.current
+    if (!s) return false
+    const total = daysBehind(s, Date.now())
+    if (total < STEPS_FROM) return false
+    const ms = s.settings.minutesPerDay * 60_000
+    let done = 0
+    stepping.current = true
+    setProgress({ done, total, first })
+    const step = () => {
+      const t0 = performance.now()
+      try {
+        while (done < total && performance.now() - t0 < STEP_MS) {
+          simulateDay(s)
+          s.lastTickAt += ms
+          done++
+        }
+      } catch (e) {
+        // Never leave the player behind a progress bar: carry on from the days that did work.
+        console.error(e)
+        s.lastTickAt = Date.now()
+        done = total
+      }
+      if (done < total) {
+        setProgress({ done, total, first })
+        setTimeout(step, 0)
+        return
+      }
+      if (total >= MAX_CATCH_UP) s.lastTickAt = Date.now()
+      stepping.current = false
+      save()
+      setProgress(null)
+      if (total >= REPORT_FROM) setReport(awayReport(s, total))
+      bump()
+    }
+    setTimeout(step, 0)
+    return true
+  }, [bump, save])
+
   // Real-time clock: simulate the days that passed (solo), or just redraw for the moving planes (online).
   useEffect(() => {
     const id = setInterval(() => {
       const s = ref.current
-      if (!s) return
+      if (!s || stepping.current) return
       if (!worldId) {
+        if (catchUpInSteps(false)) return
         const n = catchUp(s, Date.now())
         if (n > 0) save()
       }
       bump()
     }, 1000)
     return () => clearInterval(id)
-  }, [bump, save, worldId])
+  }, [bump, save, worldId, catchUpInSteps])
 
   const t = useCallback((key: string, params?: Record<string, string | number>) => translate(lang, key, params), [lang])
 
@@ -152,8 +218,15 @@ export function GameProvider({ children }: { children: ReactNode }) {
       ws.onmessage = (e) => {
         const m = JSON.parse(e.data as string)
         if (m.t === 'state') {
-          ref.current = migrate(m.s)
+          const g = migrate(m.s)
+          ref.current = g
           setOnline(m.world)
+          if (g) {
+            const key = seenDayKey(worldId, g.playerId ?? '')
+            const missed = g.day - Number(localStorage.getItem(key) ?? g.day)
+            if (missed >= REPORT_FROM) setReport(awayReport(g, missed))
+            localStorage.setItem(key, String(g.day))
+          }
           bump()
         } else if (m.t === 'profile') {
           setProfiles((p) => ({ ...p, [m.uid]: m.p }))
@@ -219,7 +292,7 @@ export function GameProvider({ children }: { children: ReactNode }) {
   const act = useCallback(
     (fn: (s: GameState) => void) => {
       const s = ref.current
-      if (!s) return false
+      if (!s || stepping.current) return false
       try {
         if (worldId) {
           // Run it here at once so the screen responds, and send the same actions to the server, which has the final say.
@@ -264,7 +337,7 @@ export function GameProvider({ children }: { children: ReactNode }) {
       },
       nextDay: () => {
         const s = ref.current
-        if (!s || worldId) return
+        if (!s || worldId || stepping.current) return
         simulateDay(s)
         s.lastTickAt = Date.now()
         save()
@@ -275,6 +348,7 @@ export function GameProvider({ children }: { children: ReactNode }) {
       online: worldId ? online : null,
       conn,
       enterWorld: (id) => {
+        setReport(null)
         seenRequests.current = null
         setJoinRequests([])
         setChat([])
@@ -307,6 +381,8 @@ export function GameProvider({ children }: { children: ReactNode }) {
       playSolo: () => {
         ref.current = loadSolo()
         setScreen(ref.current ? 'home' : 'newSolo')
+        setReport(null)
+        catchUpInSteps(true)
         bump()
       },
       newSolo: () => {
@@ -340,10 +416,20 @@ export function GameProvider({ children }: { children: ReactNode }) {
       setJoinRequests,
     }),
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [lang, t, act, toast, tick, online, conn, worldId, send, screen, theme, dark, chat, unread, profiles, joinRequests],
+    [lang, t, act, toast, tick, online, conn, worldId, send, screen, theme, dark, chat, unread, profiles, joinRequests, catchUpInSteps],
   )
 
-  return <GameContext.Provider value={value}>{children}</GameContext.Provider>
+  const away = useMemo<Away>(() => ({ progress, report, closeReport: () => setReport(null) }), [progress, report])
+
+  return (
+    <GameContext.Provider value={value}>
+      <AwayContext.Provider value={away}>{children}</AwayContext.Provider>
+    </GameContext.Provider>
+  )
+}
+
+export function useAway(): Away {
+  return useContext(AwayContext)
 }
 
 export function useGame(): Ctx {

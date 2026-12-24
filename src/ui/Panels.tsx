@@ -16,7 +16,7 @@ import {
   HUB_MIN_PLANES, USED_MARKET_FROM_DAY, assign, bulkDiscount, deliveredCount, baseCost, baseOf, buyNew, buyPrice, buyUsed, checkCost, closeRoute,
   companyValue, delayChance, deliveryPace, isSmallAircraft, isWidebody, lineBusyUntil, orderSchedule, productionLine, effectiveRunway, firstPlaneCap, gateFactor, firstDealMaxSeats, LEASE_PREPAY_MONTHS, leasePrepay,
   isOver, leaseMonthly, leaseNew, subOrder, subReady, ledgerCosts, ledgerIncome, orderTotal, maxExtraWeekly, minTurnaround, openBase, openRoute, planeAgeYears,
-  convertPlane, staffCount, planeHoursPerWeek, repayLoan, setCargoPrice, routeProblem, sellPlane, setPrices, resetPrices, setManualPrice, setReg, setReserve,
+  convertPlane, staffCount, planeHoursPerWeek, repayLoan, setCargoPrice, sellPlane, setPrices, resetPrices, setManualPrice, setReg, setReserve,
   pickReserve, setConnectTime, setTurnaround, slotsAt, slotsUsed, startCheck, startUpgrade, blockingWork, upgradeCost, worksOf,
 } from '../engine/actions'
 import { CLASSES, type AircraftType, type LedgerDay, type Plane, type Route } from '../engine/types'
@@ -32,8 +32,8 @@ import { ReserveAdviser } from './ReserveAdviser'
 import { AirportSearch } from './AirportSearch'
 import { starParts } from '../engine/stars'
 import { Stars } from './Stars'
-import { useUi } from './uiState'
-import { bellyKg, conversionInfo, fillableCargoWeekly, flightCargoKg, isFreighter, refCargoRate, routeCargoRate, specialLevel, typeSpecialLevel } from '../engine/cargo'
+import { useUi, type GoTo } from './uiState'
+import { bellyKg, conversionInfo, flightCargoKg, isFreighter, refCargoRate, routeCargoRate, specialLevel, typeSpecialLevel } from '../engine/cargo'
 import { rate, tonnes } from './Cargo'
 import { DemandBox } from './Research'
 import { routeBlockHours, showersOnRoute, snowAtAirport } from '../engine/winds'
@@ -45,9 +45,11 @@ function hm(h: number): string {
   const m = Math.round(h * 60)
   return Math.floor(m / 60) + ':' + String(m % 60).padStart(2, '0')
 }
-import { demandEstimate, fillableWeekly, fuzzy, rangeText, researchLevel } from '../engine/research'
+import { fuzzy, researchLevel } from '../engine/research'
 import { rivalName, rivalsOn } from '../engine/ai'
 import { NumInput } from './NumInput'
+import { AssignRow, AssignToRoute } from './Assign'
+import { ConfirmButton } from './ConfirmButton'
 
 const pct = (v: number) => Math.round(v * 100) + '%'
 
@@ -56,7 +58,8 @@ function sumLedger(days: LedgerDay[]) {
   for (const d of days) for (const k of Object.keys(z) as (keyof typeof z)[]) z[k] += d[k] ?? 0
   const L = { day: 0, ...z }
   const costs = ledgerCosts(L)
-  return { ...z, costs, result: ledgerIncome(L) - costs }
+  const income = ledgerIncome(L)
+  return { ...z, income, costs, result: income - costs }
 }
 
 function distKm(a: string, b: string) {
@@ -99,35 +102,78 @@ function StarsCard() {
   )
 }
 
-export function Overview() {
+interface Task {
+  id: string
+  level: 'bad' | 'warn'
+  text: string
+  /** Where the player can do something about it. */
+  button?: { label: string; to: GoTo }
+}
+
+/** Almost empty routes that lose money are listed one by one up to this many. */
+const MAX_EMPTY_ROUTES = 5
+
+/** Everything that needs the player's attention, each with a button to the place where it can be solved. */
+function TaskList() {
   const { s, t, money, date } = useRunningGame()
+  const { goTo } = useUi()
+  const finance = { label: t('todo.finance'), to: { tab: 'finance' } as GoTo }
+  const staff = { label: t('todo.staff'), to: { tab: 'finance', section: 'staff' } as GoTo }
+  const toAirport = (iata: string) => ({ label: t('todo.airport', { iata }), to: { tab: 'airports', airport: iata } as GoTo })
+  const tasks: Task[] = []
+  if (s.financeState === 'bankrupt') tasks.push({ id: 'broke', level: 'bad', text: t('ov.bankrupt') })
+  if (s.financeState === 'administration') tasks.push({ id: 'admin', level: 'bad', text: t('ov.administration', { date: date(s.financeDeadline) }), button: finance })
+  if (s.financeState === 'warning') tasks.push({ id: 'warning', level: 'warn', text: t('ov.warning', { date: date(s.financeDeadline) }), button: finance })
+  const striking = s.staff?.strikeUntil !== undefined && s.day < s.staff.strikeUntil
+  if (striking) tasks.push({ id: 'strike', level: 'bad', text: t('staff.striking', { date: date(s.staff!.strikeUntil!) }), button: staff })
+  else if (s.staff?.strikeWarn !== undefined) tasks.push({ id: 'strikeWarn', level: 'warn', text: t('staff.warned', { pct: 30 }), button: staff })
+  for (const b of s.bases) {
+    if (!s.routes.some((r) => r.from === b.iata || r.to === b.iata)) continue
+    if (!b.cleaning) tasks.push({ id: 'clean' + b.iata, level: 'warn', text: t('clean.alertNone', { iata: b.iata }), button: toAirport(b.iata) })
+    else if (b.cleaning.until - s.day <= 30 && !b.cleaning.next) tasks.push({ id: 'clean' + b.iata, level: 'warn', text: t('clean.alertEnding', { iata: b.iata, date: date(b.cleaning.until) }), button: toAirport(b.iata) })
+  }
+  for (const b of s.bases) {
+    const used = slotsUsed(s, b.iata)
+    const max = slotsAt(s, airport(b.iata))
+    if (used >= max * 0.9) tasks.push({ id: 'slots' + b.iata, level: 'warn', text: t('ov.slotsFull', { iata: b.iata, used, max }), button: toAirport(b.iata) })
+  }
+  const loss = (r: Route) => r.stats.cost - r.stats.revenue
+  const empty = s.routes.filter((r) => r.stats.seats > 0 && r.stats.pax / r.stats.seats < 0.4 && loss(r) > 0).sort((a, b) => loss(b) - loss(a))
+  for (const r of empty.slice(0, MAX_EMPTY_ROUTES)) {
+    tasks.push({ id: 'empty' + r.id, level: 'warn', text: t('ov.emptyRoute', { from: r.from, to: r.to, pct: Math.round((r.stats.pax / r.stats.seats) * 100), loss: money(loss(r)) }), button: { label: t('todo.route'), to: { tab: 'routes', route: r.id } } })
+  }
+  if (empty.length > MAX_EMPTY_ROUTES) tasks.push({ id: 'emptyMore', level: 'warn', text: t('todo.moreRoutes', { n: empty.length - MAX_EMPTY_ROUTES }), button: { label: t('todo.routes'), to: { tab: 'routes' } } })
+  return (
+    <div className="card todo">
+      <h4>{t('todo.title')}{tasks.length > 0 && <span className="muted"> ({tasks.length})</span>}</h4>
+      {tasks.length === 0 && <p className="muted small">✓ {t('todo.none')}</p>}
+      {tasks.map((x) => (
+        <div key={x.id} className={'todo-row ' + x.level}>
+          <span className="grow small">{x.text}</span>
+          {x.button && <button className="small" onClick={() => goTo(x.button!.to)}>{x.button.label}</button>}
+        </div>
+      ))}
+    </div>
+  )
+}
+
+export function Overview() {
+  const { s, t, money, date, lang } = useRunningGame()
+  const nf = (v: number) => Math.round(v).toLocaleString(lang === 'nl' ? 'nl-NL' : 'en-GB')
   const today = sumLedger(s.ledger.slice(-1))
   const month = sumLedger(s.ledger.slice(-30))
   const reserves = s.planes.filter((p) => p.status === 'reserve').length
   const deliveries = s.planes.filter((p) => p.status === 'delivery').sort((a, b) => a.statusUntil - b.statusUntil)
   return (
     <div>
-      {s.financeState === 'warning' && <div className="alert warn">{t('ov.warning', { date: date(s.financeDeadline) })}</div>}
-      {s.financeState === 'administration' && <div className="alert bad">{t('ov.administration', { date: date(s.financeDeadline) })}</div>}
-      {s.financeState === 'bankrupt' && <div className="alert bad">{t('ov.bankrupt')}</div>}
-      {s.staff?.strikeUntil !== undefined && s.day < s.staff.strikeUntil && <div className="alert bad">{t('staff.striking', { date: date(s.staff.strikeUntil) })}</div>}
-      {s.bases.filter((b) => s.routes.some((r) => r.from === b.iata || r.to === b.iata)).map((b) => !b.cleaning
-        ? <div key={'cl' + b.iata} className="alert warn">{t('clean.alertNone', { iata: b.iata })}</div>
-        : b.cleaning.until - s.day <= 30 && !b.cleaning.next ? <div key={'cl' + b.iata} className="alert warn">{t('clean.alertEnding', { iata: b.iata, date: date(b.cleaning.until) })}</div> : null)}
-      {s.staff?.strikeWarn !== undefined && !(s.staff.strikeUntil !== undefined && s.day < s.staff.strikeUntil) && <div className="alert warn">{t('staff.warned', { pct: 30 })}</div>}
       {isOver(s) && <div className="alert">{t('ov.over', { value: money(companyValue(s)) })}</div>}
-      {s.bases.filter((b) => slotsUsed(s, b.iata) >= slotsAt(s, airport(b.iata)) * 0.9).map((b) => (
-        <div key={'slots' + b.iata} className="alert warn small">{t('ov.slotsFull', { iata: b.iata, used: slotsUsed(s, b.iata), max: slotsAt(s, airport(b.iata)) })}</div>
-      ))}
-      {s.routes.filter((r) => r.stats.seats > 0 && r.stats.pax / r.stats.seats < 0.4 && r.stats.revenue < r.stats.cost).slice(0, 5).map((r) => (
-        <div key={'empty' + r.id} className="alert warn small">{t('ov.emptyRoute', { from: r.from, to: r.to, pct: Math.round((r.stats.pax / r.stats.seats) * 100), loss: money(r.stats.cost - r.stats.revenue) })}</div>
-      ))}
       {s.planes.length === 0 && (
         <div className="alert info">
           <p>{t('ov.welcome', { name: s.settings.airlineName })}</p>
           <p>{t('ov.step2')}</p>
         </div>
       )}
+      {s.planes.length > 0 && <TaskList />}
       <StarsCard />
       <div className="tiles">
         <Tile label={t('ov.value')} value={money(companyValue(s))} />
@@ -147,15 +193,15 @@ export function Overview() {
       )}
       <h3>{t('ov.today')}</h3>
       <div className="tiles">
-        <Tile label={t('ov.pax')} value={Math.round(today.pax).toLocaleString()} />
-        <Tile label={t('ov.revenue')} value={money(today.revenue)} />
+        <Tile label={t('ov.pax')} value={nf(today.pax)} />
+        <Tile label={t('ov.revenue')} value={money(today.income)} sub={t('ov.revenueHelp', { tickets: money(today.revenue), other: money(today.income - today.revenue) })} />
         <Tile label={t('ov.costs')} value={money(today.costs)} />
         <Tile label={t('ov.profit')} value={money(today.result)} bad={today.result < 0} />
       </div>
       <h3>{t('ov.month')}</h3>
       <div className="tiles">
-        <Tile label={t('ov.pax')} value={Math.round(month.pax).toLocaleString()} />
-        <Tile label={t('ov.revenue')} value={money(month.revenue)} />
+        <Tile label={t('ov.pax')} value={nf(month.pax)} />
+        <Tile label={t('ov.revenue')} value={money(month.income)} sub={t('ov.revenueHelp', { tickets: money(month.revenue), other: money(month.income - month.revenue) })} />
         <Tile label={t('ov.costs')} value={money(month.costs)} />
         <Tile label={t('ov.profit')} value={money(month.result)} bad={month.result < 0} />
       </div>
@@ -395,9 +441,9 @@ function PlaneCard({ p, open, onToggle }: { p: Plane; open: boolean; onToggle: (
             {conv && !conv.problem && (
               <button onClick={() => act((g) => convertPlane(g, p.id))}>{t('cargo.convert', { cost: money(conv.cost) })}</button>
             )}
-            <button className="danger" onClick={() => act((g) => sellPlane(g, p.id))}>
+            <ConfirmButton className="danger" onConfirm={() => act((g) => sellPlane(g, p.id))}>
               {p.owned ? t('fleet.sell', { value: money(p.value * 0.9) }) : t('fleet.return', { fee: money(p.leaseMonthly * 3) })}
-            </button>
+            </ConfirmButton>
           </div>
         </div>
       )}
@@ -429,34 +475,6 @@ function Turnaround({ p }: { p: Plane }) {
         {v < std && <span className="bad">{t('fleet.belowStd')}</span>}
       </div>
       <button disabled={v === p.turnaround} onClick={() => act((g) => setTurnaround(g, p.id, v))}>{t('fleet.saveTurnaround')}</button>
-    </div>
-  )
-}
-
-function AssignRow({ p }: { p: Plane }) {
-  const { s, t, act } = useRunningGame()
-  const [routeId, setRouteId] = useState('')
-  const [weekly, setWeekly] = useState(7)
-  const r = s.routes.find((x) => x.id === routeId)
-  const max = r ? maxExtraWeekly(s, p, r) + (p.schedule.find((a) => a.routeId === r.id)?.weekly ?? 0) : 0
-  return (
-    <div className="row wrap">
-      <select value={routeId} onChange={(e) => setRouteId(e.target.value)}>
-        <option value="">{t('fleet.pickRoute')}</option>
-        {s.routes.map((x) => {
-          const problem = routeProblem(s, p, x)
-          return (
-            <option key={x.id} value={x.id} disabled={!!problem}>
-              {x.from} ⇄ {x.to} ({x.distance} km){problem ? ' – ' + t(problem) : ''}
-            </option>
-          )
-        })}
-      </select>
-      <NumInput className="num" min={1} value={weekly} onChange={setWeekly} />
-      {r && <button className="link" onClick={() => setWeekly(max)}>{t('fleet.max', { n: max })}</button>}
-      <button className="primary" disabled={!r} onClick={() => r && act((g) => assign(g, p.id, r.id, weekly))}>
-        {t('fleet.assign')}
-      </button>
     </div>
   )
 }
@@ -531,14 +549,13 @@ type RouteSort = 'name' | 'profit' | 'load' | 'distance' | 'pax'
 const CONTINENTS = ['EU', 'NA', 'SA', 'AS', 'AF', 'OC']
 
 export function Routes({ focus, onFocus }: { focus: string | null; onFocus: (id: string | null) => void }) {
-  const { s, t, act } = useRunningGame()
+  const { s, t, money, act } = useRunningGame()
   const [q, setQ] = useState('')
   const [base, setBase] = useState('')
   const [cont, setCont] = useState('')
   const [type, setType] = useState('')
   const [status, setStatus] = useState<RouteStatus>('all')
   const [sort, setSort] = useState<RouteSort>('name')
-  const [armed, setArmed] = useState(false)
   const flying = useMemo(() => {
     const m = new Map<string, Set<string>>()
     for (const p of s.planes) for (const a of p.schedule) {
@@ -578,7 +595,7 @@ export function Routes({ focus, onFocus }: { focus: string | null; onFocus: (id:
         <div className="card filters">
           <div className="row wrap">
             <input placeholder={t('route.search')} value={q} onChange={(e) => setQ(e.target.value)} />
-            <button className="small" onClick={() => { if (!armed) { setArmed(true); setTimeout(() => setArmed(false), 4000) } else { setArmed(false); act((g) => resetPrices(g)) } }}>{t(armed ? 'route.resetAllSure' : 'route.resetAll')}</button>
+            <ConfirmButton className="small" onConfirm={() => act((g) => resetPrices(g))}>{t('route.resetAll')}</ConfirmButton>
             {s.bases.length > 1 && (
               <select value={base} onChange={(e) => setBase(e.target.value)}>
                 <option value="">{t('route.allBases')}</option>
@@ -603,6 +620,11 @@ export function Routes({ focus, onFocus }: { focus: string | null; onFocus: (id:
             ))}
           </div>
           <p className="muted small">{t('route.shown', { n: list.length, total: s.routes.length })}</p>
+          {s.ledger.length > 0 && (() => {
+            const routes = s.routes.reduce((v, r) => v + profit(r), 0)
+            const total = sumLedger(s.ledger.slice(-1)).result
+            return <p className="muted small">{t('route.sum', { routes: money(routes), rest: money(total - routes), total: money(total) })}</p>
+          })()}
         </div>
       )}
       <div className="list">
@@ -711,7 +733,7 @@ function RouteCard({ r, open, onToggle }: { r: Route; open: boolean; onToggle: (
             <span>{airport(r.from).city} → {airport(r.to).city}</span>
             <span>{t('route.load')}: {pct(load)} ({Math.round(r.stats.pax)}/{Math.round(r.stats.seats)})</span>
             <span>{t('route.ontime')}: {pct(r.stats.onTime)}</span>
-            <span>{t('route.profit')}: {money(profit)}</span>
+            <span title={t('route.profitNote')}>{t('route.profit')}: {money(profit)}</span>
             {r.stats.service !== undefined && <span>{t('route.service')}: {Math.round(r.stats.service * 100)}</span>}
             {(r.stats.transfer ?? 0) > 0 && <span>{t('route.transfer')}: {Math.round(r.stats.transfer ?? 0)}</span>}
             {(r.stats.missed ?? 0) >= 0.5 && (
@@ -726,48 +748,19 @@ function RouteCard({ r, open, onToggle }: { r: Route; open: boolean; onToggle: (
               </span>
             )}
             {rivals.length > 0 && <span>{t('route.rivals')}: {rivals.map((x) => `${rivalName(x.ai)} ${x.weekly}/${t('fleet.wk')}`).join(', ')}</span>}
-            {r.stats.market && r.stats.market.total > 0 && (
+            {r.stats.market && r.stats.market.rivals.length > 0 && researchLevel(s) >= 2 && (
               <span>
-                {(() => {
-                  const f = fuzzy(s, r.from, r.to, r.stats.market.total)
-                  return f.error <= 0.05 ? t('route.market', { n: f.mid.toLocaleString(lang === 'nl' ? 'nl-NL' : 'en-GB') }) : t('route.marketRange', { lo: f.lo.toLocaleString(lang === 'nl' ? 'nl-NL' : 'en-GB'), hi: f.hi.toLocaleString(lang === 'nl' ? 'nl-NL' : 'en-GB') })
-                })()} · {t('route.marketYou', { n: Math.round(r.stats.market.you) })}
-                {researchLevel(s) >= 2 && r.stats.market.rivals.map((m) => {
+                {t('route.marketSplit', { n: nf(Math.round(r.stats.market.you)) })}
+                {r.stats.market.rivals.map((m) => {
                   const ai = s.ai.find((a) => a.id === m.id)
-                  return ai ? ` · ${rivalName(ai)} ~${fuzzy(s, r.from, r.to, m.pax).mid.toLocaleString(lang === 'nl' ? 'nl-NL' : 'en-GB')}` : ''
+                  return ai ? ` · ${rivalName(ai)} ~${nf(fuzzy(s, r.from, r.to, m.pax).mid)}` : ''
                 })}
               </span>
             )}
             {(r.stats.cargoCap ?? 0) > 0 && <span>{t('route.cargo')}: {tonnes(r.stats.cargo ?? 0)} / {tonnes(r.stats.cargoCap ?? 0)} · {money(r.stats.cargoRevenue ?? 0)}{(r.stats.cargoSpecial ?? 0) > 0 && <> · ⭐ {t('cargo.specialRoute', { kg: tonnes(r.stats.cargoSpecial ?? 0) })}</>}</span>}
           </div>
-          {CLASSES.some((c) => byClass[c]) && (
-            <table className="agenda small class-table">
-              <caption className="muted small">{t('route.clsCaption')}</caption>
-              <tbody>
-                <tr>
-                  <td />
-                  <td className="muted">{t('route.clsSeats')}</td>
-                  <td className="muted">{t('route.clsPax')}</td>
-                  <td className="muted">{t('route.load')}</td>
-                  <td className="muted">{t('route.clsMarket')}</td>
-                </tr>
-                {CLASSES.filter((c) => byClass[c]).map((c) => {
-                  const x = byClass[c]! // both directions; shown per direction like the demand box below
-                  const f = fuzzy(s, r.from, r.to, x.market / 2, c)
-                  const full = x.seats > 0 && x.pax / x.seats >= 0.98
-                  return (
-                    <tr key={c}>
-                      <td>{t('cls.' + c)}</td>
-                      <td>{x.seats > 0 ? Math.round(x.seats / 2) : '–'}</td>
-                      <td>{x.seats > 0 ? Math.round(x.pax / 2) : '–'}</td>
-                      <td className={full ? 'good' : ''}>{x.seats > 0 ? pct(x.pax / x.seats) : '–'}</td>
-                      <td>{rangeText(f, nf)}</td>
-                    </tr>
-                  )
-                })}
-              </tbody>
-            </table>
-          )}
+          <p className="muted small">{t('route.profitNote')}</p>
+          <DemandBox from={r.from} to={r.to} stats={byClass} />
           {r.stats.snow && (
             <p className="small snow-line">
               ❄ {t(r.stats.snow.cancelled >= 0.5 ? 'route.snowCancel' : 'route.snowDelay', { city: airport(r.stats.snow.at).city, pct: Math.round(r.stats.snow.level * 100), n: Math.round(r.stats.snow.cancelled) })}
@@ -781,7 +774,6 @@ function RouteCard({ r, open, onToggle }: { r: Route; open: boolean; onToggle: (
               </p>
             )
           })()}
-          <DemandBox from={r.from} to={r.to} />
           <h4>{t('route.planes')}</h4>
           {planes.length === 0 ? (
             <p className="muted small">{t('route.none')}</p>
@@ -828,48 +820,10 @@ function RouteCard({ r, open, onToggle }: { r: Route; open: boolean; onToggle: (
           <div className="buttons">
             <button onClick={() => act((g) => { if (!agentPrices) setPrices(g, r.id, prices); setCargoPrice(g, r.id, cargoP) })}>{t('route.save')}</button>
             {!agentPrices && <button onClick={() => setP({ Y: refFare(s, r.distance, 'Y', r.from, r.to), W: refFare(s, r.distance, 'W', r.from, r.to), J: refFare(s, r.distance, 'J', r.from, r.to), F: refFare(s, r.distance, 'F', r.from, r.to) })}>{t('route.toSuggested')}</button>}
-            <button className="danger" onClick={() => act((g) => closeRoute(g, r.id))}>{t('route.close')}</button>
+            <ConfirmButton className="danger" onConfirm={() => act((g) => closeRoute(g, r.id))}>{t('route.close')}</ConfirmButton>
           </div>
         </div>
       )}
-    </div>
-  )
-}
-
-function AssignToRoute({ r }: { r: Route }) {
-  const { s, t, act } = useRunningGame()
-  const [planeId, setPlaneId] = useState('')
-  const [weekly, setWeekly] = useState(7)
-  const candidates = s.planes.filter((p) => p.status !== 'reserve' && !p.schedule.some((a) => a.routeId === r.id))
-  const p = s.planes.find((x) => x.id === planeId)
-  const max = p ? maxExtraWeekly(s, p, r) : 0
-  const study = researchLevel(s) ? { result: demandEstimate(s, r.from, r.to).market } : undefined
-  return (
-    <div className="row wrap">
-      <select value={planeId} onChange={(e) => setPlaneId(e.target.value)}>
-        <option value="">{t('route.pickPlane')}</option>
-        {candidates.map((x) => {
-          const problem = routeProblem(s, x, r)
-          const free = maxExtraWeekly(s, x, r)
-          return (
-            <option key={x.id} value={x.id} disabled={!!problem || free === 0}>
-              {x.reg} {aircraft(x.typeId).name} {problem ? '– ' + t(problem) : `(${t('fleet.max', { n: free })})`}{x.status === 'delivery' ? ' ⏳' : ''}
-            </option>
-          )
-        })}
-      </select>
-      <NumInput className="num" min={1} value={weekly} onChange={setWeekly} />
-      {p && <button className="link" onClick={() => setWeekly(max)}>{t('fleet.max', { n: max })}</button>}
-      <button className="primary" disabled={!p} onClick={() => p && act((g) => assign(g, p.id, r.id, weekly))}>{t('fleet.assign')}</button>
-      {p && study && (() => {
-        const n = isFreighter(p) ? fillableCargoWeekly(s, r, p, max) : fillableWeekly(s, study, r, p.config.cabin, max)
-        return (
-          <p className="small full">
-            🔎 {n > 0 ? t('res.fill', { n, type: aircraft(p.typeId).name }) : t('res.fillNone', { type: aircraft(p.typeId).name })}
-            {n > 0 && n !== weekly && <> <button className="link" onClick={() => setWeekly(n)}>{t('res.fillUse', { n })}</button></>}
-          </p>
-        )
-      })()}
     </div>
   )
 }
@@ -1273,7 +1227,7 @@ export function Finance() {
       </table>
       <CashChart />
       <Investments />
-      <StaffCard />
+      <div id="section-staff"><StaffCard /></div>
       <FuelPanel />
       {s.loan > 0 && (
         <div className="card">

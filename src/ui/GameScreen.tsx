@@ -15,7 +15,7 @@ import { Marketing } from './Marketing'
 import { Cargo } from './Cargo'
 import { Competition } from './Competition'
 import { Rankings } from './Rankings'
-import { UiContext, type RangeCircle } from './uiState'
+import { UiContext, type GoTo, type RangeCircle } from './uiState'
 import { Stars } from './Stars'
 import { Chat } from './Chat'
 import { HelpBar, HelpLayer, HelpList, Tour, restartTour } from './Guide'
@@ -25,7 +25,14 @@ import { RequestList } from './JoinRequests'
 import { RegSeries } from './RegSeries'
 
 type Tab = 'profile' | 'chat' | 'overview' | 'dashboard' | 'fleet' | 'templates' | 'routes' | 'market' | 'marketing' | 'cargo' | 'subsidiary' | 'maintenance' | 'airports' | 'competition' | 'rankings' | 'agents' | 'news' | 'finance'
-const TABS: Tab[] = ['overview', 'dashboard', 'fleet', 'templates', 'routes', 'market', 'marketing', 'cargo', 'subsidiary', 'maintenance', 'airports', 'competition', 'rankings', 'agents', 'news', 'finance']
+/** The main menu: each group shows its own tabs below it. */
+const GROUPS: { id: string; tabs: Tab[] }[] = [
+  { id: 'home', tabs: ['overview', 'dashboard', 'news'] },
+  { id: 'fleet', tabs: ['fleet', 'market', 'templates', 'maintenance'] },
+  { id: 'network', tabs: ['routes', 'airports', 'cargo', 'subsidiary'] },
+  { id: 'market', tabs: ['marketing', 'competition', 'rankings', 'profile'] },
+  { id: 'company', tabs: ['finance', 'agents'] },
+]
 type Layout = 'map' | 'split' | 'panel'
 
 export function GameScreen() {
@@ -51,8 +58,30 @@ export function GameScreen() {
   const [spectate, setSpectate] = useState<string | null>(null)
   const watched = useProfile(spectate)
   const mapState = useMemo(() => (spectate && watched ? spectateState(s, watched) : s), [s, spectate, watched, tick])
+  const group = GROUPS.find((g) => g.tabs.includes(tab))
+  /** The tab each group was last on, so going back to a group brings you where you were. */
+  const lastTab = useRef<Record<string, Tab>>({})
+  useEffect(() => { if (group) lastTab.current[group.id] = tab }, [group, tab])
+  const openTab = (k: Tab) => {
+    setTab(k)
+    if (k === 'templates') setTplFocus({})
+    if (k !== 'fleet' && k !== 'routes' && k !== 'market') setRange(null)
+  }
+  const [section, setSection] = useState<string | null>(null)
+  useEffect(() => {
+    if (!section) return
+    document.getElementById('section-' + section)?.scrollIntoView({ block: 'start' })
+    setSection(null)
+  }, [section])
   const ui = useMemo(
     () => ({
+      goTo: (to: GoTo) => {
+        if (to.airport) setAirportSel(to.airport)
+        if (to.tab === 'routes') setRouteSel(to.route ?? null)
+        setTab(to.tab)
+        bodyRef.current?.scrollTo(0, 0)
+        setSection(to.section ?? null)
+      },
       range,
       setRange,
       focusAirline,
@@ -194,11 +223,17 @@ export function GameScreen() {
           onEmpty={() => setRouteSel(null)}
         />
         <aside className="panel">
-          <nav className="tabs">
-            {[...(profileKey ? (['profile'] as Tab[]) : []), ...(online ? (['chat', ...TABS] as Tab[]) : TABS)].map((k) => (
-              <button key={k} data-tab={k} data-help={'tab.' + k} className={tab === k ? 'on' : ''} onClick={() => { setTab(k); if (k === 'templates') setTplFocus({}); if (k !== 'fleet' && k !== 'routes' && k !== 'market') setRange(null) }}>{t('tab.' + k)}{k === 'chat' && unread > 0 && tab !== 'chat' ? <span className="badge">{unread}</span> : null}</button>
+          <nav className="tabs groups">
+            {GROUPS.map((g) => (
+              <button key={g.id} data-group={g.id} className={group === g ? 'on' : ''} onClick={() => { const k = lastTab.current[g.id]; openTab(k && (k !== 'profile' || profileKey) ? k : g.tabs[0]) }}>{t('group.' + g.id)}</button>
             ))}
+            {online && <button data-tab="chat" data-help="tab.chat" className={tab === 'chat' ? 'on' : ''} onClick={() => openTab('chat')}>{t('tab.chat')}{unread > 0 && tab !== 'chat' ? <span className="badge">{unread}</span> : null}</button>}
           </nav>
+          {group && <nav className="tabs">
+            {group.tabs.filter((k) => k !== 'profile' || profileKey).map((k) => (
+              <button key={k} data-tab={k} data-help={'tab.' + k} className={tab === k ? 'on' : ''} onClick={() => openTab(k)}>{t('tab.' + k)}</button>
+            ))}
+          </nav>}
           <div className="panel-body" ref={bodyRef}>
             {tab === 'profile' && profileKey && <Profile id={profileKey} onClose={() => { setProfileKey(null); setTab('competition') }} />}
             {tab === 'chat' && online && <Chat />}

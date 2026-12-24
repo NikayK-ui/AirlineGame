@@ -292,12 +292,32 @@ function dayCells(day: number): RainCell[][] {
   return showerCache.cells
 }
 
-/** Strongest shower a path crosses in one set of cells (0 = none). */
+/** Showers weaker than this do not bother a flight. */
+const WEAK = 0.35
+
+/** Strongest shower a path crosses in one set of cells (0 = none, or only weak ones). */
 function worstOnPath(cells: RainCell[], pts: [number, number][]): number {
-  let worst = 0
+  // The box around the path: most cells are far outside it and need no exact check.
+  let south = 90
+  let north = -90
+  let west = Infinity
+  let east = -Infinity
+  for (const [lon, lat] of pts) {
+    if (lat < south) south = lat
+    if (lat > north) north = lat
+    if (lon < west) west = lon
+    if (lon > east) east = lon
+  }
+  let worst = WEAK
   for (const c of cells) {
     if (c.strength <= worst) continue
+    const m = c.size + 1e-6
+    if (c.lat + m < south || c.lat - m > north) continue
     const k = Math.cos((c.lat * Math.PI) / 180)
+    const w = ((west - c.lon + 540) % 360) - 180
+    const e = ((east - c.lon + 540) % 360) - 180
+    // Only when the path does not cross the line opposite the cell, because there the degrees jump by 360.
+    if (Math.abs(e - w - (east - west)) < 1e-6 && (w * k > m || e * k < -m)) continue
     for (let i = 1; i < pts.length; i++) {
       // distance from the cell to the leg between two path points, in degrees
       let [ax, ay] = pts[i - 1]
@@ -316,12 +336,12 @@ function worstOnPath(cells: RainCell[], pts: [number, number][]): number {
       }
     }
   }
-  return worst
+  return worst > WEAK ? worst : 0
 }
 
 /** How strong the thunderstorms (cumulonimbus) are that the route meets today, averaged over the day (0 = none, 1 = all
  *  day in the heart of a storm). Pilots fly round these; ordinary rain and snow they fly straight through, and that only
- *  slows the approach (see rainAtAirport). Weak cells (below 0.35) do not count. */
+ *  slows the approach (see rainAtAirport). Weak cells (WEAK and below) do not count. */
 export function showersOnRoute(s: GameState, r: Pick<Route, 'from' | 'to'>): number {
   setStorms(s.events)
   dayCells(s.day)
@@ -332,8 +352,7 @@ export function showersOnRoute(s: GameState, r: Pick<Route, 'from' | 'to'>): num
   const pts = routePath(r.from, r.to)
   let sum = 0
   for (const cells of sets) {
-    const w = worstOnPath(cells, pts)
-    if (w > 0.35) sum += w
+    sum += worstOnPath(cells, pts)
   }
   const v = sum / sets.length
   routeCache.set(key, v)
@@ -352,7 +371,7 @@ export function rainAtAirport(s: GameState, iata: string): number {
   for (const cells of sets) {
     let worst = 0
     for (const c of cells) {
-      if (c.snow || c.strength <= worst) continue
+      if (c.snow || c.strength <= worst || Math.abs(a.lat - c.lat) > c.size) continue
       const dx = (((a.lon - c.lon + 540) % 360) - 180) * k
       if (Math.hypot(dx, a.lat - c.lat) <= c.size) worst = c.strength
     }

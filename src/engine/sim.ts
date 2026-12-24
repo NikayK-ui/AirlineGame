@@ -1748,7 +1748,16 @@ export function simulateDay(s: GameState, world = true) {
 }
 
 /** Simulates the days that passed in real time since the last tick. Returns days simulated. */
-export function catchUp(s: GameState, now: number, maxDays = 400): number {
+/** Most days a game makes up for in one go after you were away. */
+export const MAX_CATCH_UP = 400
+
+/** How many game days have passed since the last simulated one. */
+export function daysBehind(s: GameState, now: number, maxDays = MAX_CATCH_UP): number {
+  if (s.paused) return 0
+  return Math.min(maxDays, Math.max(0, Math.floor((now - s.lastTickAt) / (s.settings.minutesPerDay * 60_000))))
+}
+
+export function catchUp(s: GameState, now: number, maxDays = MAX_CATCH_UP): number {
   if (s.paused) {
     s.lastTickAt = now
     return 0
@@ -1781,7 +1790,7 @@ export function ledgerCosts(L: LedgerDay): number {
   )
 }
 
-/** Ticket revenue plus on-board sales. */
+/** Everything that came in: tickets, on-board sales, cargo, points, alliance and facility income. */
 export function ledgerIncome(L: LedgerDay): number {
   return L.revenue + (L.onboardSales ?? 0) + (L.pointsSales ?? 0) + (L.cargoRevenue ?? 0) + (L.allianceIncome ?? 0) + (L.facilityIncome ?? 0)
 }

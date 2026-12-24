@@ -1,4 +1,5 @@
-import { GameProvider, useGame } from './game'
+import { GameProvider, useAway, useGame } from './game'
+import { AwayReportCard, CatchUpBar } from './ui/Away'
 import { GameScreen } from './ui/GameScreen'
 import { NewGame } from './ui/NewGame'
 import { Online } from './ui/Online'
@@ -6,8 +7,11 @@ import { Start } from './ui/Start'
 
 function Inner() {
   const { s, toast, conn, t, screen: which, goHome } = useGame()
+  const { progress, report } = useAway()
   let screen
-  if (s) screen = <GameScreen />
+  // The game itself opens once the missed days are done: drawing it meanwhile only slows them down.
+  if (s && progress?.first) screen = <div className="newgame" />
+  else if (s) screen = <GameScreen />
   else if (conn !== 'off')
     screen = (
       <div className="newgame">
@@ -23,6 +27,8 @@ function Inner() {
   return (
     <>
       {screen}
+      {progress && <CatchUpBar done={progress.done} total={progress.total} />}
+      {s && !progress && report && <AwayReportCard />}
       {toast && <div className="toast">{toast}</div>}
     </>
   )
