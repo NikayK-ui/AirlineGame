@@ -15,7 +15,7 @@ export const CHANGELOG: ChangelogEntry[] = [
     nl: [
       { title: 'Samen spelen', items: [
         'Nodig een andere speler uit voor je alliantie: die krijgt een voorstel en zegt zelf ja of nee.',
-        'Sluit een codeshare met een andere speler. Reizigers stappen over tussen jullie vluchten, op stoelen die nog leeg zijn, en jullie delen de ticketprijs naar afstand.',
+        'Sluit een codeshare met een andere speler. Reizigers stappen over tussen jullie vluchten, op jullie bases en op bestemmingen waar jullie allebei vliegen. Ze vullen lege stoelen en jullie delen de ticketprijs naar afstand.',
         'Leidt een speler de alliantie, dan betaal je als lid de contributie die de leider kiest, en de leider krijgt dat geld.',
       ] },
       { title: 'Routes', items: [
@@ -25,7 +25,7 @@ export const CHANGELOG: ChangelogEntry[] = [
     en: [
       { title: 'Playing together', items: [
         'Invite another player to your alliance: they get a proposal and say yes or no.',
-        'Sign a codeshare with another player. Travellers connect between your flights, on seats that are still empty, and you split the fare by distance.',
+        'Sign a codeshare with another player. Travellers connect between your flights, at your bases and at destinations you both fly to. They fill empty seats and you split the fare by distance.',
         'When a player leads the alliance, members pay the fee that leader sets, and the leader receives it.',
       ] },
       { title: 'Routes', items: [

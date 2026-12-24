@@ -122,6 +122,11 @@ export function codeshareDay(w: GameState, players: Map<string, GameState>) {
     const day = { pax: 0, revenue: { [d.from]: 0, [d.to]: 0 } as Record<string, number> }
     const hubs = new Map<string, Base[]>()
     for (const x of [...a.bases, ...b.bases]) hubs.set(x.iata, [...(hubs.get(x.iata) ?? []), x])
+    // After the bases: destinations both fly to. The same trip can go through many of them, so what one pair of
+    // cities yields in all is limited (`used`).
+    const servedByA = new Set(a.routes.flatMap((r) => [r.from, r.to]))
+    for (const r of b.routes) for (const x of [r.from, r.to]) if (servedByA.has(x) && !hubs.has(x)) hubs.set(x, [])
+    const used = new Map<string, number>()
     for (const [hub, bases] of hubs) {
       const legs = (uid: string, g: GameState) => g.routes.filter((r) => (r.from === hub || r.to === hub) && r.stats.seats > 0 && (weekly.get(uid)!.get(r.id) ?? 0) > 0)
       const legsA = legs(d.from, a)
@@ -133,9 +138,12 @@ export function codeshareDay(w: GameState, players: Map<string, GameState>) {
       const pairsB = flownBy(b)
       const ownA = a.bases.some((x) => x.iata === hub && x.hub)
       const ownB = b.bases.some((x) => x.iata === hub && x.hub)
-      // Changing planes works at any base of the two; a real hub there makes it twice as attractive.
+      // Changing planes works at any base of the two; a real hub there makes it twice as attractive. At a destination
+      // that is nobody's base (no own staff, no matched times) half as many change as at a base without a hub.
       const hubBase = bases.find((x) => x.hub)
       const ct = connectTimeOf(hubBase ?? bases[0])
+      const place = hubBase ? 1 : bases.length ? 0.5 : 0.25
+      const most = bases.length ? 1.15 : 0.5
       for (const r1 of legsA) {
         for (const r2 of legsB) {
           const from = end(r1)
@@ -150,7 +158,7 @@ export function codeshareDay(w: GameState, players: Map<string, GameState>) {
           const detour = (r1.distance + r2.distance) / km
           if (detour > 1.8) continue
           const direct = pairsA.has(from + to) || pairsB.has(from + to)
-          const factor = Math.max(0, 1 - (detour - 1) * 1.1) * (direct ? 0.3 : 0.6) * (hubBase ? 1 : 0.5) * CONNECT_DEMAND[ct]
+          const factor = Math.max(0, 1 - (detour - 1) * 1.1) * (direct ? 0.3 : 0.6) * place * CONNECT_DEMAND[ct]
           if (factor <= 0) continue
           const flights = Math.min(weekly.get(d.from)!.get(r1.id)!, weekly.get(d.to)!.get(r2.id)!)
           const service = ((r1.stats.service ?? 0) + (r2.stats.service ?? 0)) / 2
@@ -162,8 +170,12 @@ export function codeshareDay(w: GameState, players: Map<string, GameState>) {
             const ref = refFare(w, km, c, from, to)
             const fare = ref * 0.9 * CONNECT_FARE[ct]
             const share = marketShare(w, fare, ref, c, 0.85, flights, service, (a.reputation + b.reputation) / 2)
-            const pax = Math.min(marketDemand(w, from, to, km, c) * factor * share, free)
+            const market = marketDemand(w, from, to, km, c) * share
+            const key = (from < to ? from + to : to + from) + c
+            const before = used.get(key) ?? 0
+            const pax = Math.min(market * factor, market * (direct ? 0.3 : 0.6) * most - before, free)
             if (pax <= 0) continue
+            used.set(key, before + pax)
             const revenue = pax * 2 * fare * revMult
             for (const [uid, r, part] of [[d.from, r1, w1], [d.to, r2, 1 - w1]] as const) {
               const x = extraOf(uid, r)
