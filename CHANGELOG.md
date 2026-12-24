@@ -1,5 +1,31 @@
 # Airline Game: patchnotes
 
+## Versie 1.6.4 (2026-12-24)
+
+### Samen spelen
+
+- Nodig een andere speler uit voor je alliantie: die krijgt een voorstel en zegt zelf ja of nee.
+- Sluit een codeshare met een andere speler. Reizigers stappen over tussen jullie vluchten, op stoelen die nog leeg zijn, en jullie delen de ticketprijs naar afstand.
+- Leidt een speler de alliantie, dan betaal je als lid de contributie die de leider kiest, en de leider krijgt dat geld.
+
+### Routes
+
+- Op elke route zie je een grafiek met winst en bezetting per maand, over de laatste twee jaar.
+
+<details><summary>English</summary>
+
+### Playing together
+
+- Invite another player to your alliance: they get a proposal and say yes or no.
+- Sign a codeshare with another player. Travellers connect between your flights, on seats that are still empty, and you split the fare by distance.
+- When a player leads the alliance, members pay the fee that leader sets, and the leader receives it.
+
+### Routes
+
+- Every route shows a chart with profit and load per month, over the last two years.
+
+</details>
+
 ## Versie 1.6.3.1 (2026-12-24)
 
 ### Online spelen

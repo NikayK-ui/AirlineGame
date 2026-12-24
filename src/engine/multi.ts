@@ -2,6 +2,7 @@ import { airport } from './data'
 import { refFare, startCash, yearOf } from './economy'
 import { ACTIONS } from './actions'
 import { GameError, closeRoute, resetLongHaulOnce, pruneWeatherNews, hireAgent, newGame, sellPlane, simulateDay, worldDay, worksOf } from './sim'
+import { DEAL_OPEN_DAYS, codeshareDay } from './deals'
 import { stepFuelMarket } from './fuel'
 import { addBaseRival, stepAI } from './ai'
 import { realNameClash } from './realAirlines'
@@ -198,6 +199,7 @@ export function attach(w: World, uid: string): GameState {
     for (const [iata, n] of slotsByAirport(o.state)) other[iata] = (other[iata] ?? 0) + n
   }
   g.otherSlots = other
+  g.deals = (w.host.deals ?? []).filter((d) => d.from === uid || d.to === uid)
   g.sharedWorks = sharedWorksFor(w, uid)
   g.playerId = uid
   resetLongHaulOnce(g)
@@ -217,6 +219,18 @@ export function detach(w: World, uid: string) {
       if (o.state.news.length > 300) o.state.news.length = 300
     }
   }
+  // News for one player, such as an answer to a proposal.
+  for (const m of g.mail ?? []) {
+    const o = w.players[m.to]
+    if (!o) continue
+    if (m.leave) o.state.playerAlliance = null
+    o.state.news.unshift({ day: g.day, key: m.key, params: { ...m.params, name: `${g.settings.airlineName} (👤 ${w.players[uid].user})` }, scope: 'own' })
+    if (o.state.news.length > 300) o.state.news.length = 300
+  }
+  delete g.mail
+  // Always in the same order, so nobody's game seems to change when nothing did.
+  w.host.deals = [...(w.host.deals ?? []).filter((d) => d.from !== uid && d.to !== uid), ...(g.deals ?? [])].sort((a, b) => (a.id < b.id ? -1 : 1))
+  delete g.deals
   w.host.usedMarket = g.usedMarket
   w.host.alliances = g.alliances
   w.host.ai = g.ai.filter((a) => !a.human)
@@ -279,6 +293,11 @@ export function stepWorld(w: World, now = Date.now()) {
       detach(w, slot.uid)
     }
   }
+  // Agreements between players: old proposals and those with a player who is gone disappear, codeshares carry passengers.
+  const flying = new Map(Object.values(w.players).filter((p) => p.state.financeState !== 'bankrupt').map((p) => [p.uid, p.state]))
+  host.deals = (host.deals ?? []).filter((d) => flying.has(d.from) && flying.has(d.to) && (d.since !== undefined || host.day - d.day < DEAL_OPEN_DAYS)
+    && (d.kind !== 'alliance' || host.alliances.some((a) => a.id === d.alliance && a.leader === d.from)))
+  codeshareDay(host, flying)
 }
 
 // The world part of simulateDay that is not in worldDay: fuel market and computer airlines.

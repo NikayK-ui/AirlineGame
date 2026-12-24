@@ -504,6 +504,10 @@ export interface GameState {
   alliances: Alliance[]
   playerAlliance: { id: string; since: number } | null
   codeshares: { aiId: string; since: number }[]
+  /** Multiplayer: your open proposals and running codeshares with other players. The world keeps the full list. */
+  deals?: PlayerDeal[]
+  /** Multiplayer: news for other players, delivered as soon as the world takes your changes over. */
+  mail?: PlayerMail[]
   nextId: number
   lastTickAt: number // real ms timestamp of last simulated day
   paused: boolean
@@ -514,6 +518,27 @@ export interface GameState {
   /** Multiplayer: what other players built at airports. Runways and a winter service belong to the airport, so
    *  everyone there profits; whoever built them is paid by the others. Filled in when the world is attached. */
   sharedWorks?: Record<string, SharedWorks>
+}
+
+/** An agreement between two players: proposed by one, running once the other said yes. */
+export interface PlayerDeal {
+  id: string
+  kind: 'alliance' | 'codeshare'
+  from: string // user id of who proposed it
+  to: string
+  day: number // proposed on
+  alliance?: string // for an invitation: the alliance
+  since?: number // codeshare: running since this day (none = not answered yet)
+  /** Codeshare: passengers who changed between the two (both directions) and what each player earned, by user id. */
+  last?: { pax: number; revenue: Record<string, number> }
+  total?: { pax: number; revenue: Record<string, number> }
+}
+
+export interface PlayerMail {
+  to: string
+  key: string
+  params: Record<string, string | number>
+  leave?: boolean // the player is put out of their alliance
 }
 
 export interface SharedWorks {

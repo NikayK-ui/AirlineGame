@@ -1,4 +1,5 @@
-import { milestonesDay } from './milestones'
+import { milestonesDay, worldNews } from './milestones'
+import { mailPlayer, proposeDeal } from './deals'
 import { NEW_COSTS } from './balance'
 import { CLEAN_SCORE, cleaningDay, legroomScore, routeCleanLevel, spareSpace, starterCleaning } from './comfort'
 import { SHORT_CANCEL, crewCostFactor, crewShortage, staffDay, staffDelayFactor, strikeShare } from './staff'
@@ -2055,15 +2056,21 @@ export function leaveAlliance(s: GameState) {
   s.playerAlliance = null
   if (al && al.leader === ME(s)) {
     const next = membersOf(s, al.id).sort((a, b) => b.routes.length - a.routes.length)[0]
-    if (next) al.leader = next.id
+    if (next) {
+      al.leader = next.human ?? next.id
+      if (next.human) mailPlayer(s, next.human, 'news.deal.nowLeader', { alliance: al.name })
+    }
     else s.alliances = s.alliances.filter((a) => a.id !== al.id)
+    s.deals = s.deals?.filter((d) => d.alliance !== al.id)
   }
-  news(s, 'news.allianceLeft', { name: s.settings.airlineName, alliance: al?.name ?? '' }, 'world')
+  worldNews(s, 'news.allianceLeft', { name: s.settings.airlineName, alliance: al?.name ?? '' })
 }
 
 export function signCodeshare(s: GameState, aiId: string) {
   const problem = codeshareProblem(s, aiId, deliveredCount(s))
   if (problem) throw new GameError(problem, { n: 10 })
+  const human = s.ai.find((a) => a.id === aiId)!.human
+  if (human) return proposeDeal(s, human, 'codeshare')
   const cost = codeshareCost(s)
   assertCanSpend(s, cost)
   s.cash -= cost
@@ -2112,6 +2119,7 @@ export function inviteToAlliance(s: GameState, aiId: string) {
   const problem = inviteProblem(s, aiId, deliveredCount(s))
   if (problem) throw new GameError(problem)
   const ai = s.ai.find((a) => a.id === aiId)!
+  if (ai.human) return proposeDeal(s, ai.human, 'alliance', al.id)
   ai.alliance = al.id
   s.codeshares = s.codeshares.filter((c) => c.aiId !== aiId)
   news(s, 'news.aiJoined', { name: ai.name, alliance: al.name }, 'world')
@@ -2122,6 +2130,10 @@ export function expelFromAlliance(s: GameState, aiId: string) {
   const ai = s.ai.find((a) => a.id === aiId && a.alliance === al.id)
   if (!ai) return
   ai.alliance = null
+  if (ai.human) {
+    for (const x of s.ai) if (x.human === ai.human) x.alliance = null
+    mailPlayer(s, ai.human, 'news.deal.expelled', { alliance: al.name }, true)
+  }
   news(s, 'news.memberExpelled', { name: ai.name, alliance: al.name }, 'world')
 }
 

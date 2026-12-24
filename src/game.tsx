@@ -4,6 +4,8 @@ import { DEFAULT_LANG, formatDate, formatMoney, translate, type Lang } from './i
 import { awayReport, type AwayReport } from './engine/away'
 import { GameError, MAX_CATCH_UP, catchUp, daysBehind, migrate, newGame, simulateDay } from './engine/sim'
 import { record } from './engine/actions'
+import { openDealsForMe } from './engine/deals'
+import { rivalName } from './engine/ai'
 import { applyChange, checksum, type Json } from './engine/sync'
 import type { GameState, Settings } from './engine/types'
 import { setLastWorld, wsUrl, type ChatMessage, type JoinRequest, type OnlineWorld } from './online'
@@ -211,10 +213,18 @@ export function GameProvider({ children }: { children: ReactNode }) {
     let opened = false
     // The game exactly as the server last sent it, without the clock. Your own clicks change ref.current, never this.
     let base: Json = null
+    let seenDeals: Set<string> | null = null
     let sum = 0
     const show = (at: number, world: OnlineWorld) => {
       const g = migrate({ ...(structuredClone(base) as unknown as GameState), lastTickAt: at })
       ref.current = g
+      if (g) {
+        // A toast for each new proposal from another player; the first time they are only on the to-do list.
+        const open = openDealsForMe(g)
+        const seen = seenDeals
+        if (seen) for (const d of open) if (!seen.has(d.id)) showToast(translate(lang, 'deal.new', { name: rivalName(g.ai.find((x) => x.human === d.from) ?? { name: '?' }) }))
+        seenDeals = new Set(open.map((d) => d.id))
+      }
       setOnline(world)
       if (g) {
         const key = seenDayKey(worldId, g.playerId ?? '')

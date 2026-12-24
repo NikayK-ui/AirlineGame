@@ -7,6 +7,7 @@ import * as SU from './subsidiary'
 import * as ST from './staff'
 import * as CF from './comfort'
 import * as RS from './reserves'
+import * as DE from './deals'
 import type { GameState } from './types'
 
 // ---------- player actions ----------
@@ -31,6 +32,7 @@ const LIST = {
   signCleaning: CF.signCleaning, endCleaning: CF.endCleaning,
   setSalary: ST.setSalary, setReserveCrew: ST.setReserveCrew, giveBonus: ST.giveBonus,
   buyReserveAdvice: RS.buyReserveAdvice,
+  acceptDeal: DE.acceptDeal, endDeal: DE.endDeal,
   buyOutLease: FL.buyOutLease, extendLease: FL.extendLease, setLeaseAutoExtend: FL.setLeaseAutoExtend, replacePlanes: FL.replacePlanes, cancelReplace: FL.cancelReplace,
 }
 
@@ -86,6 +88,9 @@ export const replacePlanes = wrap('replacePlanes', FL.replacePlanes)
 export const cancelReplace = wrap('cancelReplace', FL.cancelReplace)
 export { BONUS_COOLDOWN, RESERVE_DEFAULT, RESERVE_MAX, SALARY_FACTOR, STRIKE_WARN_BELOW, bonusCost, bonusProblem, crewShortage, satisfactionParts, shortageAt, staffView } from './staff'
 export type { SalaryLevel } from './staff'
+export { acceptProblem, openDealsForMe, otherParty } from './deals'
+export const acceptDeal = wrap('acceptDeal', DE.acceptDeal)
+export const endDeal = wrap('endDeal', DE.endDeal)
 export { ADVISER_COST } from './reserves'
 export const buyReserveAdvice = wrap('buyReserveAdvice', RS.buyReserveAdvice)
 export const setSalary = wrap('setSalary', ST.setSalary)

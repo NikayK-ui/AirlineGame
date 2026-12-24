@@ -47,6 +47,8 @@ function hm(h: number): string {
 }
 import { fuzzy, researchLevel } from '../engine/research'
 import { rivalName, rivalsOn } from '../engine/ai'
+import { openDealsForMe } from '../engine/deals'
+import { RouteChart } from './Dashboard'
 import { NumInput } from './NumInput'
 import { AssignRow, AssignToRoute } from './Assign'
 import { ConfirmButton } from './ConfirmButton'
@@ -124,6 +126,10 @@ function TaskList() {
   if (s.financeState === 'bankrupt') tasks.push({ id: 'broke', level: 'bad', text: t('ov.bankrupt') })
   if (s.financeState === 'administration') tasks.push({ id: 'admin', level: 'bad', text: t('ov.administration', { date: date(s.financeDeadline) }), button: finance })
   if (s.financeState === 'warning') tasks.push({ id: 'warning', level: 'warn', text: t('ov.warning', { date: date(s.financeDeadline) }), button: finance })
+  for (const d of openDealsForMe(s)) {
+    const who = s.ai.find((a) => a.human === d.from)
+    if (who) tasks.push({ id: d.id, level: 'warn', text: t('deal.ask.' + d.kind, { name: rivalName(who), alliance: s.alliances.find((a) => a.id === d.alliance)?.name ?? '' }), button: { label: t('todo.answer'), to: { tab: 'competition' } } })
+  }
   const striking = s.staff?.strikeUntil !== undefined && s.day < s.staff.strikeUntil
   if (striking) tasks.push({ id: 'strike', level: 'bad', text: t('staff.striking', { date: date(s.staff!.strikeUntil!) }), button: staff })
   else if (s.staff?.strikeWarn !== undefined) tasks.push({ id: 'strikeWarn', level: 'warn', text: t('staff.warned', { pct: 30 }), button: staff })
@@ -760,6 +766,7 @@ function RouteCard({ r, open, onToggle }: { r: Route; open: boolean; onToggle: (
             {(r.stats.cargoCap ?? 0) > 0 && <span>{t('route.cargo')}: {tonnes(r.stats.cargo ?? 0)} / {tonnes(r.stats.cargoCap ?? 0)} · {money(r.stats.cargoRevenue ?? 0)}{(r.stats.cargoSpecial ?? 0) > 0 && <> · ⭐ {t('cargo.specialRoute', { kg: tonnes(r.stats.cargoSpecial ?? 0) })}</>}</span>}
           </div>
           <p className="muted small">{t('route.profitNote')}</p>
+          <RouteChart r={r} />
           <DemandBox from={r.from} to={r.to} stats={byClass} />
           {r.stats.snow && (
             <p className="small snow-line">

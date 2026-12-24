@@ -69,7 +69,7 @@ function onePlayerCheck(s: GameState, id: string): boolean {
   return false
 }
 
-function worldNews(s: GameState, key: string, params: NewsItem['params']) {
+export function worldNews(s: GameState, key: string, params: NewsItem['params']) {
   s.news.unshift({ day: s.day, key, params, scope: 'world', bcast: true })
   if (s.news.length > 300) s.news.length = 300
 }

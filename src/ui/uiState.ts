@@ -8,7 +8,7 @@ export interface RangeCircle {
 
 /** A place in the game to jump to. */
 export interface GoTo {
-  tab: 'finance' | 'airports' | 'routes'
+  tab: 'finance' | 'airports' | 'routes' | 'competition'
   airport?: string
   route?: string
   /** Part of the tab to scroll to (the element with id "section-..."). */

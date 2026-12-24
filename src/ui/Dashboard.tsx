@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { useRunningGame } from '../game'
 import { ledgerCosts, ledgerIncome } from '../engine/sim'
-import type { MonthStat } from '../engine/types'
+import type { GameState, MonthStat, Route } from '../engine/types'
 import { BarChart, LineChart, Sparkline } from './Charts'
 
 // ---------- the dashboard: how the airline does over months and years ----------
@@ -11,6 +11,48 @@ const DARK = { blue: '#338ced', orange: '#e76624', aqua: '#00a888', violet: '#98
 
 type Range = 12 | 36 | 0
 
+function monthLabel(s: GameState, lang: string, m: number): string {
+  const year = s.settings.startYear + Math.floor(m / 12)
+  const mon = new Date(Date.UTC(2001, m % 12, 1)).toLocaleDateString(lang === 'nl' ? 'nl-NL' : 'en-GB', { month: 'short', timeZone: 'UTC' }).replace('.', '')
+  return `${mon} '${String(year).slice(-2)}`
+}
+
+function shortMoney(lang: string, v: number): string {
+  const a = Math.abs(v)
+  const sign = v < 0 ? '-' : ''
+  if (a >= 1e9) return sign + '€' + (a / 1e9).toFixed(1) + (lang === 'nl' ? ' mld' : 'B')
+  if (a >= 1e6) return sign + '€' + (a / 1e6).toFixed(a >= 1e7 ? 0 : 1) + (lang === 'nl' ? ' mln' : 'M')
+  if (a >= 1e3) return sign + '€' + Math.round(a / 1e3) + 'k'
+  return sign + '€' + Math.round(a)
+}
+
+/** Profit and load of one route per month, over the last two years. */
+export function RouteChart({ r }: { r: Route }) {
+  const { s, t, lang, dark } = useRunningGame()
+  const C = dark ? DARK : LIGHT
+  const hist = r.hist ?? []
+  if (hist.length < 2) return <p className="muted small">{t('route.chartSoon')}</p>
+  const labels = hist.map((h) => monthLabel(s, lang, h.m))
+  const loads = hist.map((h) => (h.seats > 0 ? (h.pax / h.seats) * 100 : null))
+  return (
+    <>
+      <div className="dash-grid route-chart">
+        <div>
+          <h4>{t('route.chartProfit')}</h4>
+          <BarChart labels={labels} height={130} name={t('dash.profit')} color={C.good} negColor={C.bad} format={(v) => shortMoney(lang, v)} values={hist.map((h) => (h.revenue - h.cost) / Math.max(1, h.days))} />
+        </div>
+        {loads.some((v) => v !== null) && (
+          <div>
+            <h4>{t('route.chartLoad')}</h4>
+            <LineChart labels={labels} height={130} format={(v) => Math.round(v) + '%'} series={[{ name: t('dash.load'), color: C.aqua, values: loads }]} />
+          </div>
+        )}
+      </div>
+      <p className="muted small">{t('route.chartNote')}</p>
+    </>
+  )
+}
+
 export function Dashboard() {
   const { s, t, lang, money, dark } = useRunningGame()
   const [range, setRange] = useState<Range>(12)
@@ -19,21 +61,10 @@ export function Dashboard() {
   const all = s.history ?? []
   const hist = range ? all.slice(-range) : all
   const loc = lang === 'nl' ? 'nl-NL' : 'en-GB'
-  const label = (h: MonthStat) => {
-    const year = s.settings.startYear + Math.floor(h.m / 12)
-    const mon = new Date(Date.UTC(2001, h.m % 12, 1)).toLocaleDateString(loc, { month: 'short', timeZone: 'UTC' }).replace('.', '')
-    return `${mon} '${String(year).slice(-2)}`
-  }
+  const label = (h: MonthStat) => monthLabel(s, lang, h.m)
   const labels = hist.map(label)
   const perDay = (h: MonthStat, v: number) => v / Math.max(1, h.days)
-  const short = (v: number) => {
-    const a = Math.abs(v)
-    const sign = v < 0 ? '-' : ''
-    if (a >= 1e9) return sign + '€' + (a / 1e9).toFixed(1) + (lang === 'nl' ? ' mld' : 'B')
-    if (a >= 1e6) return sign + '€' + (a / 1e6).toFixed(a >= 1e7 ? 0 : 1) + (lang === 'nl' ? ' mln' : 'M')
-    if (a >= 1e3) return sign + '€' + Math.round(a / 1e3) + 'k'
-    return sign + '€' + Math.round(a)
-  }
+  const short = (v: number) => shortMoney(lang, v)
   const num = (v: number) => Math.round(v).toLocaleString(loc)
   const pct = (v: number) => Math.round(v) + '%'
 

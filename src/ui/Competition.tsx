@@ -1,5 +1,6 @@
 import { aiStars } from '../engine/stars'
 import { Stars } from './Stars'
+import { ConfirmButton } from './ConfirmButton'
 import { useState } from 'react'
 import { useRunningGame } from '../game'
 import { airport } from '../engine/data'
@@ -10,8 +11,8 @@ import {
   ME,
 } from '../engine/ai'
 import {
-  deliveredCount, endCodeshare, expelFromAlliance, foundAlliance, inviteToAlliance, joinAlliance, leaveAlliance, renameAlliance, setAllianceFee,
-  setAllianceRule, signCodeshare,
+  acceptDeal, acceptProblem, deliveredCount, endCodeshare, endDeal, expelFromAlliance, foundAlliance, inviteToAlliance, joinAlliance, leaveAlliance, renameAlliance, setAllianceFee,
+  openDealsForMe, otherParty, setAllianceRule, signCodeshare,
 } from '../engine/actions'
 import { money2020 } from '../engine/economy'
 import type { AIAirline, AITier } from '../engine/types'
@@ -22,10 +23,52 @@ const pct = (v: number) => Math.round(v * 100) + '%'
 export function Competition() {
   return (
     <div>
+      <Proposals />
       <AllianceCard />
       <CodeshareCard />
       <Contested />
       <Airlines />
+    </div>
+  )
+}
+
+/** Proposals from other players that wait for your answer, and your own that wait for theirs. */
+function Proposals() {
+  const { s, t, money, date, act } = useRunningGame()
+  const open = (s.deals ?? []).filter((d) => d.since === undefined)
+  if (!open.length) return null
+  const inbox = new Set(openDealsForMe(s).map((d) => d.id))
+  return (
+    <div className="join-requests">
+      <h4>🤝 {t('deal.title')}</h4>
+      {[...open].sort((a, b) => Number(inbox.has(b.id)) - Number(inbox.has(a.id))).map((d) => {
+        const who = s.ai.find((a) => a.human === otherParty(s, d))
+        if (!who) return null
+        const al = s.alliances.find((a) => a.id === d.alliance)
+        const params = { name: rivalName(who), alliance: al?.name ?? '' }
+        if (!inbox.has(d.id)) {
+          return (
+            <div key={d.id} className="join-request">
+              <div className="row spread">
+                <span className="small">⏳ {t('deal.sent.' + d.kind, params)} <span className="muted">{date(d.day)}</span></span>
+                <button onClick={() => act((g) => endDeal(g, d.id))}>{t('deal.withdraw')}</button>
+              </div>
+            </div>
+          )
+        }
+        const problem = acceptProblem(s, d)
+        return (
+          <div key={d.id} className="join-request">
+            <b>{t('deal.ask.' + d.kind, params)}</b>
+            <span className="small">{t('deal.about.' + d.kind, { fee: money(money2020(s, FEE_PER_MEMBER[al?.fee ?? 'normal'])) })}</span>
+            {problem && <span className="small bad">{t(problem)}</span>}
+            <div className="row">
+              <button className="primary" disabled={!!problem} onClick={() => act((g) => acceptDeal(g, d.id))}>✓ {t('deal.yes')}</button>
+              <button className="danger" onClick={() => act((g) => endDeal(g, d.id))}>✕ {t('deal.no')}</button>
+            </div>
+          </div>
+        )
+      })}
     </div>
   )
 }
@@ -47,8 +90,8 @@ function AllianceCard() {
         <p className="small">{t('comp.allianceHelp', { n: ALLIANCE_MIN_PLANES, rep: ALLIANCE_MIN_REP })}</p>
       )}
       {rivals.map((al) => {
-        const members = membersOf(s, al.id)
-        const leader = s.ai.find((a) => a.id === al.leader)
+        const members = airlinesAndPlayers(membersOf(s, al.id))
+        const leader = s.ai.find((a) => (a.human ?? a.id) === al.leader)
         const problem = allianceProblem(s, al.id, have)
         const isMine = mine?.id === al.id
         return (
@@ -64,8 +107,8 @@ function AllianceCard() {
               )}
             </div>
             <p className="small">
-              {leader && <>{t('comp.leader')}: <b>{rivalName(leader)}</b> · </>}
-              {members.filter((m) => m.id !== al.leader).map((m) => `${rivalName(m)} (${m.hub})`).join(' · ') || (leader ? '' : t('comp.noMembers'))}
+              {leader && <>{t('comp.leader')}: <b>{rivalName(leader)}</b>{members.length > 1 && ' · '}</>}
+              {members.filter((m) => (m.human ?? m.id) !== al.leader).map((m) => `${rivalName(m)} (${m.hub})`).join(' · ') || (leader ? '' : t('comp.noMembers'))}
             </p>
           </div>
         )
@@ -94,8 +137,8 @@ function LeaderCard() {
   const al = s.alliances.find((a) => a.leader === ME(s))!
   const [name, setName] = useState(al.name)
   const have = deliveredCount(s)
-  const members = membersOf(s, al.id)
-  const candidates = s.ai.filter((a) => !a.alliance).sort((a, b) => tierRank(a.tier) - tierRank(b.tier) || b.routes.length - a.routes.length)
+  const members = airlinesAndPlayers(membersOf(s, al.id))
+  const candidates = airlinesAndPlayers(s.ai.filter((a) => !a.alliance)).sort((a, b) => Number(!!b.human) - Number(!!a.human) || tierRank(a.tier) - tierRank(b.tier) || b.routes.length - a.routes.length)
   return (
     <div className="card">
       <h4>{t('comp.yourAlliance')}</h4>
@@ -153,12 +196,29 @@ function tierRank(t: AITier) {
 }
 
 function CodeshareCard() {
-  const { s, t, date, act } = useRunningGame()
+  const { s, t, date, money, act } = useRunningGame()
+  const withPlayers = (s.deals ?? []).filter((d) => d.kind === 'codeshare' && d.since !== undefined)
+  const players = s.ai.some((a) => a.human)
   return (
     <div className="card">
       <h4>{t('comp.codeshares')}</h4>
       <p className="small">{t('comp.codeshareHelp', { n: CODESHARE_MIN_PLANES, max: maxCodeshares(s) })}</p>
-      {s.codeshares.length === 0 ? (
+      {players && <p className="small">👤 {t('comp.codesharePlayers')}</p>}
+      {withPlayers.map((d) => {
+        const who = s.ai.find((a) => a.human === otherParty(s, d))
+        if (!who) return null
+        return (
+          <div key={d.id} className="row">
+            <span className="grow">
+              <b>{rivalName(who)}</b> <span className="muted small">{t('comp.since', { date: date(d.since!) })}</span>
+              <br />
+              <span className="small">{(d.last?.pax ?? 0) >= 1 ? t('deal.result', { n: Math.round(d.last?.pax ?? 0), p: money(d.last?.revenue[ME(s)] ?? 0), total: money(d.total?.revenue[ME(s)] ?? 0) }) : t('deal.none')}</span>
+            </span>
+            <ConfirmButton className="danger" onConfirm={() => act((g) => endDeal(g, d.id))}>{t('comp.endCodeshare')}</ConfirmButton>
+          </div>
+        )
+      })}
+      {s.codeshares.length === 0 && withPlayers.length === 0 ? (
         <p className="muted small">{t('comp.noCodeshares')}</p>
       ) : (
         s.codeshares.map((c) => {
@@ -303,10 +363,10 @@ function AICard({ ai, open, onToggle, partner, isRival }: { ai: AIAirline; open:
             <button className="link" onClick={() => setFocusAirline(focusAirline === ai.id ? null : ai.id)}>{t(focusAirline === ai.id ? 'comp.hideOnMap' : 'comp.showOnMap')}</button>
           </div>
           <p className="small">{[...ai.routes].sort((a, b) => a.to.localeCompare(b.to)).map((r) => `${r.to}${r.lossMonths > 0 ? '↓' : ''}`).join(' · ')}</p>
-          {!partner && (problem ? (
+          {(!partner || ai.human) && (problem ? (
             <p className="muted small">{t('comp.noCodeshare')}: {t(problem, { n: CODESHARE_MIN_PLANES, have: deliveredCount(s) })}</p>
           ) : (
-            <button onClick={() => act((g) => signCodeshare(g, ai.id))}>{t('comp.signCodeshare', { cost: money(codeshareCost(s)) })}</button>
+            <button onClick={() => act((g) => signCodeshare(g, ai.id))}>{ai.human ? t('deal.propose') : t('comp.signCodeshare', { cost: money(codeshareCost(s)) })}</button>
           ))}
         </div>
       )}

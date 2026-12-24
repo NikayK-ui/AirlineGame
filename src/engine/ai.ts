@@ -642,19 +642,22 @@ export function allianceFoundCost(s: GameState): number {
   return money(s, 10_000_000)
 }
 
-/** What you pay per day as a member (nothing as the leader). */
+/** What you pay per day as a member (nothing as the leader). A player who leads the alliance sets the fee and gets it. */
 export function allianceDailyFee(s: GameState): number {
   if (!s.playerAlliance) return 0
-  if (s.alliances.find((a) => a.id === s.playerAlliance!.id)?.leader === ME(s)) return 0
+  const al = s.alliances.find((a) => a.id === s.playerAlliance!.id)
+  if (al?.leader === ME(s)) return 0
+  if (al && s.ai.some((a) => a.human === al.leader)) return money(s, FEE_PER_MEMBER[al.fee ?? 'normal']) / 365
   const lvl = s.agents.alliance?.level ?? 0
   return (money(s, 2_000_000) / 365) * (1 - 0.15 * lvl)
 }
 
-/** What the members of your own alliance pay you per day. */
+/** What the members of your own alliance pay you per day. A player with several bases pays once. */
 export function allianceDailyIncome(s: GameState): number {
   const al = s.alliances.find((a) => a.leader === ME(s))
   if (!al) return 0
-  return (membersOf(s, al.id).length * money(s, FEE_PER_MEMBER[al.fee ?? 'normal'])) / 365
+  const members = new Set(membersOf(s, al.id).map((m) => m.human ?? m.id)).size
+  return (members * money(s, FEE_PER_MEMBER[al.fee ?? 'normal'])) / 365
 }
 
 export function codeshareCost(s: GameState): number {
@@ -689,6 +692,10 @@ export function foundProblem(s: GameState, delivered: number): string | null {
   return null
 }
 
+function dealOpen(s: GameState, uid: string, kind: 'alliance' | 'codeshare'): boolean {
+  return (s.deals ?? []).some((d) => d.kind === kind && d.since === undefined && (d.from === uid || d.to === uid))
+}
+
 /** Whether a computer airline accepts your invitation, and why not. */
 export function inviteProblem(s: GameState, aiId: string, delivered: number): string | null {
   const al = s.alliances.find((a) => a.leader === ME(s))
@@ -696,6 +703,8 @@ export function inviteProblem(s: GameState, aiId: string, delivered: number): st
   if (!al || !ai) return 'err.gone'
   if (ai.alliance === al.id) return 'err.alreadyMember'
   if (ai.alliance) return 'err.inviteOther'
+  // Another player decides for themselves.
+  if (ai.human) return dealOpen(s, ai.human, 'alliance') ? 'err.dealOpen' : null
   if (ai.country === airport(s.settings.homeIata).country) return 'err.inviteHome'
   if (membersOf(s, al.id).some((m) => m.country === ai.country)) return 'err.inviteCountry'
   // A big airline only joins a strong leader; a high fee scares everyone off.
@@ -708,7 +717,8 @@ export function inviteProblem(s: GameState, aiId: string, delivered: number): st
 export function codeshareProblem(s: GameState, aiId: string, delivered: number): string | null {
   const ai = s.ai.find((a) => a.id === aiId)
   if (!ai) return 'err.gone'
-  if (ai.human) return 'err.codeshareHuman'
+  // Another player decides for themselves; it does not count towards your maximum.
+  if (ai.human) return dealOpen(s, ai.human, 'codeshare') ? 'err.dealOpen' : (s.deals ?? []).some((d) => d.kind === 'codeshare' && (d.from === ai.human || d.to === ai.human)) ? 'err.codeshareExists' : null
   if (s.codeshares.some((c) => c.aiId === aiId)) return 'err.codeshareExists'
   if (s.playerAlliance && ai.alliance === s.playerAlliance.id) return 'err.codeshareMember'
   if (homeRival(s)?.id === aiId) return 'err.codeshareRival'

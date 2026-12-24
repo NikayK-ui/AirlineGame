@@ -1,5 +1,5 @@
 /** The game version players see. Bump the minor number (1.5, 1.6, ...) for big gameplay updates and the patch number (1.4.1, 1.4.2, ...) for small fixes and add a CHANGELOG entry at the top. */
-export const VERSION = '1.6.3.1'
+export const VERSION = '1.6.4'
 
 export interface ChangelogEntry {
   version: string
@@ -9,6 +9,30 @@ export interface ChangelogEntry {
 }
 
 export const CHANGELOG: ChangelogEntry[] = [
+  {
+    version: '1.6.4',
+    date: '2026-12-24',
+    nl: [
+      { title: 'Samen spelen', items: [
+        'Nodig een andere speler uit voor je alliantie: die krijgt een voorstel en zegt zelf ja of nee.',
+        'Sluit een codeshare met een andere speler. Reizigers stappen over tussen jullie vluchten, op stoelen die nog leeg zijn, en jullie delen de ticketprijs naar afstand.',
+        'Leidt een speler de alliantie, dan betaal je als lid de contributie die de leider kiest, en de leider krijgt dat geld.',
+      ] },
+      { title: 'Routes', items: [
+        'Op elke route zie je een grafiek met winst en bezetting per maand, over de laatste twee jaar.',
+      ] },
+    ],
+    en: [
+      { title: 'Playing together', items: [
+        'Invite another player to your alliance: they get a proposal and say yes or no.',
+        'Sign a codeshare with another player. Travellers connect between your flights, on seats that are still empty, and you split the fare by distance.',
+        'When a player leads the alliance, members pay the fee that leader sets, and the leader receives it.',
+      ] },
+      { title: 'Routes', items: [
+        'Every route shows a chart with profit and load per month, over the last two years.',
+      ] },
+    ],
+  },
   {
     version: '1.6.3.1',
     date: '2026-12-24',
