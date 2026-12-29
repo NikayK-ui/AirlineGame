@@ -20,8 +20,8 @@ import { SUB_COST_FACTOR, openSubRouteCheck, routeReputation, subReputationDay, 
 import { MRO_CHECK_DAYS, MRO_MAINT, TRAINING_CREW, TRAINING_DELAY, TRAINING_REP, TRAINING_STAFF, facilityDay, kitchenOnRoute, retrofitFuelFactor, stepProjects } from './facilities'
 import { ME, ALLIANCE_MIN_PLANES, FOUND_MIN_PLANES, FOUND_MIN_REP, allianceDailyIncome, allianceFoundCost, foundProblem, homeRival, inviteProblem, membersOf, allianceDailyFee, allianceJoinCost, allianceProblem, codeshareCost, codeshareProblem, rivalsOn, createAI, partnerFeed, partnerIds, stepAI } from './ai'
 import { CARGO_DIVISION_PLANES, OUTSIZE_SHARE, SPECIAL_RATE, specialDemand, specialLevel, cargoDemand, cargoDivisionCost, cargoHandling, cargoShare, conversionInfo, flightCargoKg, isFreighter, refCargoRate, routeCargoRate, sizeOf } from './cargo'
-import { runPriceAgent } from './pricing'
-import { rivalSeats, rivalWeight, splitMarket, type Offer } from './market'
+import { bestFare, priceAgentDue, runPriceAgent } from './pricing'
+import { campaignMarket, rivalSeats, rivalWeight, splitMarket, type Offer } from './market'
 import { backfillHistory, recordDay } from './history'
 import { CONNECT_DEMAND, CONNECT_FARE, CONNECT_MISS, addMissed, connectTimeOf, emptyMissed, missedConnections, missedCost, type MissedResult } from './connections'
 import { MEGA_PER_YEAR, eventFor, LIVERY_NEW_EFFECT, liveryCost, repaintCost, liveryChangeBoosts, liveryNewFactor, runMarketingAgent, campaignBoost, campaignProblem, loungeBuildCost, loungeDailyCost, loungeLevel, loyaltyDay, loyaltyLaunchCost, loyaltyShareFactor, loyaltyStrength, newCampaign, reputationBoost } from './marketing'
@@ -1473,6 +1473,11 @@ export function simulateDay(s: GameState, world = true) {
   const partners = partnerIds(s)
   const outside = outsideWeight(s)
   const floor = marketFloor(s)
+  // The price agent and the marketing manager work from the same sums: what would other fares, or a campaign, have earned?
+  const priceDue = priceAgentDue(s)
+  const adPlans = !!s.agents.marketing
+  const bestFares = new Map<string, Partial<Cabin>>()
+  const adGains = new Map<string, number>()
   const noCompete = s.alliances.find((a) => a.id === s.playerAlliance?.id)?.rule === 'noCompete'
   for (const r of s.routes) {
     const agg = routeAgg.get(r.id)!
@@ -1491,15 +1496,20 @@ export function simulateDay(s: GameState, world = true) {
       const perDir = agg.seats[c]
       // The route's travellers in this class, shared by every airline that flies it.
       const market = marketDemand(s, r.from, r.to, r.distance, c) * feed
-      marketTotal += market
-      marketC[c] = market
       const rivalOffers: Offer[] = rivals.map((x) => ({
         w: rivalWeight(x.ai, x.weekly, x.fare, c) * (partners.has(x.ai.id) ? (noCompete ? 0.1 : 0.25) : 1),
         seats: rivalSeats(x.ai, x.weekly, c, x.seats),
       }))
       const base = attractiveness(r.prices[c], refFare(s, r.distance, c, r.from, r.to), c, q, agg.weekly, avgScore(agg, c), routeReputation(s, r)) * loyaltyShareFactor(s, r, c, loyal) * subShareFactor(s, r, c) * fresh
-      const mine: Offer = { w: base * boost.factor, seats: Math.max(0, perDir) }
-      const split = splitMarket(market, [mine, ...rivalOffers], outside, floor)
+      const seats = Math.max(0, perDir)
+      const draw = (w: number, factor: number) => {
+        const m = campaignMarket(market, w, rivalOffers, outside, floor, factor)
+        return splitMarket(m.market, [{ w: m.w, seats }, ...rivalOffers], outside, floor)
+      }
+      const split = draw(base, boost.factor)
+      const grown = campaignMarket(market, base, rivalOffers, outside, floor, boost.factor).market
+      marketTotal += grown
+      marketC[c] = grown
       rivals.forEach((_, i) => (rivalPax[i] += split.pax[i + 1]))
       if (perDir <= 0) continue
       // Some of those who chose you drop out when the fare climbs high above normal (gradually, not all at once).
@@ -1508,9 +1518,25 @@ export function simulateDay(s: GameState, world = true) {
       if (!wanted.has(r.id)) wanted.set(r.id, {})
       wanted.get(r.id)![c] = (split.want[0] * will) / perDir
       if (boost.by.length) {
-        const without = splitMarket(market, [{ w: base, seats: perDir }, ...rivalOffers], outside, floor).pax[0]
+        const without = draw(base, 1).pax[0] * will
         const extra = (got[c] - without) * 2
         for (const cmp of boost.by) cmp.extraPax += extra / boost.by.length
+      }
+      if (adPlans || (priceDue && !r.manualPrice)) {
+        const ref = refFare(s, r.distance, c, r.from, r.to)
+        const score = avgScore(agg, c)
+        const pull = (fare: number) => attractiveness(fare, ref, c, q, agg.weekly, score, routeReputation(s, r))
+        const appeal = base / pull(r.prices[c])
+        // What is left of a ticket after sales costs, handling and service on board.
+        const margin = (fare: number) => fare * revMult * (1 - salesShare(s)) - money2020(s, PAX_HANDLING) - (agg.svcCost[c] - agg.svcRev[c]) / perDir
+        if (priceDue && !r.manualPrice) {
+          const best = bestFare(ref, (fare) => draw(appeal * pull(fare), boost.factor).pax[0] * bookingWillingness(fare, ref, c, score) * margin(fare))
+          bestFares.set(r.id, { ...bestFares.get(r.id), [c]: best })
+        }
+        if (adPlans) {
+          const more = draw(base, boost.factor * 1.15).pax[0] * will - got[c]
+          adGains.set(r.id, (adGains.get(r.id) ?? 0) + more * 2 * margin(r.prices[c]))
+        }
       }
       rest[c] = perDir - got[c]
       rev += got[c] * 2 * r.prices[c] * revMult
@@ -1692,6 +1718,8 @@ export function simulateDay(s: GameState, world = true) {
       onTime: onTime.get(r.id)!, cancelled: agg.cancelled, service: seatsAll ? (agg.score.Y + agg.score.W + agg.score.J + agg.score.F) / seatsAll : 0,
       transfer: transfer.get(r.id) ?? 0, missed: miss, ratio: wanted.get(r.id), ...(how ? { missedHow: how } : {}),
       market: marketInfo.get(r.id),
+      ...(bestFares.has(r.id) ? { bestFare: bestFares.get(r.id) } : {}),
+      ...(adGains.has(r.id) ? { adGain: Math.round(adGains.get(r.id)!) } : {}),
       classes,
       legroom: agg.spareN ? agg.spare / agg.spareN : undefined,
       clean: routeCleanLevel(s, r.from, r.to),

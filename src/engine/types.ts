@@ -183,6 +183,8 @@ export interface RouteStats {
   legroom?: number // unused cabin space (0 = packed to the maximum), seat-weighted
   clean?: number // cleaning level the planes get on this route (0..3)
   ratio?: Partial<Cabin> // local passengers who wanted a seat per seat offered, per class (above 1: planes are too full)
+  bestFare?: Partial<Cabin> // fare per class that would have earned the most today (only with a price agent)
+  adGain?: number // extra profit per day a 15% demand campaign would have brought today (only with a marketing manager)
   /** Per class, both directions per day: passengers you carried (transfers included), seats you offered and the
    *  whole market of local travellers on the route. */
   classes?: Partial<Record<ClassKey, { pax: number; seats: number; market: number }>>

@@ -1,5 +1,23 @@
 # Airline Game: patchnotes
 
+## Versie 1.6.4.2 (2026-12-29)
+
+### Agents en campagnes
+
+- De prijsagent zoekt nu de prijs die het meeste oplevert. Hij verlaagt prijzen niet meer als dat geen extra reizigers brengt, en schommelt niet meer.
+- De marketingmanager wacht tot de prijsagent klaar is met een route en start alleen acties die zich terugverdienen.
+- Een route-, openings- of regiocampagne brengt nu echt het beloofde aantal extra reizigers, zolang er stoelen vrij zijn.
+
+<details><summary>English</summary>
+
+### Agents and campaigns
+
+- The price agent now looks for the fare that earns the most. It no longer cuts fares when that brings no extra travellers, and no longer swings up and down.
+- The marketing manager waits until the price agent is done with a route and only starts campaigns that pay back.
+- A route, launch or regional campaign now really brings the promised extra travellers, as long as there are free seats.
+
+</details>
+
 ## Versie 1.6.4.1 (2026-12-29)
 
 ### Vliegtuigen kopen

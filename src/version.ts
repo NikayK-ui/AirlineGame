@@ -1,5 +1,5 @@
 /** The game version players see. Bump the minor number (1.5, 1.6, ...) for big gameplay updates and the patch number (1.4.1, 1.4.2, ...) for small fixes and add a CHANGELOG entry at the top. */
-export const VERSION = '1.6.4.1'
+export const VERSION = '1.6.4.2'
 
 export interface ChangelogEntry {
   version: string
@@ -9,6 +9,24 @@ export interface ChangelogEntry {
 }
 
 export const CHANGELOG: ChangelogEntry[] = [
+  {
+    version: '1.6.4.2',
+    date: '2026-12-29',
+    nl: [
+      { title: 'Agents en campagnes', items: [
+        'De prijsagent zoekt nu de prijs die het meeste oplevert. Hij verlaagt prijzen niet meer als dat geen extra reizigers brengt, en schommelt niet meer.',
+        'De marketingmanager wacht tot de prijsagent klaar is met een route en start alleen acties die zich terugverdienen.',
+        'Een route-, openings- of regiocampagne brengt nu echt het beloofde aantal extra reizigers, zolang er stoelen vrij zijn.',
+      ] },
+    ],
+    en: [
+      { title: 'Agents and campaigns', items: [
+        'The price agent now looks for the fare that earns the most. It no longer cuts fares when that brings no extra travellers, and no longer swings up and down.',
+        'The marketing manager waits until the price agent is done with a route and only starts campaigns that pay back.',
+        'A route, launch or regional campaign now really brings the promised extra travellers, as long as there are free seats.',
+      ] },
+    ],
+  },
   {
     version: '1.6.4.1',
     date: '2026-12-29',

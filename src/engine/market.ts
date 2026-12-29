@@ -55,6 +55,18 @@ export function splitMarket(market: number, offers: Offer[], outside: number, fl
   return { pax, want }
 }
 
+/** A route campaign wins travellers who would not have flown this route: `factor` times as many want to fly with you,
+ *  and the other airlines keep theirs. Returns the bigger market and the attractiveness that gives you that share. */
+export function campaignMarket(market: number, w: number, rivals: Offer[], outside: number, floor: number, factor: number): { market: number; w: number } {
+  if (factor <= 1 || market <= 0 || w <= 0) return { market, w }
+  const others = rivals.reduce((v, o) => v + o.w, 0) + outside
+  const want = (market * w) / Math.max(w + others, floor)
+  const bigger = market + want * (factor - 1)
+  const share = Math.min(0.999, (want * factor) / bigger)
+  // Below the floor the share is measured against the floor, otherwise against everything on offer.
+  return { market: bigger, w: share * floor + others <= floor ? share * floor : (share * others) / (1 - share) }
+}
+
 /** Attractiveness of a computer airline (or another player seen as one) on a route, for one class. */
 export function rivalWeight(ai: AIAirline, weekly: number, fare: number, cls: ClassKey): number {
   const priceFactor = Math.pow(1 / Math.max(0.05, fare), fare > 1 ? ELASTICITY[cls] * ABOVE_REF : ELASTICITY[cls])

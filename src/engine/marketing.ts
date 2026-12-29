@@ -1,7 +1,8 @@
 import { aircraft, airport } from './data'
 import { sizeOf } from './cargo'
 import { DAYS_PER_YEAR, money2020 } from './economy'
-import type { ActiveEvent, Campaign, CampaignKind, ClassKey, EventSize, GameState, Route } from './types'
+import { PRICE_SETTLED } from './pricing'
+import { CLASSES, type ActiveEvent, type Campaign, type CampaignKind, type ClassKey, type EventSize, type GameState, type Route } from './types'
 
 // ---------- campaigns ----------
 
@@ -237,8 +238,8 @@ export function loungeDailyCost(s: GameState): number {
 
 // ---------- the marketing manager ----------
 // Spends a share of ticket revenue on campaigns. Level 1 only announces new routes. Level 2 also promotes routes and
-// countries where planes fly half empty, when the extra passengers should pay back the campaign. Level 3 also looks
-// after the brand (brand campaigns and sponsoring), bargains 10% off and skips campaigns that would work too weakly.
+// countries with empty seats, when the extra passengers should pay back the campaign at the price agent's fares. Level 3
+// also looks after the brand (brand campaigns and sponsoring) and bargains 10% off.
 
 export const MARKETING_EVERY = [7, 3, 1]
 export const DEFAULT_BUDGET = 0.015
@@ -256,16 +257,16 @@ function loadOf(r: Route): number {
   return r.stats.seats > 0 ? r.stats.pax / r.stats.seats : 1
 }
 
-/** Money the extra passengers of a demand campaign on these routes should bring in during the campaign. */
+/** Profit the extra passengers of a demand campaign on these routes should bring in while it runs, at today's fares. */
 function payoff(routes: Route[], effect: number, days: number): number {
-  let v = 0
-  for (const r of routes) {
-    if (r.stats.pax <= 0) continue
-    const fare = r.stats.revenue / r.stats.pax
-    const extra = Math.min(r.stats.seats - r.stats.pax, r.stats.pax * effect)
-    v += Math.max(0, extra) * fare * 0.6 * days // about 60% of the fare is profit on a seat that would fly empty
-  }
-  return v
+  return routes.reduce((v, r) => v + Math.max(0, r.stats.adGain ?? 0) * (effect / 0.15) * days, 0)
+}
+
+/** Is the price agent done with this route? A campaign on a fare that is still far off would be money wasted. */
+function settled(r: Route): boolean {
+  const best = r.stats.bestFare
+  if (!best || r.manualPrice) return true
+  return CLASSES.every((c) => best[c] === undefined || r.prices[c] <= best[c]! * (1 + PRICE_SETTLED))
 }
 
 /** Picks and starts campaigns. Returns the campaigns it started. */
@@ -279,7 +280,8 @@ export function runMarketingAgent(s: GameState, newId: () => string): Campaign[]
   const discount = lv === 3 ? 0.9 : 1
   const tryStart = (kind: CampaignKind, target: string | undefined, score: number) => {
     if (campaignProblem(s, kind, target)) return
-    if (lv === 3 && repeatFactor(s, kind, target) < 0.6) return
+    // Demand campaigns already count the weaker repeat in their payback.
+    if ((kind === 'brand' || kind === 'sponsor') && repeatFactor(s, kind, target) < 0.6) return
     const c = newCampaign(s, newId(), kind, target)
     c.cost *= discount
     c.byAgent = true
@@ -297,14 +299,14 @@ export function runMarketingAgent(s: GameState, newId: () => string): Campaign[]
   for (const r of s.routes) {
     if (s.day - r.openedDay > 60 || r.stats.seats <= 0 || loadOf(r) > 0.9) continue
     if (s.campaigns.some((c) => c.kind === 'opening' && c.target === r.id)) continue
-    tryStart('opening', r.id, 1)
+    tryStart('opening', r.id, payoff([r], CAMPAIGN_EFFECT.opening, CAMPAIGN_DAYS.opening) / campaignCost(s, 'opening', r.id))
   }
   if (lv >= 2) {
     // 2. Half-empty routes, best payback first.
     const need = lv === 3 ? 1.3 : 1.5
     const cands = s.routes
-      .filter((r) => r.stats.seats > 0 && loadOf(r) < 0.75 && s.day - r.openedDay > 30)
-      .map((r) => ({ r, score: payoff([r], CAMPAIGN_EFFECT.route, CAMPAIGN_DAYS.route) / campaignCost(s, 'route', r.id) }))
+      .filter((r) => r.stats.seats > 0 && loadOf(r) < 0.9 && s.day - r.openedDay > 30 && settled(r))
+      .map((r) => ({ r, score: payoff([r], CAMPAIGN_EFFECT.route * repeatFactor(s, 'route', r.id), CAMPAIGN_DAYS.route) / campaignCost(s, 'route', r.id) }))
       .sort((x, y) => y.score - x.score)
     for (const c of cands.slice(0, 5)) tryStart('route', c.r.id, c.score / need)
     // 3. Countries with several half-empty routes.
@@ -319,8 +321,8 @@ export function runMarketingAgent(s: GameState, newId: () => string): Campaign[]
     for (const [cc, rs] of byCountry) {
       if (rs.length < 4) continue
       const load = rs.reduce((v, r) => v + r.stats.pax, 0) / Math.max(1, rs.reduce((v, r) => v + r.stats.seats, 0))
-      if (load > 0.75) continue
-      tryStart('region', cc, payoff(rs, CAMPAIGN_EFFECT.region, CAMPAIGN_DAYS.region) / campaignCost(s, 'region', cc) / need)
+      if (load > 0.9 || !rs.every(settled)) continue
+      tryStart('region', cc, payoff(rs, CAMPAIGN_EFFECT.region * repeatFactor(s, 'region', cc), CAMPAIGN_DAYS.region) / campaignCost(s, 'region', cc) / need)
     }
   }
   if (lv === 3) {
