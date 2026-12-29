@@ -13,7 +13,7 @@ import { distanceKm } from '../engine/geo'
 import { CONNECT_TIMES, connectTimeOf } from '../engine/connections'
 import { baseProblem, routeRightsProblem } from '../engine/rules'
 import {
-  HUB_MIN_PLANES, USED_MARKET_FROM_DAY, assign, bulkDiscount, deliveredCount, baseCost, baseOf, buyNew, buyPrice, buyUsed, checkCost, closeRoute,
+  HUB_MIN_PLANES, MAX_ORDER, USED_MARKET_FROM_DAY, assign, bulkDiscount, deliveredCount, baseCost, baseOf, buyNew, buyPrice, buyUsed, checkCost, closeRoute,
   companyValue, delayChance, deliveryPace, isSmallAircraft, isWidebody, lineBusyUntil, orderSchedule, productionLine, effectiveRunway, firstPlaneCap, gateFactor, firstDealMaxSeats, LEASE_PREPAY_MONTHS, leasePrepay,
   isOver, leaseMonthly, leaseNew, subOrder, subReady, ledgerCosts, ledgerIncome, orderTotal, maxExtraWeekly, minTurnaround, openBase, openRoute, planeAgeYears,
   convertPlane, staffCount, planeHoursPerWeek, repayLoan, setCargoPrice, sellPlane, setPrices, resetPrices, setManualPrice, setReg, setReserve,
@@ -994,7 +994,7 @@ function TypeCard({ a, base, onRange }: { a: AircraftType; base: string; onRange
       <div className="row">
         <label className="inline" title={t('market.discountHelp')}>
           {t('market.count')}
-          <NumInput className="num" min={1} max={30} value={count} onChange={setCount} />
+          <NumInput className="num" min={1} max={MAX_ORDER} value={count} onChange={setCount} />
         </label>
         {disc > 0 && <span className="chip good">{t('market.discount', { pct: pct(disc), n: count })}</span>}
       </div>

@@ -364,6 +364,9 @@ export function orderSchedule(s: GameState, typeId: string, count: number): numb
   return out
 }
 
+/** Most planes of one type in one order on the buy screen. */
+export const MAX_ORDER = 100
+
 /** Small discount for ordering several aircraft of one type at once. */
 export function bulkDiscount(count: number): number {
   if (count >= 10) return 0.06
@@ -407,8 +410,24 @@ function order(s: GameState, typeId: string, base: string, owned: boolean, templ
       // keep the default layout if the template cannot be paid or is not available yet
     }
   }
-  news(s, days === 0 ? 'news.deliveredNow' : owned ? 'news.ordered' : 'news.leased', { type: t.name, reg: p.reg, days })
   return p
+}
+
+/** Orders `count` planes and reports them in one news item (a plane that arrives at once gets its own). */
+function orderMany(s: GameState, typeId: string, base: string, owned: boolean, templateId: string | undefined, count: number) {
+  const d = bulkDiscount(count)
+  const made: Plane[] = []
+  try {
+    for (let i = 0; i < count; i++) made.push(order(s, typeId, base, owned, templateId, d, made[i - 1]?.statusUntil))
+  } finally {
+    // Also when a later plane could not be paid: the ones before it are really on order.
+    const type = aircraft(typeId).name
+    const later = made.filter((p) => p.statusUntil > s.day)
+    for (const p of made) if (p.statusUntil <= s.day) news(s, 'news.deliveredNow', { type, reg: p.reg })
+    const key = owned ? 'news.ordered' : 'news.leased'
+    if (later.length === 1) news(s, key, { type, reg: later[0].reg, days: later[0].statusUntil - s.day })
+    else if (later.length > 1) news(s, key + 'Many', { type, n: later.length, first: later[0].statusUntil - s.day, last: later[later.length - 1].statusUntil - s.day })
+  }
 }
 
 /** Total price of ordering `count` new aircraft at once, including the bulk discount. */
@@ -428,17 +447,13 @@ function orderNews(s: GameState, how: 'bought' | 'leased' | 'boughtUsed', typeId
 
 export function buyNew(s: GameState, typeId: string, base: string, templateId?: string, count = 1) {
   if (orderTotal(s, typeId, count) > s.cash) throw new GameError('err.noCash')
-  const d = bulkDiscount(count)
-  let prev: number | undefined
-  for (let i = 0; i < count; i++) prev = order(s, typeId, base, true, templateId, d, prev).statusUntil
+  orderMany(s, typeId, base, true, templateId, count)
   orderNews(s, 'bought', typeId, count)
 }
 
 export function leaseNew(s: GameState, typeId: string, base: string, templateId?: string, count = 1) {
-  const d = bulkDiscount(count)
   if (leasePrepay(s, typeId, count) + familyEntryFor(s, typeId) > s.cash) throw new GameError('err.noLeaseCash', { n: LEASE_PREPAY_MONTHS })
-  let prev: number | undefined
-  for (let i = 0; i < count; i++) prev = order(s, typeId, base, false, templateId, d, prev).statusUntil
+  orderMany(s, typeId, base, false, templateId, count)
   orderNews(s, 'leased', typeId, count)
 }
 
