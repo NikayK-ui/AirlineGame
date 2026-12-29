@@ -1,5 +1,21 @@
 # Airline Game: patchnotes
 
+## Versie 1.6.4.1 (2026-12-29)
+
+### Vliegtuigen kopen
+
+- Je kunt nu tot 100 vliegtuigen van één type tegelijk kopen of leasen (was 30).
+- Een grote bestelling geeft één nieuwsbericht in plaats van één per vliegtuig.
+
+<details><summary>English</summary>
+
+### Buying aircraft
+
+- You can now buy or lease up to 100 aircraft of one type at once (was 30).
+- A large order gives one news item instead of one per aircraft.
+
+</details>
+
 ## Versie 1.6.4 (2026-12-24)
 
 ### Samen spelen
