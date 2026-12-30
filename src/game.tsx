@@ -48,7 +48,7 @@ interface Ctx {
   /** Chat of the online world, oldest first. */
   chat: ChatMessage[]
   sendChat: (text: string) => void
-  /** Messages that arrived since the chat was last looked at. */
+  /** Messages from others since the chat was last looked at, also those sent while you were away. */
   unread: number
   markRead: () => void
   /** Which screen shows when no game is open: the start menu, the new solo game form, or the online lobby. */
@@ -113,7 +113,9 @@ export function GameProvider({ children }: { children: ReactNode }) {
   const [screen, setScreen] = useState<'home' | 'newSolo' | 'lobby'>('home')
   const [chat, setChat] = useState<ChatMessage[]>([])
   const [profiles, setProfiles] = useState<Record<string, PublicAirline | null>>({})
-  const [unread, setUnread] = useState(0)
+  /** Until when you have read the chat (ms); the server keeps it, so it is the same on every device. */
+  const [chatRead, setChatRead] = useState(0)
+  const unread = useMemo(() => chat.filter((m) => m.at > chatRead).length, [chat, chatRead])
   const [theme, setThemeState] = useState<Theme>(() => (localStorage.getItem(THEME_KEY) as Theme) || 'auto')
   const [systemDark, setSystemDark] = useState(() => window.matchMedia?.('(prefers-color-scheme: dark)').matches ?? false)
   useEffect(() => {
@@ -275,9 +277,11 @@ export function GameProvider({ children }: { children: ReactNode }) {
           setProfiles((p) => ({ ...p, [m.uid]: m.p }))
         } else if (m.t === 'chatlog') {
           setChat(m.msgs)
+          setChatRead((r) => Math.max(r, m.read ?? Date.now()))
         } else if (m.t === 'chat') {
           setChat((c) => [...c.slice(-199), m.msg])
-          setUnread((n) => n + 1)
+        } else if (m.t === 'chatread') {
+          setChatRead((r) => Math.max(r, m.at))
         } else if (m.t === 'requests') {
           const list = m.list as JoinRequest[]
           // A toast for each new request; the first list after connecting only fills the badge.
@@ -395,7 +399,7 @@ export function GameProvider({ children }: { children: ReactNode }) {
         seenRequests.current = null
         setJoinRequests([])
         setChat([])
-        setUnread(0)
+        setChatRead(0)
         setScreen('home')
         setLastWorld(id)
         ref.current = null
@@ -404,7 +408,7 @@ export function GameProvider({ children }: { children: ReactNode }) {
       },
       leaveWorld: () => {
         setChat([])
-        setUnread(0)
+        setChatRead(0)
         setWorldId('')
         setOnline(null)
         ref.current = null
@@ -414,7 +418,7 @@ export function GameProvider({ children }: { children: ReactNode }) {
       goHome: () => {
         save()
         setChat([])
-        setUnread(0)
+        setChatRead(0)
         setWorldId('')
         setOnline(null)
         ref.current = null
@@ -434,7 +438,13 @@ export function GameProvider({ children }: { children: ReactNode }) {
       },
       chat,
       unread,
-      markRead: () => setUnread(0),
+      markRead: () => {
+        const last = chat.at(-1)?.at ?? 0
+        if (last <= chatRead) return
+        setChatRead(last)
+        const ws = wsRef.current
+        if (ws && ws.readyState === WebSocket.OPEN) ws.send(JSON.stringify({ t: 'chatread', at: last }))
+      },
       sendChat: (text) => void send({ t: 'chat', text }),
       theme,
       dark,
@@ -459,7 +469,7 @@ export function GameProvider({ children }: { children: ReactNode }) {
       setJoinRequests,
     }),
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [lang, t, act, toast, tick, online, conn, worldId, send, screen, theme, dark, chat, unread, profiles, joinRequests, catchUpInSteps],
+    [lang, t, act, toast, tick, online, conn, worldId, send, screen, theme, dark, chat, chatRead, unread, profiles, joinRequests, catchUpInSteps],
   )
 
   const away = useMemo<Away>(() => ({ progress, report, closeReport: () => setReport(null) }), [progress, report])

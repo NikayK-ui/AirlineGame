@@ -1,5 +1,19 @@
 # Airline Game: patchnotes
 
+## Versie 1.6.4.3 (2026-12-30)
+
+### Chat
+
+- Kom je terug, dan zie je bij Chat hoeveel berichten je gemist hebt. Gelezen op je telefoon is ook gelezen op je computer.
+
+<details><summary>English</summary>
+
+### Chat
+
+- When you come back, Chat shows how many messages you missed. Read on your phone is also read on your computer.
+
+</details>
+
 ## Versie 1.6.4.2 (2026-12-29)
 
 ### Agents en campagnes

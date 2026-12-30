@@ -227,7 +227,7 @@ export function GameScreen() {
             {GROUPS.map((g) => (
               <button key={g.id} data-group={g.id} className={group === g ? 'on' : ''} onClick={() => { const k = lastTab.current[g.id]; openTab(k && (k !== 'profile' || profileKey) ? k : g.tabs[0]) }}>{t('group.' + g.id)}</button>
             ))}
-            {online && <button data-tab="chat" data-help="tab.chat" className={tab === 'chat' ? 'on' : ''} onClick={() => openTab('chat')}>{t('tab.chat')}{unread > 0 && tab !== 'chat' ? <span className="badge">{unread}</span> : null}</button>}
+            {online && <button data-tab="chat" data-help="tab.chat" className={tab === 'chat' ? 'on' : ''} onClick={() => openTab('chat')}>{t('tab.chat')}{unread > 0 && tab !== 'chat' ? <span className="badge">{unread > 99 ? '99+' : unread}</span> : null}</button>}
           </nav>
           {group && <nav className="tabs">
             {group.tabs.filter((k) => k !== 'profile' || profileKey).map((k) => (

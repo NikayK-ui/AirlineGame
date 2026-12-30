@@ -565,6 +565,25 @@ export class WorldRoom extends DurableObject<Env> {
     return this.chatLog
   }
 
+  private chatRead: Record<string, number> | null = null
+
+  /** Until when each player has read the chat (ms), so messages sent while they were away show up as unread. */
+  private async loadChatRead(): Promise<Record<string, number>> {
+    if (!this.chatRead) this.chatRead = (await this.ctx.storage.get<Record<string, number>>('chatRead')) ?? {}
+    return this.chatRead
+  }
+
+  /** The player has seen the chat up to this message. Their other open pages hear it too. */
+  private async markChatRead(uid: string, at: number) {
+    const last = (await this.loadChat()).at(-1)?.at ?? 0
+    const read = await this.loadChatRead()
+    const upTo = Math.min(at, last)
+    if (!(upTo > (read[uid] ?? 0))) return
+    read[uid] = upTo
+    await this.ctx.storage.put('chatRead', read)
+    for (const ws of this.ctx.getWebSockets(uid)) this.send(ws, JSON.stringify({ t: 'chatread', at: upTo }))
+  }
+
   /** A chat line from a player: kept (the last 200) and sent to everyone in the world. */
   private async chat(ws: WebSocket, uid: string, w: M.World, raw: string) {
     const text = raw.replace(/\s+/g, ' ').trim().slice(0, CHAT_MAX)
@@ -614,10 +633,16 @@ export class WorldRoom extends DurableObject<Env> {
     const pair = new WebSocketPair()
     this.ctx.acceptWebSocket(pair[1], [uid])
     pair[1].serializeAttachment({ sync: new URL(req.url).searchParams.get('sync') === '1' } satisfies Conn)
+    const read = await this.loadChatRead()
+    if (read[uid] === undefined) {
+      // Never opened the chat since this is kept: everything since the last visit is new.
+      read[uid] = w.players[uid].lastSeen
+      await this.ctx.storage.put('chatRead', read)
+    }
     w.players[uid].lastSeen = Date.now()
     // A due day already sends this page everything; otherwise it gets the game here.
     if (!(await this.tick(w))) this.sendWhole(pair[1], w, uid)
-    pair[1].send(JSON.stringify({ t: 'chatlog', msgs: (await this.loadChat()).slice(-100) }))
+    pair[1].send(JSON.stringify({ t: 'chatlog', msgs: (await this.loadChat()).slice(-100), read: read[uid] }))
     if (w.admin === uid) {
       const accounts = this.env.ACCOUNTS.get(this.env.ACCOUNTS.idFromName('accounts'))
       const list = await accounts.pendingFor(uid, w.id).catch(() => [])
@@ -640,6 +665,10 @@ export class WorldRoom extends DurableObject<Env> {
     w.players[uid].lastSeen = Date.now()
     if (msg.t === 'chat') {
       await this.chat(ws, uid, w, String((msg as { text?: unknown }).text ?? ''))
+      return
+    }
+    if (msg.t === 'chatread') {
+      await this.markChatRead(uid, Number((msg as { at?: unknown }).at))
       return
     }
     if (msg.t === 'profile') {

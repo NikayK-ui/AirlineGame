@@ -1,5 +1,5 @@
 /** The game version players see. Bump the minor number (1.5, 1.6, ...) for big gameplay updates and the patch number (1.4.1, 1.4.2, ...) for small fixes and add a CHANGELOG entry at the top. */
-export const VERSION = '1.6.4.2'
+export const VERSION = '1.6.4.3'
 
 export interface ChangelogEntry {
   version: string
@@ -9,6 +9,20 @@ export interface ChangelogEntry {
 }
 
 export const CHANGELOG: ChangelogEntry[] = [
+  {
+    version: '1.6.4.3',
+    date: '2026-12-30',
+    nl: [
+      { title: 'Chat', items: [
+        'Kom je terug, dan zie je bij Chat hoeveel berichten je gemist hebt. Gelezen op je telefoon is ook gelezen op je computer.',
+      ] },
+    ],
+    en: [
+      { title: 'Chat', items: [
+        'When you come back, Chat shows how many messages you missed. Read on your phone is also read on your computer.',
+      ] },
+    ],
+  },
   {
     version: '1.6.4.2',
     date: '2026-12-29',

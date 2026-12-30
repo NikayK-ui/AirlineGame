@@ -3,14 +3,20 @@ import { useRunningGame } from '../game'
 
 /** Chat with the other players of the online world. */
 export function Chat() {
-  const { chat, sendChat, markRead, t, lang } = useRunningGame()
+  const { chat, unread, sendChat, markRead, t, lang } = useRunningGame()
   const [text, setText] = useState('')
   const end = useRef<HTMLDivElement>(null)
   useEffect(() => {
-    markRead()
     end.current?.scrollIntoView({ block: 'end' })
+    // Only read when you can actually see it: not while the page is in the background.
+    const seen = () => {
+      if (document.visibilityState === 'visible') markRead()
+    }
+    seen()
+    document.addEventListener('visibilitychange', seen)
+    return () => document.removeEventListener('visibilitychange', seen)
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [chat.length])
+  }, [chat.at(-1)?.id, unread])
   const time = (at: number) => new Date(at).toLocaleString(lang === 'nl' ? 'nl-NL' : 'en-GB', { weekday: 'short', hour: '2-digit', minute: '2-digit' })
   return (
     <div className="chat">
