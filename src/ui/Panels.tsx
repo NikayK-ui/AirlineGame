@@ -35,7 +35,7 @@ import { Stars } from './Stars'
 import { useUi, type GoTo } from './uiState'
 import { bellyKg, conversionInfo, flightCargoKg, isFreighter, refCargoRate, routeCargoRate, specialLevel, typeSpecialLevel } from '../engine/cargo'
 import { rate, tonnes } from './Cargo'
-import { DemandBox } from './Research'
+import { CargoDemandBox, DemandBox } from './Research'
 import { routeBlockHours, showersOnRoute, snowAtAirport } from '../engine/winds'
 import { WINTER_DAYS, WINTER_LEFT, otherDepartures, playerDepartures, winterIncome, winterYearly } from '../engine/winter'
 import { monthOf } from '../engine/weather'
@@ -688,7 +688,7 @@ function OpenRoute({ presetTo, onOpened }: { presetTo?: string; onOpened?: (id: 
         )}
       </div>
       {rights && <div className="alert warn small">{t(rights.key, rights.params)}</div>}
-      {to && from && to !== from && !rights && <DemandBox from={from} to={to} />}
+      {to && from && to !== from && !rights && <><DemandBox from={from} to={to} /><CargoDemandBox from={from} to={to} /></>}
       {fleetTypes.length > 0 && (
         <div className="row wrap small">
           <span className="muted">{t('route.showRange')}:</span>
@@ -768,6 +768,7 @@ function RouteCard({ r, open, onToggle }: { r: Route; open: boolean; onToggle: (
           <p className="muted small">{t('route.profitNote')}</p>
           <RouteChart r={r} />
           <DemandBox from={r.from} to={r.to} stats={byClass} />
+          <CargoDemandBox from={r.from} to={r.to} r={r} />
           {r.stats.snow && (
             <p className="small snow-line">
               ❄ {t(r.stats.snow.cancelled >= 0.5 ? 'route.snowCancel' : 'route.snowDelay', { city: airport(r.stats.snow.at).city, pct: Math.round(r.stats.snow.level * 100), n: Math.round(r.stats.snow.cancelled) })}

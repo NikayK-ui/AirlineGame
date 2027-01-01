@@ -1,5 +1,5 @@
 /** The game version players see. Bump the minor number (1.5, 1.6, ...) for big gameplay updates and the patch number (1.4.1, 1.4.2, ...) for small fixes and add a CHANGELOG entry at the top. */
-export const VERSION = '1.6.4.3'
+export const VERSION = '1.6.4.4'
 
 export interface ChangelogEntry {
   version: string
@@ -9,6 +9,24 @@ export interface ChangelogEntry {
 }
 
 export const CHANGELOG: ChangelogEntry[] = [
+  {
+    version: '1.6.4.4',
+    date: '2027-01-01',
+    nl: [
+      { title: 'Vracht', items: [
+        'Bij elke route zie je nu een schatting van de vrachtvraag, hoeveel daarvan voor jou haalbaar is en hoe vol je laadruimte zit.',
+        'Nieuwe agent: de vrachtonderzoeker. Hij maakt die schatting nauwkeuriger (van ±40% naar ±20, 10 of 3%) en zegt hoeveel vluchten je een vrachttoestel vol krijgt.',
+        'Fix: de echte vraag (ook van passagiers) kon soms net buiten de getoonde marge vallen.',
+      ] },
+    ],
+    en: [
+      { title: 'Cargo', items: [
+        'Every route now shows an estimate of the cargo demand, how much of it you could win and how full your cargo space is.',
+        'New agent: the cargo researcher. Makes that estimate more accurate (from ±40% to ±20, 10 or 3%) and tells you how many flights fill a freighter.',
+        'Fix: the real demand (passengers too) could sometimes fall just outside the range shown.',
+      ] },
+    ],
+  },
   {
     version: '1.6.4.3',
     date: '2026-12-30',

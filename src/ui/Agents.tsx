@@ -50,6 +50,7 @@ export function Agents() {
                 </div>
                 {cur && <button className="danger" onClick={() => act((g) => fireAgent(g, d.kind))}>{t('agent.fire')}</button>}
                 {d.kind === 'research' && <ResearchPanel />}
+                {d.kind === 'cargoResearch' && <ResearchPanel cargo />}
                 {d.kind === 'maintenance' && cur && <MaintThreshold />}
                 {d.kind === 'fuel' && cur?.level === 3 && <FuelBuyerRule />}
                 {d.kind === 'price' && cur && <PriceAgentInfo />}

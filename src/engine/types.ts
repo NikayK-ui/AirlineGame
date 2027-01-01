@@ -338,7 +338,7 @@ export interface FuelContract {
   byAgent?: boolean
 }
 
-export type AgentKind = 'research' | 'maintenance' | 'fuel' | 'marketing' | 'price' | 'alliance'
+export type AgentKind = 'research' | 'cargoResearch' | 'maintenance' | 'fuel' | 'marketing' | 'price' | 'alliance'
 
 export type LogoSymbol = 'initial' | 'star' | 'bird' | 'wave' | 'tulip' | 'globe' | 'swoosh' | 'crown' | 'none'
 

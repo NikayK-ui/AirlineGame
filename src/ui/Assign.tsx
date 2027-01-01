@@ -3,7 +3,7 @@ import { useRunningGame } from '../game'
 import { assign, maxExtraWeekly, planeHoursPerWeek, routeProblem } from '../engine/actions'
 import { fillableCargoWeekly, isFreighter } from '../engine/cargo'
 import { aircraft, airport } from '../engine/data'
-import { demandEstimate, fillableWeekly, researchLevel } from '../engine/research'
+import { cargoResearchLevel, demandEstimate, fillableWeekly, researchLevel } from '../engine/research'
 import type { Plane, Route } from '../engine/types'
 import { PlaneThumb } from './Livery'
 import { NumInput } from './NumInput'
@@ -55,11 +55,12 @@ export function AssignToRoute({ r }: { r: Route }) {
   )
 }
 
-/** What the market researcher says about this plane on this route. */
+/** What the market researcher says about this plane on this route. Freighters: the cargo researcher knows it too. */
 function FillAdvice({ p, r, max, weekly, onUse }: { p: Plane; r: Route; max: number; weekly: number; onUse: (n: number) => void }) {
   const { s, t } = useRunningGame()
-  if (!researchLevel(s)) return null
-  const n = isFreighter(p) ? fillableCargoWeekly(s, r, p, max) : fillableWeekly(s, { result: demandEstimate(s, r.from, r.to).market }, r, p.config.cabin, max)
+  const freight = isFreighter(p)
+  if (!researchLevel(s) && !(freight && cargoResearchLevel(s))) return null
+  const n = freight ? fillableCargoWeekly(s, r, p, max) : fillableWeekly(s, { result: demandEstimate(s, r.from, r.to).market }, r, p.config.cabin, max)
   const type = aircraft(p.typeId).name
   return (
     <p className="small">

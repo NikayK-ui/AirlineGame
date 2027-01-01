@@ -1,3 +1,4 @@
+import { cargoDemand, cargoShare, refCargoRate, routeCargoRate, specialDemand, specialLevel } from './cargo'
 import { airport } from './data'
 import { marketDemand } from './economy'
 import { distanceKm } from './geo'
@@ -23,12 +24,12 @@ function pairNoise(s: GameState, a: string, b: string, lvl: number, tag = ''): n
 export interface Fuzzy { lo: number; hi: number; mid: number; error: number }
 
 /** A value as the player sees it: off by up to the estimate error, given as a range that holds the true value.
- *  `tag` gives a separate guess for a part of the market (a class), so the classes are not all off the same way. */
-export function fuzzy(s: GameState, a: string, b: string, value: number, tag = ''): Fuzzy {
-  const lvl = researchLevel(s)
+ *  `tag` gives a separate guess for a part of the market (a class), so the classes are not all off the same way.
+ *  `lvl` is the level of the researcher who makes the estimate. */
+export function fuzzy(s: GameState, a: string, b: string, value: number, tag = '', lvl = researchLevel(s)): Fuzzy {
   const error = ESTIMATE_ERROR[lvl]
   const mid = value * (1 + (pairNoise(s, a, b, lvl, tag) * 2 - 1) * error)
-  return { lo: nice(mid * (1 - error)), hi: nice(mid * (1 + error)), mid: nice(mid), error }
+  return { lo: nice(mid / (1 + error)), hi: nice(mid / (1 - error)), mid: nice(mid), error }
 }
 
 /** An estimate as text: one number when it is accurate (±5% or better), otherwise "lo–hi". */
@@ -71,12 +72,54 @@ export function demandEstimate(s: GameState, from: string, to: string): DemandEs
   return { market, range, expect, total: f, error: f.error }
 }
 
+export interface CargoEstimate {
+  general: Fuzzy // kg per direction per day
+  special: Fuzzy
+  /** What you could win of it, in kg per direction per day, by the best guess. */
+  expect: number
+  /** The same for special cargo, or null when no big freighter flies the route. */
+  expectSpecial: number | null
+  /** Whether `expect` goes by your own flights and cargo price, or by a daily service at the market rate. */
+  own: boolean
+  error: number
+}
+
+/** The cargo demand on a city pair as the player sees it now. Pass the route if you already fly it. */
+export function cargoEstimate(s: GameState, from: string, to: string, r?: Route): CargoEstimate {
+  const a = airport(from)
+  const b = airport(to)
+  const km = distanceKm(a.lat, a.lon, b.lat, b.lon)
+  const lvl = cargoResearchLevel(s)
+  const general = fuzzy(s, from, to, cargoDemand(s, from, to, km), 'cargo', lvl)
+  const special = fuzzy(s, from, to, specialDemand(s, from, to, km), 'special', lvl)
+  let weekly = 0
+  let big = false
+  if (r) {
+    for (const p of s.planes) {
+      for (const x of p.schedule) {
+        if (x.routeId !== r.id) continue
+        weekly += x.weekly
+        if (specialLevel(p) >= 1) big = true
+      }
+    }
+  }
+  const own = !!r && weekly > 0
+  const ref = refCargoRate(s, km)
+  const share = cargoShare(s, own ? routeCargoRate(s, r) : ref, ref, own ? weekly : 14, (own && r.stats.onTime) || 0.8)
+  return { general, special, expect: nice(general.mid * share), expectSpecial: big ? nice(special.mid * share) : null, own, error: general.error }
+}
+
 export const RESEARCH_DAYS = [14, 7, 3]
 export const RESEARCH_MAX = [1, 3, 6]
 export const RESEARCH_ERROR = [0.3, 0.15, 0.05]
 
 export function researchLevel(s: GameState): number {
   return s.agents.research?.level ?? 0
+}
+
+/** Level of the cargo researcher, 0 without one. */
+export function cargoResearchLevel(s: GameState): number {
+  return s.agents.cargoResearch?.level ?? 0
 }
 
 export function activeStudies(s: GameState): Study[] {
